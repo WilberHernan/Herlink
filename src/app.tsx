@@ -48,6 +48,27 @@ const choiceValueFor = (playlistIndex: number) => -(playlistIndex + 1)
 
 const choiceLabel = (choice: DownloadChoice) => `${choice.kind === 'audio' ? '♪ ' : '▶ '}${choice.label}`
 
+/**
+ * Picker options — REQ-018: a playlist URL shows ONLY the three playlist
+ * options (MAX / 360p / AUDIO), hiding the single-video "Actual · MAX (1)” and
+ * "Audio · mp3" rows (a playlist never matches the "1 video / 1 file" mental
+ * model those labels promise). A plain video shows the single-video choices.
+ * The two sets are never shown together.
+ *
+ * Gating happens here, not in buildChoices, on purpose: buildChoices also
+ * feeds the queue's per-entry bestChoice for a max-quality playlist download,
+ * which must keep its explicit `-S vcodec:avc` / `--merge-output-format mp4`
+ * args. Only the picker is filtered; the download path stays untouched.
+ */
+export function pickerOptions(
+  info: VideoInfo,
+  ffmpeg?: FfmpegStatus,
+): {choices: DownloadChoice[]; playlists: DownloadChoice[]} {
+  const playlists = playlistOptions(info, ffmpeg)
+  if (playlists.length > 0) return {choices: [], playlists}
+  return {choices: buildChoices(info, ffmpeg), playlists: []}
+}
+
 function ChoiceIndicator() {
   return (
     <Box marginRight={1}>
@@ -111,8 +132,6 @@ export type ItemState = {
   title?: string
   progress?: DownloadProgress
   error?: string
-  /** Per-entry playlist counter (i of N, 1-based) while a playlist downloads. */
-  playlist?: {current: number; total: number}
 }
 
 /** What the done screen renders — heading, sub line and every failed item's
@@ -184,8 +203,7 @@ export function itemStateTransition(
   event:
     | ItemStateStatus
     | {type: 'progress'; progress: DownloadProgress}
-    | {type: 'title'; title: string}
-    | {type: 'playlist'; current: number; total: number},
+    | {type: 'title'; title: string},
 ): ItemState {
   if (typeof event === 'object') {
     if (event.type === 'progress') {
@@ -193,10 +211,6 @@ export function itemStateTransition(
         throw new Error(`invalid itemStateTransition: progress event in status ${prev.status}`)
       }
       return {...prev, progress: event.progress}
-    }
-    if (event.type === 'playlist') {
-      // per-entry playlist counter — stash so the downloading row can show "i/N"
-      return {...prev, playlist: {current: event.current, total: event.total}}
     }
     // title event: stash the probe title on the row
     return {...prev, title: event.title}
@@ -241,6 +255,17 @@ export function createCachedInit<T>(run: () => Promise<T>): {get: () => Promise<
  */
 export function screenAfterPickerClose(remainingPickers: number, current: Screen): Screen {
   return remainingPickers === 0 && current === 'picker' ? 'downloads' : current
+}
+
+/**
+ * Where ESC-cancel lands after closing pickers. Deliberately NOT
+ * screenAfterPickerClose: a cancel must return to the START (input), never to
+ * the run/done screens where a stale "Descargado" summary could render. A real
+ * pick (screenAfterPickerClose) goes to the run; a cancel goes home. Sibling
+ * pickers still showing → stay on the picker.
+ */
+export function screenAfterPickerCancel(remainingPickers: number): Screen {
+  return remainingPickers > 0 ? 'picker' : 'input'
 }
 
 /**
@@ -549,12 +574,6 @@ function AppContent({
               if (!row) return prev
               return new Map(prev).set(itemId, itemStateTransition(row, {type: 'progress', progress}))
             }),
-          onPlaylistEntry: (itemId, current, total) =>
-            setItems(prev => {
-              const row = prev.get(itemId)
-              if (!row) return prev
-              return new Map(prev).set(itemId, itemStateTransition(row, {type: 'playlist', current, total}))
-            }),
           choiceFor: async info => {
             const itemId = pickForRef.current
             pickForRef.current = undefined
@@ -647,17 +666,26 @@ function AppContent({
     pickInfosRef.current.clear()
   }, [])
 
-  // cancels only the oldest open picker — siblings' signals stay untouched
+  // cancels only the oldest open picker — siblings' signals stay untouched.
+  // ESC aborts the current pick and returns to the START (input), not to the
+  // run/done screens: a cancel must never surface a stale "Descargado" summary.
+  // (Picking a real option still routes through screenAfterPickerClose → run.)
   const cancelPendingPick = useCallback(() => {
     if (!pickerItemId) return
     const resolve = pickersRef.current.get(pickerItemId)
     if (resolve) resolve('cancel')
     pickersRef.current.delete(pickerItemId)
     pickInfosRef.current.delete(pickerItemId)
-    setPickerItemId(pickersRef.current.keys().next().value as string | undefined)
-    // the last picker cancelled → back to the run, not an empty picker frame
-    setScreen(screenAfterPickerClose(pickersRef.current.size, screen))
-  }, [pickerItemId, screen])
+    const nextId = pickersRef.current.keys().next().value as string | undefined
+    setPickerItemId(nextId)
+    if (!nextId) {
+      // last picker cancelled → back to the start (input). The run itself keeps
+      // going for the remaining items (this only cancels the resolved pick);
+      // onAllDone won't flip us to 'done' while screen is 'input' (see onAllDone).
+      submittedRef.current = []
+    }
+    setScreen(screenAfterPickerCancel(pickersRef.current.size))
+  }, [pickerItemId])
 
   // whole-run cancel (REQ-par-010): abort every item AND resolve EVERY open
   // picker, or onAllDone would wait on the sibling promises forever
@@ -766,8 +794,9 @@ function AppContent({
   const pickerInfo = pickerItemId ? pickInfosRef.current.get(pickerItemId) : undefined
   const pickerUrl = pickerItemId ? items.get(pickerItemId)?.url : undefined
   const pickerPlatform = pickerUrl ? detectPlatform(pickerUrl) : undefined
-  const pickerChoices = pickerInfo ? buildChoices(pickerInfo, ffmpegRef.current) : []
-  const pickerPlaylists = pickerInfo ? playlistOptions(pickerInfo) : []
+  const {choices: pickerChoices, playlists: pickerPlaylists} = pickerInfo
+    ? pickerOptions(pickerInfo, ffmpegRef.current)
+    : {choices: [], playlists: []}
 
   // keep the click/↵-hint cursor (highlightRef) aligned with the controlled
   // index — the wheel and the keys both move the state, so the ref is derived
@@ -1021,14 +1050,10 @@ function AppContent({
               {Array.from(items.entries()).map(([itemId, item]) => (
                 <Box key={itemId} flexDirection="column" width={boxWidth}>
                   {item.status === 'downloading' && item.title ? (
-                    /* downloading: title + bar on the SAME line. A playlist entry
-                       shows the per-entry counter "i/N" instead of the playlist
-                       title, since the bar tracks that entry. */
+                    /* downloading: title + bar on the SAME line. */
                     <Box justifyContent="space-between">
                       <Text color={theme.muted}>
-                        {item.playlist
-                          ? `${item.playlist.current}/${item.playlist.total}`
-                          : truncate(item.title.replace(/_/g, ' '), downloadTitleMax)}
+                        {truncate(item.title.replace(/_/g, ' '), downloadTitleMax)}
                       </Text>
                       <Text>
                         {item.progress?.totalBytes ? (

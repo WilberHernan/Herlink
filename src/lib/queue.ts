@@ -79,9 +79,6 @@ export type QueueRunOptions = {
   onAudioFallback?: () => void // fired before the audio-only fallback download (video stream DRM-blocked)
   onProgress?: (progress: DownloadProgress) => void
   onProcessing?: () => void
-  /** Per-entry playlist counter: fired at the start of each download of a
-   * known-count playlist (i of N, 1-based). Unknown-count runs never fire it. */
-  onPlaylistEntry?: (current: number, total: number) => void
   onStatus?: (message: string) => void
 }
 
@@ -95,8 +92,6 @@ export type ItemHooks = {
   onAudioFallback?: () => void // fired before the audio-only fallback download (video stream DRM-blocked)
   onProgress?: (progress: DownloadProgress) => void
   onProcessing?: () => void
-  /** Per-entry playlist counter (i of N, 1-based); never fired for unknown-count runs. */
-  onPlaylistEntry?: (current: number, total: number) => void
 }
 
 /**
@@ -164,8 +159,8 @@ export async function runItem(
   }
   if (choice.playlist) {
     // Playlist expansion (REQ-018): iterate every entry with a fresh
-    // extraction per entry. The option may carry its own format args (standard
-    // 360p) or be empty (max quality — falls back to bestChoice per entry).
+    // extraction per entry. The option carries its own args — a per-entry
+    // selector (360p or capped MAX) that yt-dlp re-evaluates for each video.
     if (!isPlaylistInfo(info)) {
       errors.push(`“${item.url}”: no se pudo detectar una playlist`)
       return {filepaths, errors, cancelled}
@@ -175,7 +170,19 @@ export async function runItem(
       errors.push(`“${item.url}”: la playlist no tiene videos`)
       return {filepaths, errors, cancelled}
     }
-    const entryChoice = choice.args.length > 0 ? choice : bestChoice(info)
+    // Per-entry quality: the option's own args carry a per-entry selector that
+    // yt-dlp re-evaluates for each video. If a playlist option ever lacks args,
+    // fall back to a capped MAX selector — NEVER the probe's first-video choice,
+    // which would clamp every entry to the first video's resolution.
+    const entryChoice: DownloadChoice =
+      choice.args.length > 0
+        ? choice
+        : {
+            kind: 'video',
+            label: 'máxima por entrada',
+            args: ['-f', 'bv*[height<=1080]+ba/b[height<=1080]/b', '--merge-output-format', 'mp4'],
+            playlist: true,
+          }
     const entryBase = {
       ytdlp: opts.ytdlp,
       choice: entryChoice,
@@ -195,8 +202,6 @@ export async function runItem(
     }
     if (typeof count === 'number' && count > 0) {
       for (let i = 1; i <= count; i++) {
-        // per-entry playlist counter — the UI shows "i/N" while this entry runs
-        hooks.onPlaylistEntry?.(i, count)
         if (signal?.aborted) {
           cancelled = true
           break
@@ -353,7 +358,6 @@ export async function runQueue(
     onAudioFallback: opts.onAudioFallback,
     onProgress: opts.onProgress,
     onProcessing: opts.onProcessing,
-    onPlaylistEntry: opts.onPlaylistEntry,
   }
 
   for (const [index, item] of items.entries()) {
@@ -418,9 +422,6 @@ export type ParallelQueueOptions = {
   onItemState: (itemId: string, status: ItemStateStatus) => void
   onTitle: (itemId: string, title: string) => void
   onProgress: (itemId: string, progress: DownloadProgress) => void
-  /** Per-entry playlist counter for an item (i of N, 1-based); unknown-count
-   * playlist runs never fire it. */
-  onPlaylistEntry?: (itemId: string, current: number, total: number) => void
   /** Fires once when the pool drains — aggregation lands with T3b (REQ-par-004). */
   onAllDone: (done: DoneInfo) => void
   deps?: QueueDeps
@@ -489,7 +490,6 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
       onAudioFallback: () => opts.onItemState(itemId, 'audio-fallback'),
       onProgress: progress => opts.onProgress(itemId, progress),
       onProcessing: () => opts.onItemState(itemId, 'processing'),
-      onPlaylistEntry: (current, total) => opts.onPlaylistEntry?.(itemId, current, total),
     }
   }
 

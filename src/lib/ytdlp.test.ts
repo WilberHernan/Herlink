@@ -174,7 +174,16 @@ test('playlistOptions() returns max-quality and standard 360p choices with the c
   assert.deepEqual(options[0], {
     kind: 'video',
     label: 'Playlist · MAX (5)',
-    args: [],
+    args: [
+      '-f',
+      'bv*[height<=1080]+ba/b[height<=1080]/b',
+      '-S',
+      'vcodec:avc',
+      '--merge-output-format',
+      'mp4',
+      '--user-agent',
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0',
+    ],
     playlist: true,
   })
   assert.deepEqual(options[1], {

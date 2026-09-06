@@ -712,7 +712,6 @@ type PqOverrides = Partial<{
   onItemState: ParallelQueueOptions['onItemState']
   onTitle: ParallelQueueOptions['onTitle']
   onProgress: ParallelQueueOptions['onProgress']
-  onPlaylistEntry: ParallelQueueOptions['onPlaylistEntry']
   onAllDone: ParallelQueueOptions['onAllDone']
 }>
 
@@ -1233,32 +1232,6 @@ test('parallelQueue playlist holds exactly 1 slot, entries sequential, queued vi
   assert.equal(queue.hasActive(), false)
   assert.equal(doneCalls.length, 1)
   assert.equal(doneCalls[0]!.filepaths.length, 8, '5 playlist entries + 3 videos must aggregate')
-})
-
-test('parallelQueue emits a per-entry playlist counter (i/N) for a known-count playlist (i/N)', async () => {
-  const entries: Array<[string, number, number]> = []
-  const queue = makeParallelQueue(
-    {
-      probe: async () => ({info: {title: 'pl', playlist_id: 'PL1', playlist_count: 3}, infoJsonPath: '/tmp/pl.json'}),
-      download: async (opts: DownloadArgs & {ytdlp: string}) => `/tmp/pl-${opts.playlistIndex}.mp4`,
-    },
-    {
-      choiceFor: () => playlistChoice,
-      onPlaylistEntry: (itemId, current, total) => entries.push([itemId, current, total]),
-    },
-  )
-  queue.start({url: 'https://pl.example/pl'})
-  await flush()
-  assert.deepEqual(
-    entries.map(e => e.slice(1)),
-    [
-      [1, 3],
-      [2, 3],
-      [3, 3],
-    ],
-    'the counter must fire once per entry, 1-based with the known total',
-  )
-  assert.equal(queue.hasActive(), false)
 })
 
 test('parallelQueue renders a cancelled item as "cancelled", not "error"', async () => {

@@ -5,9 +5,11 @@ import {
   createCachedInit,
   doneSummary,
   itemStateTransition,
+  pickerOptions,
   pickerWheelStep,
   resolveInitialOutDir,
   restoreAfterRejectedSubmit,
+  screenAfterPickerCancel,
   screenAfterPickerClose,
   splitSubmittedUrls,
   type ItemState,
@@ -258,12 +260,6 @@ test('itemStateTransition: cancel resolves the running states to a terminal canc
   assert.throws(() => itemStateTransition(itemState('cancelled'), 'done'), /invalid itemStateTransition/)
 })
 
-test('itemStateTransition: playlist event stashes the per-entry counter without changing status', () => {
-  const s = itemStateTransition(itemState('downloading'), {type: 'playlist', current: 3, total: 26})
-  assert.equal(s.status, 'downloading')
-  assert.deepEqual(s.playlist, {current: 3, total: 26})
-})
-
 test('screenAfterPickerClose: resolving the last open picker returns to the run (REQ-par-005)', () => {
   assert.equal(screenAfterPickerClose(0, 'picker'), 'downloads')
 })
@@ -277,6 +273,15 @@ test('screenAfterPickerClose: only the picker screen is affected', () => {
   assert.equal(screenAfterPickerClose(0, 'done'), 'done')
 })
 
+test('screenAfterPickerCancel: ESC-cancelling the LAST picker returns to the START (input), not the run/done (no stale Descargado)', () => {
+  assert.equal(screenAfterPickerCancel(0), 'input')
+})
+
+test('screenAfterPickerCancel: a sibling picker still open — ESC keeps the picker', () => {
+  assert.equal(screenAfterPickerCancel(2), 'picker')
+  assert.equal(screenAfterPickerCancel(1), 'picker')
+})
+
 // ── T4a: picker wheel direction (linear scroll feature) ─────────────────────
 
 test('pickerWheelStep: wheel-up moves toward choice 0 (−1), wheel-down toward the end (+1)', () => {
@@ -286,6 +291,25 @@ test('pickerWheelStep: wheel-up moves toward choice 0 (−1), wheel-down toward 
 
 test('pickerWheelStep: a click moves nothing — clicks use the text hit-testing path', () => {
   assert.equal(pickerWheelStep('click'), 0)
+})
+
+// ── pickerOptions (REQ-018): playlist shows ONLY the 3 playlist options ──────
+
+test('pickerOptions: a playlist shows ONLY the playlist options, hiding single-video choices (REQ-018)', () => {
+  const {choices, playlists} = pickerOptions({title: 'pl', playlist_id: 'PL123', playlist_count: 5})
+  assert.equal(choices.length, 0, 'single-video choices (Actual · MAX (1), Audio · mp3) must be hidden')
+  assert.equal(playlists.length, 3, 'exactly the three playlist options')
+  assert.ok(playlists.every(p => p.playlist === true), 'every playlist option carries the playlist flag')
+  assert.deepEqual(
+    playlists.map(p => p.label),
+    ['Playlist · MAX (5)', 'Playlist · 360p (5)', 'Playlist · AUDIO (5)'],
+  )
+})
+
+test('pickerOptions: a plain video shows the single-video choices and no playlist options', () => {
+  const {choices, playlists} = pickerOptions({title: 'v', formats: [], duration: 0})
+  assert.ok(choices.length > 0, 'single-video choices are shown for a plain video')
+  assert.equal(playlists.length, 0, 'no playlist options for a plain video')
 })
 
 // ── T4a: createCachedInit (REQ-par-021, D9) ─────────────────────────────────

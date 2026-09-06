@@ -6,3 +6,4 @@ dist/
 
 # local skill registry (not part of the repo)
 .atl/
+.opencode/

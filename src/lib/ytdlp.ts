@@ -227,9 +227,10 @@ export function isPlaylistInfo(info: VideoInfo): boolean {
 
 /**
  * Playlist picker options (REQ-018): expanded when the probed URL is a
- * playlist. Returns three choices — one at max quality (empty args — signals the
- * driver to use bestChoice per entry), one at standard 360p (SD to save
- * data), and one audio-only for the whole playlist. count is unknown when
+ * playlist. Returns three choices — one at max quality (per-entry capped-1080p
+ * format selector that yt-dlp re-evaluates for each video), one at standard
+ * 360p (SD to save data), and one audio-only for the whole playlist.
+ * count is unknown when
  * yt-dlp did not report playlist_count (D13 fallback label "(todos)").
  * String counts like "26" are coerced via Number(); only positive integers
  * produce a concrete label, otherwise "(todos)" with a warning.
@@ -246,7 +247,21 @@ export function playlistOptions(info: VideoInfo, ffmpeg?: FfmpegStatus): Downloa
     {
       kind: 'video',
       label: `Playlist · MAX ${countShort}`,
-      args: [],
+      // Per-entry max: yt-dlp evaluates this selector for EACH entry at
+      // download time, so every video gets its own best quality — 1080p when
+      // the video has it, otherwise its top height (720/480/...). NEVER
+      // bestChoice(playlistInfo): the probe's formats are the FIRST video's,
+      // which would clamp every entry to that one video's resolution.
+      args: [
+        '-f',
+        'bv*[height<=1080]+ba/b[height<=1080]/b',
+        '-S',
+        'vcodec:avc',
+        '--merge-output-format',
+        'mp4',
+        '--user-agent',
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0',
+      ],
       playlist: true,
     },
     {
