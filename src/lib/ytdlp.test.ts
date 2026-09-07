@@ -846,7 +846,9 @@ test('buildDownloadArgs() with a playlistIndex pins --playlist-start/end and omi
       '1',
       '--socket-timeout',
       '30',
-      '--playlist-start',
+      '--ignore-errors',
+          '--ignore-no-formats-error',
+          '--playlist-start',
       '2',
       '--playlist-end',
       '2',
@@ -869,8 +871,9 @@ test('buildDownloadArgs() in playlist mode without an index downloads the whole 
         playlist: true,
       },
     )
-    // D13: playlist_count unknown — single yt-dlp run, no --no-playlist and
-    // no per-entry window
+    // D13: playlist_count unknown — single yt-dlp run, no --no-playlist and no
+    // per-entry window; --ignore-errors so a removed entry is skipped instead
+    // of aborting the whole playlist
     assert.deepEqual(args, [
       'https://example.com/pl',
       '-f',
@@ -889,8 +892,31 @@ test('buildDownloadArgs() in playlist mode without an index downloads the whole 
       '1',
       '--socket-timeout',
       '30',
+      '--ignore-errors',
+      '--ignore-no-formats-error',
       ...DESKTOP_TAIL.slice(DESKTOP_TAIL.indexOf('--no-warnings')),
     ])
+  } finally {
+    restoreTermux()
+  }
+})
+
+test('buildDownloadArgs() adds --ignore-errors only for the whole-playlist single run (D13)', () => {
+  const restoreTermux = termuxEnv(false)
+  try {
+    const base = {
+      url: 'https://example.com/pl',
+      choice,
+      outDir: path.join(os.homedir(), 'Downloads'),
+      ffmpeg: {available: false},
+    }
+    // whole-playlist single run (playlist_count unknown) — must ignore errors
+    assert.ok(buildDownloadArgs({...base, playlist: true}).includes('--ignore-errors'))
+    // per-entry runs also ignore errors for removed videos
+        assert.ok(buildDownloadArgs({...base, playlistIndex: 2}).includes('--ignore-errors'))
+        assert.ok(buildDownloadArgs({...base, playlistIndex: 2}).includes('--ignore-no-formats-error'))
+    // plain single-video download — never ignore errors
+    assert.ok(!buildDownloadArgs(base).includes('--ignore-errors'))
   } finally {
     restoreTermux()
   }
@@ -1139,6 +1165,50 @@ test('probe() passes --no-update to the yt-dlp argv (REQ-022)', async () => {
   }
 })
 
+test('probe() resolves with usable stdout when yt-dlp exits non-zero due to a removed playlist entry', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  try {
+    const playlistJson = JSON.stringify({title: 'playlist', _type: 'playlist', playlist_count: 8, entries: []})
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      [
+        '#!/bin/sh',
+        `printf '%s' '${playlistJson}'`,
+        'printf "ERROR: [youtube] abc: This video has been removed for violating YouTube\'s Terms of Service\\n" >&2',
+        'exit 1',
+      ].join('\n'),
+      {mode: 0o755},
+    )
+    const {info, infoJsonPath} = await probe(path.join(bin, 'fake-ytdlp'), 'https://example.com/pl')
+    assert.equal(info.title, 'playlist')
+    assert.equal(info._type, 'playlist')
+    await fs.promises.rm(infoJsonPath, {force: true})
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+  }
+})
+
+test('probe() still rejects on non-zero exit when stdout is not usable JSON', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  try {
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      [
+        '#!/bin/sh',
+        'printf "ERROR: network is down\\n" >&2',
+        'exit 1',
+      ].join('\n'),
+      {mode: 0o755},
+    )
+    await assert.rejects(
+      probe(path.join(bin, 'fake-ytdlp'), 'https://example.com/v'),
+      /network is down/,
+    )
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+  }
+})
+
 test('process exit kills every live child and skips completed ones (REQ-par-018)', async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const startedFile = path.join(bin, 'started.log')
@@ -1206,6 +1276,58 @@ test('process exit kills every live child and skips completed ones (REQ-par-018)
     else process.env.FAKE_TERM_FILE = prevTerm
     if (prevFast === undefined) delete process.env.FAKE_EXIT_FAST
     else process.env.FAKE_EXIT_FAST = prevFast
+    fs.rmSync(bin, {recursive: true, force: true})
+  }
+})
+
+test('download() fires onFile per printed filepath and onSkip per ERROR: line on a successful playlist run (D13)', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  const prevExit = process.env.FAKE_EXIT
+  try {
+    // fake yt-dlp prints two after_move filepaths on stdout and a removed-video
+    // ERROR on stderr, then exits with $FAKE_EXIT (yt-dlp exits 1 even with
+    // --ignore-errors when an entry was skipped — such a run is partial success)
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      [
+        '#!/bin/sh',
+        'printf "/tmp/Downloads/one.mp4\\n"',
+        'printf "/tmp/Downloads/two.mp4\\n"',
+        'printf "ERROR: [youtube] abcdef: This video has been removed for violating YouTube\'s Terms of Service\\n" >&2',
+        'exit "$FAKE_EXIT"',
+      ].join('\n'),
+      {mode: 0o755},
+    )
+    const fake = path.join(bin, 'fake-ytdlp')
+    for (const code of ['0', '1']) {
+      process.env.FAKE_EXIT = code
+      const filepaths: string[] = []
+      const skipped: string[] = []
+      const filepath = await download(
+        {
+          ytdlp: fake,
+          url: 'https://example.com/pl',
+          choice,
+          outDir: '/tmp/Downloads',
+          ffmpeg: {available: false},
+          playlist: true,
+        },
+        {
+          onProgress: noop,
+          onProcessing: noop,
+          onFile: fp => filepaths.push(fp),
+          onSkip: message => skipped.push(message),
+        },
+      )
+      assert.deepEqual(filepaths, ['/tmp/Downloads/one.mp4', '/tmp/Downloads/two.mp4'], 'onFile must fire for every printed filepath')
+      assert.deepEqual(skipped, [
+        "abcdef: This video has been removed for violating YouTube's Terms of Service",
+      ], 'onSkip must carry the cleaned removed-video message')
+      assert.equal(filepath, '/tmp/Downloads/two.mp4', 'the promise must resolve with the last printed filepath')
+    }
+  } finally {
+    if (prevExit === undefined) delete process.env.FAKE_EXIT
+    else process.env.FAKE_EXIT = prevExit
     fs.rmSync(bin, {recursive: true, force: true})
   }
 })

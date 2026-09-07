@@ -350,6 +350,18 @@ export async function probe(
     child.on('close', code => {
       activeChildren.delete(child)
       if (code !== 0) {
+        // When a playlist contains a removed/unavailable entry, yt-dlp exits
+        // non-zero (known issue #9614) but still writes valid JSON metadata to
+        // stdout. Accept that output so callers can process the remaining entries.
+        try {
+          const parsed = JSON.parse(out)
+          if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            resolve(out)
+            return
+          }
+        } catch {
+          // stdout is not usable JSON — fall through to reject
+        }
         reject(new Error(cleanYtDlpError(stderr) || `yt-dlp terminó con el código ${code}`))
       } else {
         resolve(out)
@@ -513,6 +525,10 @@ export type DownloadProgress = {
 export type DownloadHandlers = {
   onProgress: (progress: DownloadProgress) => void
   onProcessing: () => void
+  /** Every absolute filepath printed by --print after_move:filepath (one per downloaded file). */
+  onFile?: (filepath: string) => void
+  /** Each cleaned ERROR: stderr line from a run that ended successfully (skipped playlist entries). */
+  onSkip?: (message: string) => void
 }
 
 const PROGRESS_PREFIX = 'HERLINK|'
@@ -600,11 +616,22 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
     ...(opts.downloadArchive ? ['--download-archive', opts.downloadArchive] : []),
     ...(opts.breakOnExisting && opts.downloadArchive ? ['--break-on-existing'] : []),
     // playlist: per-entry window replaces --no-playlist (D8); unknown-count
-    // single run drops --no-playlist entirely (D13)
+    // single run drops --no-playlist and --ignore-errors/--ignore-no-formats-error
+    // so one removed entry never aborts the whole playlist (D13, yt-dlp #9614).
+    // For removed/deleted videos yt-dlp emits "no formats" and needs
+    // --ignore-no-formats-error in addition to --ignore-errors — without it
+    // 1 deleted of 8 makes the whole run fail with code 1 and 0 files.
     ...(opts.playlistIndex
-      ? ['--playlist-start', String(opts.playlistIndex), '--playlist-end', String(opts.playlistIndex)]
+      ? [
+          '--ignore-errors',
+          '--ignore-no-formats-error',
+          '--playlist-start',
+          String(opts.playlistIndex),
+          '--playlist-end',
+          String(opts.playlistIndex),
+        ]
       : opts.playlist
-        ? []
+        ? ['--ignore-errors', '--ignore-no-formats-error']
         : ['--no-playlist']),
     '--no-warnings',
     '--newline',
@@ -726,6 +753,7 @@ export function download(
           destinations.push(line.slice('[download] Destination: '.length))
         } else if (path.isAbsolute(line)) {
           filepath = line
+          handlers.onFile?.(line)
         }
       }
     })
@@ -753,7 +781,12 @@ export function download(
         reject(new Error('Descarga cancelada.'))
         return
       }
-      if (code === 0 && filepath) {
+      // A D13 whole-playlist run passes --ignore-errors/--ignore-no-formats-error, yet yt-dlp still exits
+      // 1 when an entry errored AFTER downloading the rest — a non-zero exit
+      // with files moved is a partial success, not a fatal failure.
+      const partialSuccess = code !== 0 && opts.playlist && !opts.playlistIndex && filepath
+      if ((code === 0 || partialSuccess) && filepath) {
+        for (const cleaned of errorLines(stderr)) handlers.onSkip?.(cleaned)
         resolve(filepath)
       } else {
         reject(new Error(cleanYtDlpError(stderr) || `Falló la descarga (código de salida de yt-dlp ${code}).`))
@@ -782,11 +815,16 @@ function toNumber(value: string | undefined): number | undefined {
   return Number.isFinite(n) ? n : undefined
 }
 
-function cleanYtDlpError(stderr: string): string {
-  const lines = stderr
+// every ERROR: stderr line, stripped of the prefix and optional extractor tag —
+// cleanYtDlpError returns the last one, onSkip surfaces all of them
+function errorLines(stderr: string): string[] {
+  return stderr
     .split('\n')
     .map(l => l.trim())
     .filter(l => l.startsWith('ERROR:'))
-  const last = lines.at(-1)
-  return last ? last.replace(/^ERROR:\s*(\[[^\]]+\]\s*)?/, '') : ''
+    .map(l => l.replace(/^ERROR:\s*(\[[^\]]+\]\s*)?/, ''))
+}
+
+function cleanYtDlpError(stderr: string): string {
+  return errorLines(stderr).at(-1) ?? ''
 }

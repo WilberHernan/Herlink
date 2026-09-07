@@ -426,7 +426,7 @@ test('runQueue surfaces a clear error and downloads nothing for a 0-entry playli
   assert.deepEqual(outcome.filepaths, [])
 })
 
-test('runQueue falls back to a single whole-playlist run when playlist_count is unknown (D13)', async () => {
+test('runQueue keeps downloaded files and surfaces skipped-entry errors in a D13 whole-playlist run (unknown playlist_count)', async () => {
   let seen: DownloadArgs | undefined
   const outcome = await runQueue(
     [{url: 'https://example.com/pl'}],
@@ -436,16 +436,23 @@ test('runQueue falls back to a single whole-playlist run when playlist_count is 
         info: {title: 'pl', playlist_id: 'PL123'}, // no playlist_count
         infoJsonPath: '/tmp/info.json',
       }),
-      download: async (opts: DownloadArgs & {ytdlp: string}) => {
+      download: async (opts: DownloadArgs & {ytdlp: string}, handlers) => {
         seen = opts
+        // --ignore-errors single run: 2 entries landed, 1 was removed — the
+        // removed entry must NOT abort the run (the D13 regression)
+        handlers.onFile?.('/tmp/Downloads/entry-1.mp4')
+        handlers.onFile?.('/tmp/Downloads/entry-2.mp4')
+        handlers.onSkip?.("This video has been removed for violating YouTube's Terms of Service")
         return '/tmp/Downloads/all.mp4'
       },
     },
   )
   assert.equal(seen?.playlist, true, 'D13 run must be in playlist mode (no --no-playlist)')
   assert.equal(seen?.playlistIndex, undefined, 'unknown count → no per-entry window')
-  assert.deepEqual(outcome.filepaths, ['/tmp/Downloads/all.mp4'])
-  assert.equal(outcome.errors.length, 0)
+  assert.ok(outcome.filepaths.length > 0, 'a removed video must never make the run report no files')
+  assert.deepEqual(outcome.filepaths, ['/tmp/Downloads/entry-1.mp4', '/tmp/Downloads/entry-2.mp4'])
+  assert.ok(outcome.errors.length > 0, 'the skipped entry must surface in the error list')
+  assert.equal(outcome.errors[0], "This video has been removed for violating YouTube's Terms of Service")
 })
 
 test('runQueue records a mid-playlist entry failure and continues with the remaining entries (REQ-019)', async () => {

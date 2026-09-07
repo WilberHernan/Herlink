@@ -3,6 +3,7 @@ import {
   audioChoice,
   audioFallbackChoice,
   bestChoice,
+  coercedPlaylistCount,
   download,
   findFfmpeg,
   isPlaylistInfo,
@@ -165,8 +166,8 @@ export async function runItem(
       errors.push(`“${item.url}”: no se pudo detectar una playlist`)
       return {filepaths, errors, cancelled}
     }
-    const count = info.playlist_count
-    if (typeof count === 'number' && count === 0) {
+    const count = coercedPlaylistCount(info)
+    if (count === 0) {
       errors.push(`“${item.url}”: la playlist no tiene videos`)
       return {filepaths, errors, cancelled}
     }
@@ -220,15 +221,36 @@ export async function runItem(
         }
       }
     } else {
-      // D13: playlist_count unknown — single yt-dlp run, no per-entry isolation
+      // D13: playlist_count unknown — single yt-dlp run with --ignore-errors/--ignore-no-formats-error
+      // (buildDownloadArgs), so one removed/unavailable entry is skipped instead
+      // of aborting the whole playlist. Collect every printed filepath and each
+      // skipped-entry ERROR so valid entries count and skips surface as errors.
+      const allFiles: string[] = []
+      const skipped: string[] = []
+      const playlistHandlers: DownloadHandlers = {
+        ...handlers,
+        onFile: filepathLine => allFiles.push(filepathLine),
+        onSkip: message => skipped.push(message),
+      }
       try {
-        filepaths.push(await doDownload({...entryBase, url: item.url, playlist: true}, handlers, signal))
+        await doDownload({...entryBase, url: item.url, playlist: true}, playlistHandlers, signal)
       } catch (error) {
         if (signal?.aborted) {
           cancelled = true
+          // preserve any files already collected via onFile before abort
+          filepaths.push(...allFiles)
+          for (const message of skipped) {
+            if (!errors.includes(message)) errors.push(message)
+          }
           return {filepaths, errors, cancelled}
         }
         errors.push(error instanceof Error ? error.message : String(error))
+      }
+      // preserve files even when the whole-playlist run rejects (e.g. last entry deleted
+      // with no final filepath) — without this, a single removed video makes the run report 0 files
+      filepaths.push(...allFiles)
+      for (const message of skipped) {
+        if (!errors.includes(message)) errors.push(message)
       }
     }
     return {filepaths, errors, cancelled}
