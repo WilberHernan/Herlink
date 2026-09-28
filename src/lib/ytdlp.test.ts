@@ -25,6 +25,7 @@ import {
   type DownloadChoice,
   type VideoInfo,
 } from './ytdlp.js'
+import {formatBytes} from './format.js'
 import {playlistItems} from './queue.js'
 
 const PREFIX = '/data/data/com.termux/files/usr'
@@ -658,6 +659,121 @@ test('REQ-031 RULE: the three embed switches are independent (REQ-031)', () => {
     assert.equal(neither.includes('--embed-thumbnail'), false)
   } finally {
     writeMock.mock.restore()
+    restoreTermux()
+  }
+})
+
+test('REQ-034: the size label marks exact and approximate apart', () => {
+  const restoreTermux = termuxEnv(false)
+  // expected strings come from the app's own formatter, not hand-computed MB:
+  // it divides by 1024 while labelling KB/MB/GB, so guessing decimal values here
+  // asserts the wrong thing
+  const size = (bytes: number) => ` · ${formatBytes(bytes)}`
+  try {
+    // exact: the server stated a contentLength. No marker, like yt-dlp's own
+    // `filesize` column.
+    const exact = buildChoices({
+      title: 'v',
+      duration: 100,
+      formats: [{format_id: '1', ext: 'mp4', vcodec: 'avc1', acodec: 'none', height: 1080, filesize: 50_000_000}],
+    })
+    assert.ok(exact[0]!.label.endsWith(size(50_000_000)), `exact must be clean, got ${exact[0]!.label}`)
+    assert.equal(exact[0]!.label.includes('≈'), false, 'an exact size must not wear the ≈ marker')
+
+    // approximate: filesize_approx. yt-dlp derives it for us because herlink
+    // passes --compat-options manifest-filesize-approx.
+    const approx = buildChoices({
+      title: 'v',
+      duration: 100,
+      formats: [{format_id: '1', ext: 'mp4', vcodec: 'avc1', acodec: 'none', height: 1080, filesize_approx: 50_000_000}],
+    })
+    assert.ok(approx[0]!.label.endsWith(` · ≈${formatBytes(50_000_000)}`), `approx must be marked, got ${approx[0]!.label}`)
+
+    // approximate by formula: duration × tbr × 1000/8, verbatim from
+    // filesize_from_tbr in yt_dlp/utils/_utils.py
+    const fromTbr = buildChoices({
+      title: 'v',
+      duration: 100,
+      formats: [{format_id: '1', ext: 'mp4', vcodec: 'avc1', acodec: 'none', height: 1080, tbr: 4000}],
+    })
+    // 100s × 4000kbps × 1000/8 = 50 000 000 bytes
+    assert.ok(fromTbr[0]!.label.endsWith(` · ≈${formatBytes(50_000_000)}`), `tbr-derived must be marked, got ${fromTbr[0]!.label}`)
+
+    // an HLS/m3u8 format has no contentLength, so its tbr-derived size is
+    // max-bitrate based and must never read as exact
+    const manifest = buildChoices({
+      title: 'v',
+      duration: 100,
+      formats: [
+        {
+          format_id: 'm3u8',
+          ext: 'mp4',
+          vcodec: 'avc1',
+          acodec: 'none',
+          height: 1080,
+          tbr: 4000,
+          manifest_url: 'https://example.com/manifest.m3u8',
+        },
+      ],
+    })
+    assert.equal(manifest[0]!.label.includes('≈'), true, 'a fragmented format is never an exact size')
+
+    // nothing to go on at all → no size segment rather than a fabricated 0
+    const unknown = buildChoices({
+      title: 'v',
+      formats: [{format_id: '1', ext: 'mp4', vcodec: 'avc1', acodec: 'none', height: 1080}],
+    })
+    assert.equal(/MB|KB|GB/.test(unknown[0]!.label), false, `no size means no label, got ${unknown[0]!.label}`)
+  } finally {
+    restoreTermux()
+  }
+})
+
+test('REQ-034: a video+audio choice sums both streams and is exact only when both are', () => {
+  const restoreTermux = termuxEnv(false)
+  const size = (bytes: number) => formatBytes(bytes)
+  try {
+    // both sides exact → the sum is exact
+    const bothExact = buildChoices({
+      title: 'v',
+      duration: 100,
+      formats: [
+        {format_id: 'v', ext: 'mp4', vcodec: 'avc1', acodec: 'none', height: 1080, filesize: 40_000_000},
+        {format_id: 'a', ext: 'm4a', vcodec: 'none', acodec: 'mp4a', abr: 128, filesize: 1_600_000},
+      ],
+    })
+    assert.ok(
+      bothExact[0]!.label.endsWith(` · ${size(40_000_000 + 1_600_000)}`),
+      `got ${bothExact[0]!.label}`,
+    )
+    assert.equal(bothExact[0]!.label.includes('≈'), false, 'two exact streams add up to an exact size')
+
+    // video exact, audio only approximate → the total is only as good as its
+    // weakest part
+    const mixed = buildChoices({
+      title: 'v',
+      duration: 100,
+      formats: [
+        {format_id: 'v', ext: 'mp4', vcodec: 'avc1', acodec: 'none', height: 1080, filesize: 40_000_000},
+        {format_id: 'a', ext: 'm4a', vcodec: 'none', acodec: 'mp4a', abr: 128, filesize_approx: 1_600_000},
+      ],
+    })
+    assert.equal(mixed[0]!.label.includes('≈'), true, `a partly estimated size must be marked, got ${mixed[0]!.label}`)
+
+    // an already-muxed format carries its own audio: no double counting
+    const muxed = buildChoices({
+      title: 'v',
+      duration: 100,
+      formats: [
+        {format_id: 'v', ext: 'mp4', vcodec: 'avc1', acodec: 'mp4a', height: 1080, filesize: 40_000_000},
+        {format_id: 'a', ext: 'm4a', vcodec: 'none', acodec: 'mp4a', abr: 128, filesize: 1_600_000},
+      ],
+    })
+    assert.ok(
+      muxed[0]!.label.endsWith(` · ${size(40_000_000)}`),
+      `a muxed format must not add the audio twice, got ${muxed[0]!.label}`,
+    )
+  } finally {
     restoreTermux()
   }
 })

@@ -356,6 +356,11 @@ type RawFormat = {
   tbr?: number
   filesize?: number
   filesize_approx?: number
+  /** REQ-034: present on fragmented formats (HLS/m3u8, DASH). yt-dlp notes
+   *  "For fragmented formats, tbr is often max bitrate and not average"
+   *  (YoutubeDL.py:2978), so a tbr-derived size here over-estimates. */
+  manifest_url?: string
+  fragment_base_url?: string
 }
 
 import {
@@ -479,13 +484,57 @@ export type DownloadChoice = {
 
 const MAX_VIDEO_CHOICES = 8
 
-function estimateSize(f: RawFormat, duration?: number): number {
-  if (f.filesize) return f.filesize
-  if (f.filesize_approx) return f.filesize_approx
-  // estimate from bitrate (tbr kbps) × duration when filesize is missing (YouTube often omits it)
+/**
+ * A size plus whether it is trustworthy.
+ *
+ * REQ-034. `exact` is true ONLY for a value the server stated (yt-dlp maps the
+ * extractor's `contentLength` onto `filesize`). Everything derived from a bitrate
+ * is a guess, because the bitrate is an average of a stream nobody measured.
+ */
+type SizeEstimate = {bytes: number; exact: boolean}
+
+/**
+ * Format size, following yt-dlp's own precedence and formula rather than a
+ * home-grown one:
+ *
+ *   1. `filesize`        — exact. The extractor's contentLength.
+ *   2. `filesize_approx` — approximate. yt-dlp already derives it for us, because
+ *                          herlink passes --compat-options manifest-filesize-approx.
+ *   3. duration × tbr × 1000/8 — the formula yt-dlp uses verbatim
+ *                          (filesize_from_tbr, yt_dlp/utils/_utils.py:5662).
+ *
+ * tbr is in kbps (1000 bits/sec), which is why the factor is 1000/8 and not
+ * 1024/8 — copying that detail is the difference between a close estimate and
+ * a 2.4% one, and it is why this reads tbr and not tbr/1000 first.
+ */
+function estimateSize(f: RawFormat, duration?: number): SizeEstimate {
+  if (f.filesize !== undefined && f.filesize > 0) return {bytes: f.filesize, exact: true}
+  if (f.filesize_approx !== undefined && f.filesize_approx > 0) {
+    return {bytes: f.filesize_approx, exact: false}
+  }
+  // the extractor's own tbr: averageBitrate or bitrate, in kbps
   const bitrate = f.tbr ?? f.abr
-  if (bitrate && duration) return Math.round((bitrate * 1000 / 8) * duration)
-  return 0
+  if (!bitrate || !duration) return {bytes: 0, exact: false}
+  return {bytes: Math.round(duration * bitrate * (1000 / 8)), exact: false}
+}
+
+/**
+ * Size label for a choice. yt-dlp marks its own estimates with a leading `≈`
+ * (YoutubeDL.py:4022); the point is that the user can tell at a glance whether
+ * the number is a promise or a projection, so the exact case must look
+ * different from the approximate one instead of both wearing a `~`.
+ */
+function sizeLabel(video: SizeEstimate, audio?: SizeEstimate): string {
+  // an audio estimate with nothing to add is ABSENT, not "untrustworthy" — a
+  // video-only format must not have its exact size marked approximate just
+  // because there was no second stream to add
+  const hasAudio = audio !== undefined && audio.bytes > 0
+  const bytes = video.bytes + (hasAudio ? audio.bytes : 0)
+  if (bytes <= 0) return ''
+  // a merged pair is exact only if BOTH streams are; the merge itself adds no
+  // meaningful bytes, it just muxes the two containers
+  const exact = video.exact && (!hasAudio || audio!.exact)
+  return ` · ${exact ? '' : '≈'}${formatBytes(bytes)}`
 }
 
 export function buildChoices(info: VideoInfo, ffmpeg?: FfmpegStatus): DownloadChoice[] {
@@ -503,8 +552,9 @@ export function buildChoices(info: VideoInfo, ffmpeg?: FfmpegStatus): DownloadCh
     const candidates = videos.filter(f => f.height === height)
     const best = [...candidates].sort((a, b) => scoreVideo(b) - scoreVideo(a))[0]
     const muxed = best.acodec && best.acodec !== 'none'
-    const size = estimateSize(best, info.duration) + (muxed ? 0 : audioSize)
-    const sizeLabel = size > 0 ? ` · ~${formatBytes(size)}` : ''
+    // REQ-034: a video+audio pair is the sum of both streams, and the label says
+    // so — exact only when both sides are
+    const size = sizeLabel(estimateSize(best, info.duration), muxed ? undefined : audioSize)
     // BUG-1: MP4 only supports H.264/AV1 video. VP9/AV1-in-WebM cannot be
     // merged into MP4 (`[mov] vp9 only supported in MP4` — yt-dlp #10500).
     // On YouTube there is NO H.264 above 1080p (#8880), so a 1440p/2160p
@@ -524,7 +574,7 @@ export function buildChoices(info: VideoInfo, ffmpeg?: FfmpegStatus): DownloadCh
       : `b[height=${height}]/b[height<=${height}]/b`
     choices.push({
       kind: 'video',
-      label: `${height}p · ${extLabel}${sizeLabel}`,
+      label: `${height}p · ${extLabel}${size}`,
       args: [
         '-f',
         formatSpec,
