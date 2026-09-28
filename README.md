@@ -1,293 +1,420 @@
 # Herlink
 
-<div align="center">
+A terminal downloader for yt-dlp — paste a link, pick a format, get the file.
 
-Download videos and audio from **YouTube, X/Twitter, Instagram, TikTok and 1,600+ sites** — right from your terminal.
-
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Node](https://img.shields.io/badge/node-%3E%3D18-green.svg)](https://nodejs.org/)
-[![npm](https://img.shields.io/badge/npm-herlink-red.svg)](https://www.npmjs.com/package/herlink)
-
-</div>
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue?style=flat-square)](https://www.typescriptlang.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
+[![Status: beta](https://img.shields.io/badge/status-beta-orange?style=flat-square)](#project-status)
+[![Tests: 312](https://img.shields.io/badge/tests-312%20passing-brightgreen?style=flat-square)](#development)
+[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Termux-lightgrey?style=flat-square)](#installation)
 
 <img src="img/Screenshot_20260816_164457_Termux.jpg" alt="Herlink download screen" style="border-radius: 4px; border: 1px solid #e0e0e0; padding: 4px; max-width: 100%; height: auto; display: block; margin: 0 auto;">
 
-Paste a URL, pick a resolution (or audio-only MP3), done. No popups, no fake download buttons, no sketchy redirects.
+Herlink is a TUI front-end for [yt-dlp](https://github.com/yt-dlp/yt-dlp), built for people who
+already live in a terminal — and especially for Termux on Android, where there is no desktop
+downloader worth installing and no Python in sight.
+
+It adds the four things yt-dlp does not do for you: it manages the yt-dlp binary, it runs a
+parallel queue, it survives flaky networks, and it tells you what actually went wrong.
 
 ---
 
-## Table of Contents
+## Contents
 
-- [Features](#features)
-- [Quick Start](#quick-start)
+- [Project status](#project-status)
 - [Installation](#installation)
 - [Usage](#usage)
-- [Flags reference](#flags-reference)
-- [How It Works](#how-it-works)
-- [Roadmap](#roadmap)
+- [Flags](#flags)
+- [What it does well](#what-it-does-well)
+- [Limitations](#limitations)
+- [Configuration](#configuration)
 - [Development](#development)
 - [Contributing](#contributing)
 - [License](#license)
-- [Contact](#contact)
 
 ---
 
-## Features
+## Project status
 
-- **1600+ sites** — YouTube, X/Twitter, Instagram, TikTok, and more.
-- **Interactive TUI** — paste a URL and pick a resolution, quality, or MP3 from a mouse + keyboard driven picker.
-- **Parallel downloads** — multiple URLs at once, each with its own progress bar.
-- **MP3 extraction** — grab just the audio as high-quality MP3 with embedded cover art *by default*.
-- **Embedded metadata + cover art on by default** — every download gets title, thumbnail and metadata baked in (requires ffmpeg).
-- **Resume** — interrupted downloads pick up where they left off with `--continue`.
-- **Subtitles** — download subtitles for your chosen languages.
-- **Cookies** — sign into login-gated sites with `--cookies`.
-- **Scriptable** — drop the picker and use `--best` / `--mp3` straight from a shell script.
-- **No Python required** — ships and manages its own yt-dlp binary, with your system version used when present.
+**Herlink is in beta.** The core is stable and covered by 312 tests; the newer surfaces are
+labelled below so you know what you are testing.
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+| Area | State | Notes |
+| --- | --- | --- |
+| Parallel queue, resume, retries | **Solid** | The oldest code in the repo, most tested |
+| Self-managed yt-dlp binary | **Solid** | Downloaded, updated and verified on startup |
+| Playlist handling (both strategies) | **Solid** | See [playlists](#playlists) |
+| Cookies / bot-check handling | **Solid** | Messages verified against yt-dlp's real output |
+| Termux on Android | **Solid** | A first-class target, not an afterthought |
+| SponsorBlock | **Beta** | Validated at parse time against yt-dlp's own category list |
+| Embed switches | **Beta** | Recently split into independent flags |
+| Filename templates | **Beta** | Ships with the default that worked before |
+| `--arg` / templates | **Beta** | Power tool, with a deliberate blocklist |
+| `aria2c` external downloader | **Experimental** | Works, but **kills the live progress bar** |
+| Windows | **Not first-class** | Not part of the tested matrix |
 
----
-
-## Quick Start
-
-```sh
-npm install -g herlink
-
-# Launch the picker with a URL
-herlink https://youtu.be/dQw4w9WgXcQ
-
-# Just run it — it detects a copied URL from your clipboard
-herlink
-
-# Grab the best download with no interaction
-herlink --best https://youtu.be/dQw4w9WgXcQ
-
-# Audio only, as MP3
-herlink --mp3 https://youtu.be/dQw4w9WgXcQ
-
-# Batch-download a list of URLs
-herlink --file urls.txt
-```
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+There is no CI pipeline yet. The 312 tests are real and they pass, but they run locally
+(`npm test`) — treat the badge as a statement about the code, not about automated enforcement.
 
 ---
 
 ## Installation
 
-### Prerequisites
+### Requirements
 
-- **[Node.js](https://nodejs.org/) 18+**
-- **[yt-dlp](https://yt-dlp.org/)** — bundled and managed on first run; your system version is used if already installed.
-- **[ffmpeg](https://ffmpeg.org/)** — required for merging high-resolution streams, MP3 extraction, and embedding metadata/cover art.
+| Dependency | Required | Notes |
+| --- | --- | --- |
+| Node.js ≥ 18 | Yes | For running herlink itself |
+| yt-dlp | No | Herlink downloads and manages it for you |
+| ffmpeg | Recommended | Needed to merge streams, extract MP3, embed art/subs |
+| aria2c | Optional | Only with `--aria2c`. See [limitations](#limitations) |
 
-### Install globally (recommended)
-
-```sh
-npm install -g herlink
-```
-
-### Run without installing
-
-```sh
-npx herlink
-```
-
-### Install from source
+### Linux
 
 ```sh
 git clone https://github.com/WilberHernan/Herlink.git
-cd Herlink
+cd herlink
 npm install
 npm run build
-npm link        # exposes the `herlink` command
+npm link          # puts `herlink` on your PATH
 ```
 
-Downloads land in `~/Downloads` by default — on **Termux** they go to `~/storage/shared/Download/Downlink` (visible in the Android Downloads app).
+### Termux (Android)
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+```sh
+pkg install nodejs
+git clone https://github.com/WilberHernan/Herlink.git
+cd herlink
+npm install
+npm run build
+npm link
+```
+
+Then, optionally:
+
+```sh
+pkg install python yt-dlp    # or let herlink fetch the standalone binary
+pkg install ffmpeg           # merging, MP3, thumbnails
+pkg install aria2            # only if you want --aria2c
+```
+
+**You do not need Python.** If no yt-dlp is on `PATH`, herlink downloads the standalone binary
+to `~/.herlink/bin/yt-dlp` and keeps it fresh.
 
 ---
 
 ## Usage
 
-### Just type `herlink`
-
-Run `herlink` with no arguments and it opens the interactive picker. If you've copied a URL, **Herlink detects it and offers to paste it** — just press <kbd>Tab</kbd> to use what's on your clipboard.
-
-### Launch with a URL
+Run it and paste a link:
 
 ```sh
-herlink https://youtu.be/dQw4w9WgXcQ
+herlink
 ```
 
-The picker shows available formats. Use <kbd>↑</kbd>/<kbd>↓</kbd> or <kbd>j</kbd>/<kbd>k</kbd>, the mouse, or number keys to select. <kbd>Enter</kbd> downloads, <kbd>Esc</kbd> goes back, <kbd>Ctrl+C</kbd> quits.
+<p align="center"><sub>paste a URL → <kbd>↵</kbd> → pick a format → done</sub></p>
 
-### Scriptable mode (no picker)
+The main loop:
 
-Pass one or more URLs (or `--file`) with `--best` or `--mp3` to skip the picker entirely — great for scripts and headless use.
+1. Herlink checks for a single URL in your clipboard and offers to paste it with <kbd>Tab</kbd>.
+2. Press <kbd>↵</kbd>. It probes the link and opens a format picker.
+3. <kbd>↑</kbd>/<kbd>↓</kbd> or <kbd>j</kbd>/<kbd>k</kbd> to move, <kbd>1</kbd>–<kbd>9</kbd> to
+   jump within the visible list, <kbd>↵</kbd> to confirm, <kbd>Esc</kbd> to cancel that one item.
+4. Downloads run in parallel. <kbd>x</kbd> drops the oldest in-flight item, <kbd>Esc</kbd>
+   cancels the whole run.
+5. <kbd>^t</kbd> cycles the theme at any time.
+
+### Scriptable mode
+
+No UI, no picker, machine-readable output on stdout — for scripts and cron:
 
 ```sh
-herlink --best https://youtu.be/dQw4w9WgXcQ
-herlink --mp3 https://www.youtube.com/watch?v=dQw4w9WgXcQ  # audio-only MP3 + cover art
-herlink --best --embed-metadata https://youtu.be/dQw4w9WgXcQ
+herlink --best "https://youtu.be/dQw4w9WgXcQ"    # best available
+herlink --mp3  "https://youtu.be/dQw4w9WgXcQ"    # audio only
+herlink --best --file urls.txt                   # one URL per line
 ```
 
-> `--best` and `--mp3` are mutually exclusive and need at least one URL or a `--file`.
+Filepaths go to stdout, errors to stderr, exit code is `1` if anything failed or was cancelled.
 
-### Multiple URLs
+### Playlists
 
-Pass as many URLs as you like — they download in parallel:
+Herlink picks one of two strategies automatically:
 
-```sh
-herlink https://youtu.be/a https://youtu.be/b https://youtu.be/c
-```
+| Playlist size | Strategy | Why |
+| --- | --- | --- |
+| Known count ≤ 500 | One yt-dlp run **per entry** | A single removed video cannot stop the rest |
+| Count unknown, or > 500 | **One whole-playlist run** | Opening 500+ subprocesses is worse than losing a picker |
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+Unavailable entries are skipped and reported individually. Herlink deliberately passes
+`--no-abort-on-error` and **not** `-i/--ignore-errors`: the latter makes yt-dlp swallow
+post-processing failures, so a failed ffmpeg merge would be announced as a successful download.
 
 ---
 
-## Flags reference
+## Flags
+
+Only flags that exist. Nothing here is aspirational.
+
+### Core
 
 | Flag | Description |
-| ---- | ----------- |
-| `herlink` | launch the picker; auto-suggests a copied URL (Tab to paste) |
-| `--theme <auto\|light\|dark>` | theme for this run |
-| `--best` | scriptable: best-quality download, no picker |
-| `--mp3` | scriptable: audio-only MP3, no picker |
-| `-o <dir>` | output folder (overrides `~/Downloads`) |
-| `--continue` | resume partial downloads (keeps/uses `.part` files) |
-| `--cookies <file>` | Netscape-format cookies file for login-gated sites |
-| `--subs [langs]` | download subtitles (`--subs=es,en`; empty = all languages) |
-| `--embed-metadata` | embed title/thumbnail/metadata (on by default, requires ffmpeg) |
-| `--no-embed-metadata` | turn off the default metadata/cover-art embedding |
-| `--no-update` | skip the bundled yt-dlp self-update for this run |
-| `--retries <n>` | download retries (default 10) |
-| `--fragment-retries <n>` | fragment retries (default 10) |
-| `--retry-sleep <val>` | wait between retries (default 1, e.g. `fragment:exp=1:20`) |
-| `--socket-timeout <n>` | socket timeout in seconds (default 30) |
-| `--download-archive <file>` | archive file to skip already-downloaded entries (default `~/.herlink/archive.txt`) |
-| `--break-on-existing` | stop queue when an archive entry already exists (requires `--download-archive`) |
-| `--file <file>` | read URLs from a file (one per line) |
-| `-h`, `--help` | show help |
-| `-v`, `--version` | show version |
+| --- | --- |
+| `-h`, `--help` | Show help |
+| `-v`, `--version` | Show version |
+| `--best` | Best available, no picker (scriptable) |
+| `--mp3` | Audio only, no picker (scriptable) |
+| `-o <dir>` | Destination directory. Default: `~/Downloads` (`~/storage/shared/Download/Downlink` on Termux) |
+| `--file <path>` | Read URLs from a file, one per line |
+| `--theme <auto\|light\|dark>` | Start with a given theme. `auto` is warm by day, dark by night |
 
-### Examples
+### Authentication
 
-Download a playlist in batch:
+| Flag | Description |
+| --- | --- |
+| `--cookies <path>` | Netscape-format `cookies.txt`. Must exist, checked at parse |
+| `--cookies-from-browser <browser[:profile]>` | e.g. `firefox`, `chrome`, `firefox:Work` |
 
-```sh
-herlink "https://youtube.com/playlist?list=..." --best --file playlist.txt
+When YouTube answers with *"Sign in to confirm you're not a bot"*, herlink replaces the raw
+yt-dlp wall of text with a specific instruction. It suggests Firefox first, because since
+Chrome 127 its cookies are encrypted with a key bound to the running browser process and cannot
+be read even from a clean copy. If you already passed cookies, the message changes and tells you
+to switch browser or re-export instead — "pass cookies" would be useless advice. It also offers
+`--arg --extractor-args=youtube:player_client=web_safari`, since cookies alone frequently do not
+clear the check.
+
+### SponsorBlock
+
+| Flag | Description |
+| --- | --- |
+| `--sponsorblock-remove [cats]` | Cut segments. Default: `all,-filler` |
+| `--sponsorblock-mark [cats]` | Write them as chapters. Default: `all` |
+
+Categories: `sponsor`, `intro`, `outro`, `selfpromo`, `preview`, `filler`, `interaction`,
+`music_offtopic`, `hook`, plus `poi_highlight` and `chapter`, which are **mark-only** —
+they are not cuttable segments.
+
+Comma-separated, with `-` to exclude, `all` and `default` accepted. Unknown categories are a
+parse error listing the valid ones, rather than a yt-dlp failure ten seconds into a download.
+YouTube only, and needs ffmpeg; without it the flags are dropped with a message saying so.
+
+### Embedding
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `--embed-metadata` / `--no-embed-metadata` | on | Title, artist, chapters — inside the file, for video and audio |
+| `--embed-thumbnail` / `--no-embed-thumbnail` | follows metadata | Cover art **inside** the file, never a loose `.jpg` |
+| `--embed-subs` / `--no-embed-subs` | follows `--subs` | Subtitles inside the file |
+| `--subs [langs]` | off | Download subtitles. Empty value = all languages |
+
+The three switches are independent. The defaults resolve to what herlink always did, so
+adding no flags changes nothing.
+
+**The cover never lands beside your file.** yt-dlp's own `EmbedThumbnailPP` has a dedicated mp3
+branch that writes an ID3v2 APIC frame, and mp4 gets a cover atom. Passing only
+`--embed-thumbnail` is what guarantees it: yt-dlp downloads a temporary copy and deletes it after
+embedding, unless you explicitly ask for `--write-thumbnail` — which herlink never does.
+
+**Subtitles have no home in an MP3.** yt-dlp documents `--embed-subs` as "only for mp4, webm and
+mkv videos", so an audio download writes them as separate files and tells you so. They are
+written, not silently dropped.
+
+### Output naming
+
+| Flag | Description |
+| --- | --- |
+| `--filename-template <pattern>` | Filename pattern, no extension |
+| `--show-config` | Print the filename template in effect, then exit |
+
+The default is `%(title).60s [%(height)sp]`. The height tag is not decoration: without it,
+fetching the same video at two resolutions collides and yt-dlp refuses the second one.
+
+You own the pattern; herlink keeps the directory and the extension. That is why `-o` is on the
+`--arg` blocklist, and a pattern cannot re-point your downloads either. A template is a *name*,
+not a path — separators, `..`, drive letters and control characters are rejected. A pattern that
+is valid but will not do what you meant (no `%(height)`, an `%ext` you must not write, no field
+at all) gets a warning, not an error.
+
+Set a default in `~/.config/herlink/config.json`:
+
+```json
+{ "filenameTemplate": "%(uploader)s - %(title).80s [%(height)sp]" }
 ```
 
-Download a login-gated video with cookies:
+The flag always wins over the file, and the file is only read when the flag is absent.
+
+### Passing extra yt-dlp arguments
+
+| Flag | Description |
+| --- | --- |
+| `--arg <option>` | One raw yt-dlp argument, repeatable |
+| `--template <name>` | Apply a named argument list from `templates.json` |
+| `--list-templates` | Print the available templates and exit |
+
+`--arg` takes exactly one argument element, and it must start with a dash — a bare token after
+the URL would be read by yt-dlp as a *second URL*. For an option that needs its own value, use
+the `=` form, which yt-dlp's parser supports natively:
 
 ```sh
-herlink --cookies cookies.txt https://youtu.be/dQw4w9WgXcQ
+herlink "https://youtu.be/ID" --arg --user-agent="Mozilla/5.0"
 ```
 
-Resume an interrupted download:
+Templates are JSON arrays in `~/.config/herlink/templates.json`, so values with spaces or
+quotes survive exactly as written:
 
-```sh
-herlink --continue https://youtu.be/dQw4w9WgXcQ
+```json
+{
+  "solo-audio": ["-f", "bestaudio", "--extract-audio"],
+  "web-safari": ["--extractor-args=youtube:player_client=web_safari"]
+}
 ```
 
-Grab Spanish and English subtitles:
+Templates apply first, `--arg` after, so an explicit `--arg` overrides the template. Herlink's
+own flags are always emitted before both, and a blocklist rejects the options that would
+silently undo the resume, retry, playlist or progress behaviour this tool depends on — including
+`-o`, `--paths`, `--output-template`, `--config-location`, `-i` and `--downloader`. Your intent
+(`--retries`, `--cookies`, `--download-archive`, …) stays allowed.
 
-```sh
-herlink --subs=es,en https://youtu.be/dQw4w9WgXcQ
-```
+### Downloader
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+| Flag | Description |
+| --- | --- |
+| `--aria2c` / `--no-aria2c` | Use aria2c for the transfer |
+
+Passing `--downloader aria2c` is all herlink does. yt-dlp's own `Aria2cFD` already builds a
+tuned aria2c command line — 16 connections per server, 16 splits, 1M minimum split, no file
+preallocation, clean logging — so duplicating those flags here would only let them drift from
+the yt-dlp you actually run. Override anything through `--arg`.
+
+**Read [the limitation](#limitations) before enabling it.**
+
+### Resilience
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `--continue` / `--no-continue` | continue | Resume a partial download |
+| `--no-update` | off | Silence yt-dlp's 90-day stale-binary warning |
+| `--download-archive <path>` | — | Skip entries already fetched. Default `~/.herlink/archive.txt` |
+| `--break-on-existing` | off | With `--download-archive`, stop when a file already exists |
+
+Retries are already hardened and are not flags: 10 fragment retries, 10 download retries, a
+1s backoff, a 30s socket timeout, and up to 3 fresh-extraction attempts with exponential backoff
+before herlink gives up on an item.
+
+### Themes
+
+<kbd>^t</kbd> cycles `auto → light → dark` on any screen, mid-download included. `auto` is a
+warm palette by day and black by night.
 
 ---
 
-## How It Works
+## What it does well
 
-- Powered by **[yt-dlp](https://github.com/yt-dlp/yt-dlp)**. On first run Herlink downloads the standalone yt-dlp binary into `~/.herlink/bin` — no Python required. If you already have yt-dlp installed, it uses yours and keeps it fresh.
-- **[ffmpeg](https://ffmpeg.org/)** — found on your `PATH`, with a `ffmpeg-static` bundled fallback — merges high-resolution streams, extracts MP3, and bakes in metadata + cover art.
-- The TUI is built with **[Ink](https://github.com/vadimdemedes/ink)** — React for the terminal — with mouse support.
-- Downloads run **in parallel**, each with its own row and progress bar.
-- Interrupted downloads keep their `.part` files so `--continue` can resume them.
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+- **A real parallel queue.** Up to 3 items download at once, each with its own progress, its
+  own abort controller and its own state machine. `x` drops a single item; `Esc` drops the run.
+- **A playlist strategy that matches the situation**, instead of one approach that breaks on
+  large or unknown-count playlists.
+- **It manages yt-dlp for you.** Resolves `PATH` first, then its own copy, then downloads the
+  standalone binary. Updates the bundled copy silently once per run, and never when you said
+  `--no-update`.
+- **Termux-first.** Shared-storage output, a CPU wakelock held for the duration of a run, no
+  Python, no desktop assumptions, and a clipboard that degrades instead of hanging.
+- **Network reality.** `--continue` is on by default, so an interrupted download resumes instead
+  of restarting. Transient failures back off and re-extract rather than failing on the first
+  error.
+- **Errors you can act on.** yt-dlp output is sanitized, deduplicated, and translated into
+  specific instructions: a full disk, a bot check and a private video each get their own message
+  naming the fix.
+- **Cancel is quiet.** A cancelled download is not an error, its `.part` is kept so the next
+  `--continue` resumes it, and nothing red flashes on screen.
+- **A test suite that tests behaviour**, not implementation: 312 tests over the argv builders,
+  the queue, the state machine and the failure paths.
 
 ---
 
-## Roadmap
+## Limitations
 
-- [x] Clipboard detection: launch bare and auto-suggest the copied URL
-- [x] `curl herlink.sh | sh` installer
-- [x] Published to npm (`npm i -g herlink` / `npx herlink`)
-- [x] `--best` / `--mp3` flags to skip the picker (scriptable mode)
-- [x] `-o <dir>` to choose the output folder
-- [x] Batch queue: multiple URLs / `--file`, parallel downloads
-- [x] Playlist and multi-video thread support
-- [x] Resume (`--continue`), cookies (`--cookies`), subtitles (`--subs`), metadata embedding (`--embed-metadata`)
+Stated plainly, because a tool you trust is one that tells you where it breaks.
 
-### Ideas
+- **`--aria2c` freezes the progress bar.** yt-dlp's external downloader reports progress exactly
+  once, when the file is finished, so herlink's bar sits still and then jumps to 100%. The speed
+  is real; the feedback is not. Herlink says so every time you enable it. This is the single
+  biggest trade-off in the project.
+- **Cookies often do not fix a bot check.** Cookies answer *who are you*; the check asks *where
+  did this request come from*. Herlink can hand you the right flags, but it cannot mint a
+  proof-of-origin token.
+- **Windows is not a first-class target.** It is not in the tested matrix. The clipboard has a
+  PowerShell backend, but nothing beyond that is verified.
+- **No CI.** 312 tests, all passing, all run by hand.
+- **`--arg` can still surprise you.** The blocklist covers the options that would silently break
+  herlink's own behaviour, but it is a list, not a sandbox. `--exec` is deliberately allowed.
+- **SponsorBlock needs ffmpeg and only works on YouTube.** Without ffmpeg the flags are dropped
+  with a message.
+- **A capped filename list hides the tail.** Very large runs show the first
+  `max(5, rows - 34)` paths and a `+N more` line, so you may need to look in the folder.
 
-- [ ] Screenshot of the thin progress bar for the README (current one shows the previous version)
+---
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+## Configuration
+
+| Path | Holds |
+| --- | --- |
+| `~/.config/herlink/config.json` | Persistent settings. Currently `filenameTemplate` |
+| `~/.config/herlink/templates.json` | Named yt-dlp argument lists |
+| `~/.config/herlink/history.json` | Last 50 URLs, for <kbd>↑</kbd> recall |
+| `~/.herlink/bin/yt-dlp` | The self-managed binary |
+| `~/.herlink/archive.txt` | yt-dlp download archive, unless you point `--download-archive` elsewhere |
+
+All four are optional: a missing file is a normal state, not an error. Malformed content *is*
+reported, with the file named, because silently ignoring a broken config is how a tool ends up
+looking like it "does nothing".
 
 ---
 
 ## Development
 
 ```sh
-# Build to dist/ with tsup
-npm run build
-
-# Watch for changes
-npm run dev
-
-# Typecheck
-npm run typecheck
-
-# Run tests
-npm test
+npm install
+npm test          # 312 tests, node:test through tsx
+npm run typecheck # tsc --noEmit
+npm run build     # tsup → dist/cli.js
+npm run dev       # watch mode
 ```
 
-To try the `herlink` command globally without publishing: `npm link`, then run `herlink` anywhere.
+No test framework and no runtime dependency beyond `ink` and `react` — the suite is
+`node:test` plus `node:assert`.
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+**On Termux**, `node_modules/.bin` shebangs do not resolve; invoke the entry points directly:
+
+```sh
+node ./node_modules/tsx/dist/cli.mjs --test $(find src -name '*.test.ts*' | sort | tr '\n' ' ')
+node ./node_modules/typescript/bin/tsc --noEmit
+node ./node_modules/tsup/dist/cli-default.js
+```
+
+Two conventions worth knowing before you touch anything:
+
+- **Changes cite a requirement ID.** Comments and test names carry tags like `REQ-031`, `C11`,
+  `D13`, `B2`, `MED-1`, `P2`, and `s2` for a second scenario of the same ID. Behaviour changes
+  either cite one or introduce one. This is the project's spec trace; keep it intact.
+- **Pure logic is extracted to be testable.** `buildDownloadArgs`, `buildChoices`,
+  `parseSponsorBlockCategories`, `historyStep` and friends are exported and unit-tested directly,
+  because Ink's `useInput` cannot be driven without a real terminal.
 
 ---
 
 ## Contributing
 
-Contributions are what make the open source community such an amazing place to learn, inspire, and create. Any contributions you make are **greatly appreciated**.
+Issues and pull requests are welcome. Please include the herlink version, your platform
+(Termux version or distro), the yt-dlp version, and the exact command that reproduced the
+behaviour.
 
-If you have a suggestion that would make this better, please fork the repo and create a pull request. You can also simply open an issue with the tag "enhancement".
-
-Don't forget to give the project a star! Thanks again!
-
-1. Fork the Project
-2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the Branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+Two things that make review easier: run `npm test` before opening a PR, and explain *why* in the
+commit body rather than restating the diff. Conventional Commits, English, no AI attribution.
 
 ---
 
 ## License
 
-Distributed under the **MIT License**. See [LICENSE](LICENSE) for more information.
+MIT — see [LICENSE](LICENSE).
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
----
-
-## Contact
-
-- GitHub: [@WilberHernan](https://github.com/WilberHernan)
-- Twitter: [@wilberhernan06](https://twitter.com/wilberhernan06)
-- Email: [wilberhernan06@gmail.com](mailto:wilberhernan06@gmail.com)
-
-Project Link: [https://github.com/WilberHernan/Herlink](https://github.com/WilberHernan/Herlink)
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+Herlink is not affiliated with yt-dlp or the sites it downloads from. It is a front-end; the
+extraction work belongs to yt-dlp, and what you download is your responsibility.
