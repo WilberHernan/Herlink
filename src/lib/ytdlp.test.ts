@@ -9,6 +9,7 @@ import {
   audioChoice,
   bestChoice,
   buildChoices,
+  scoreVideo,
   buildDownloadArgs,
   download,
   ensureYtDlp,
@@ -773,6 +774,65 @@ test('REQ-034: a video+audio choice sums both streams and is exact only when bot
       muxed[0]!.label.endsWith(` · ${size(40_000_000)}`),
       `a muxed format must not add the audio twice, got ${muxed[0]!.label}`,
     )
+  } finally {
+    restoreTermux()
+  }
+})
+
+test('REQ-035: bitrate decides quality; the codec only breaks ties', () => {
+  // The bug this pins: mp4/avc used to add 10 000 and 5 000 on top of a tbr
+  // measured in low thousands, so a 2500 kbps H.264 stream outranked a
+  // 6000 kbps VP9 one — 2.4x less data, chosen for its file extension.
+  const vp9High = {format_id: 'vp9', ext: 'webm', vcodec: 'vp9', height: 1080, tbr: 6000}
+  const avcLow = {format_id: 'avc', ext: 'mp4', vcodec: 'avc1', height: 1080, tbr: 2500}
+
+  assert.ok(
+    scoreVideo(vp9High) > scoreVideo(avcLow),
+    `6000 kbps VP9 must beat 2500 kbps avc1, got ${scoreVideo(vp9High)} vs ${scoreVideo(avcLow)}`,
+  )
+
+  // at equal bitrate the compatible codec still wins — convenience breaks ties
+  const vp9Same = {format_id: 'vp9', ext: 'webm', vcodec: 'vp9', height: 1080, tbr: 6000}
+  const avcSame = {format_id: 'avc', ext: 'mp4', vcodec: 'avc1', height: 1080, tbr: 6000}
+  assert.ok(
+    scoreVideo(avcSame) > scoreVideo(vp9Same),
+    'with the same data, H.264 in mp4 should still be preferred for playback',
+  )
+  // and a small real difference in bitrate still beats the container bonus
+  const avcSlightlyBetter = {...avcSame, tbr: 6100}
+  assert.ok(
+    scoreVideo(avcSlightlyBetter) > scoreVideo(vp9Same),
+    'a genuine 100 kbps edge is worth more than the container',
+  )
+})
+
+test('REQ-035: the chosen format for a height is the highest-bitrate one', () => {
+  const restoreTermux = termuxEnv(false)
+  try {
+    // duration and tbr are known, so the size in the label reveals which format
+    // was picked: 100s x 6000kbps x 1000/8 = 75 MB, vs 100s x 2500 -> 31.25 MB
+    const choices = buildChoices({
+      title: 'v',
+      duration: 100,
+      formats: [
+        {format_id: 'avc', ext: 'mp4', vcodec: 'avc1', acodec: 'none', height: 1080, tbr: 2500},
+        {format_id: 'vp9', ext: 'webm', vcodec: 'vp9', acodec: 'none', height: 1080, tbr: 6000},
+      ],
+    })
+    // one choice per height, plus the trailing audio choice
+    assert.equal(choices.length, 2, `expected one video choice plus the audio one, got ${choices.length}`)
+    const label = choices[0]!.label
+    assert.ok(
+      label.endsWith(`≈${formatBytes(75_000_000)}`),
+      `the 6000 kbps stream must be chosen, got ${label}`,
+    )
+    assert.equal(
+      label.endsWith(`≈${formatBytes(31_250_000)}`),
+      false,
+      `the 2500 kbps stream must NOT win on the container alone, got ${label}`,
+    )
+    // and the container follows the pick, rather than being forced to mp4
+    assert.match(label, /· mkv/, `a VP9 pick must be labelled mkv, got ${label}`)
   } finally {
     restoreTermux()
   }

@@ -619,10 +619,23 @@ export function buildChoices(info: VideoInfo, ffmpeg?: FfmpegStatus): DownloadCh
   return choices
 }
 
+/**
+ * Rank the candidates for one height. Higher is better. (REQ-035)
+ *
+ * Bitrate is the ONLY thing that decides quality here, and it has to dominate by
+ * a wide margin. The container and codec bonuses are tie-breakers for playback
+ * convenience, not quality signals: scoring them in the thousands while tbr lives
+ * in the low thousands let a 2500 kbps H.264 stream outrank a 6000 kbps VP9 one
+ * — 2.4x less data chosen because of the file extension. Multiplying tbr by 1000
+ * keeps a realistic codec preference (~3 kbps) from ever outweighing a real
+ * bitrate difference, while still preferring H.264 when the two are equal.
+ */
 export function scoreVideo(f: RawFormat): number {
-  let score = f.tbr ?? 0
-  if (f.ext === 'mp4') score += 10_000
-  if (f.vcodec?.startsWith('avc')) score += 5_000
+  // tbr * 1000 so the bonuses below can only break ties
+  let score = (f.tbr ?? 0) * 1000
+  // mp4/avc first: same data, plays everywhere
+  if (f.ext === 'mp4') score += 2_000
+  if (f.vcodec?.startsWith('avc')) score += 1_000
   return score
 }
 
