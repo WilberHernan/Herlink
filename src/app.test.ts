@@ -267,13 +267,12 @@ test('itemStateTransition: cancel resolves the running states to a terminal canc
   assert.throws(() => itemStateTransition(itemState('cancelled'), 'done'), /invalid itemStateTransition/)
 })
 
-test('isCancellableStatus: everything short of a terminal state can still be cancelled (REQ-par-028)', () => {
+test('isCancellableStatus: cancellable states, and picking deliberately excluded (REQ-par-028, P2)', () => {
   // 'queued' counts on purpose — a queued item holds a live AbortController and
   // cancelItem splices it out of the FIFO before it ever starts
   for (const status of [
     'queued',
     'probing',
-    'picking',
     'downloading',
     'processing',
     'refreshing',
@@ -281,6 +280,16 @@ test('isCancellableStatus: everything short of a terminal state can still be can
   ] satisfies ItemStateStatus[]) {
     assert.equal(isCancellableStatus(status), true, `${status} must be cancellable`)
   }
+  // P2: an open picker is NOT cancellable from here. runTask's choiceFor awaits
+  // the picker with no race against the signal, and pendingPicks only drops in
+  // its finally — so cancelling one aborts a controller whose picker is still
+  // open, nothing visible happens, and onAllDone stays blocked. Esc owns that
+  // case through cancelPendingPick.
+  assert.equal(
+    isCancellableStatus('picking'),
+    false,
+    'x must not touch an item whose picker is open (P2)',
+  )
   // the three terminal states are done — a second cancel would be an invalid
   // edge, since VALID_TRANSITIONS ends in [] for all of them
   for (const status of ['done', 'error', 'cancelled'] satisfies ItemStateStatus[]) {

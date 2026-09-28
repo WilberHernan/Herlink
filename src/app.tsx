@@ -200,13 +200,18 @@ const VALID_TRANSITIONS: Record<ItemStateStatus, readonly ItemStateStatus[]> = {
 // statuses that may receive a progress tick
 const PROGRESS_STATUSES: readonly ItemStateStatus[] = ['downloading', 'processing', 'refreshing', 'audio-fallback']
 
-// REQ-par-028: the states an item can still be cancelled from — everything that
-// has not reached a terminal one. 'queued' counts: a queued item holds a live
-// AbortController and can be spliced out of the FIFO before it ever starts.
+// REQ-par-028: the states an item can still be cancelled from. 'queued' counts —
+// it holds a live AbortController and cancelItem splices it out of the FIFO
+// before it ever starts.
+//
+// 'picking' is deliberately NOT here (P2). runTask's choiceFor awaits the
+// picker with no race against the abort signal, and pendingPicks only drops in
+// its finally — so cancelling one only aborts a controller whose picker is still
+// open: nothing visible happens and onAllDone stays blocked until the user acts.
+// Esc on the picker already owns that case, via cancelPendingPick.
 const CANCELLABLE_STATUSES: readonly ItemStateStatus[] = [
   'queued',
   'probing',
-  'picking',
   'downloading',
   'processing',
   'refreshing',
@@ -909,6 +914,7 @@ function AppContent({
   // something deterministic: items map in insertion order and the queue is FIFO,
   // so the oldest survivor is both reproducible and the one a user watching a
   // stuck list reaches for first. Press again to drop the next oldest.
+  // P2: an item sitting on an open picker is skipped — see CANCELLABLE_STATUSES.
   const cancelOldestActive = useCallback(() => {
     const queue = queueRef.current
     if (!queue) return
