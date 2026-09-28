@@ -309,6 +309,58 @@ test('a bot check tells the user what to run, and says more when cookies are alr
   }
 })
 
+test('extra args land LAST, so they can override a template but never displace herlink (REQ-030)', () => {
+  const restoreTermux = termuxEnv(false)
+  try {
+    const args = buildDownloadArgs({
+      url: 'https://www.youtube.com/watch?v=abc',
+      choice,
+      outDir: path.join(os.tmpdir(), 'Download'),
+      ffmpeg: {available: true},
+      extraArgs: ['--user-agent', 'Mozilla/5.0', '--extractor-args', 'youtube:player_client=web_safari'],
+    })
+    // the last four elements are the user's, verbatim and unsplit
+    assert.deepEqual(args.slice(-4), [
+      '--user-agent',
+      'Mozilla/5.0',
+      '--extractor-args',
+      'youtube:player_client=web_safari',
+    ])
+    // herlink's own flags are all still present, i.e. nothing was displaced
+    assert.ok(args.includes('--print'), 'herlink keeps its own --print')
+    assert.ok(args.includes('--no-quiet'), 'herlink keeps --no-quiet')
+    assert.ok(args.includes('--no-warnings'), 'herlink keeps --no-warnings')
+    assert.ok(args.includes('--progress'), 'herlink keeps its own --progress')
+    // the playlist flag lives on the playlist branch, so assert it there where
+    // it actually belongs rather than on a plain single-video run
+    const playlist = buildDownloadArgs({
+      url: 'https://www.youtube.com/playlist?list=X',
+      choice,
+      outDir: path.join(os.tmpdir(), 'Download'),
+      ffmpeg: {available: true},
+      playlist: true,
+      extraArgs: ['--user-agent=Mozilla/5.0'],
+    })
+    assert.ok(playlist.includes('--no-abort-on-error'), 'extra args must not displace the playlist flag')
+    // and none of the refused options could sneak in
+    assert.equal(args.includes('--ignore-errors'), false)
+    assert.equal(args.includes('-i'), false)
+  } finally {
+    restoreTermux()
+  }
+})
+
+test('no extra args means the argv is byte-identical to before (REQ-030)', () => {
+  const restoreTermux = termuxEnv(false)
+  try {
+    const base = {url: 'https://example.com/v', choice, outDir: '/tmp/Downloads', ffmpeg: {available: true}}
+    assert.deepEqual(buildDownloadArgs(base), buildDownloadArgs({...base, extraArgs: []}))
+    assert.deepEqual(buildDownloadArgs(base), buildDownloadArgs({...base, extraArgs: undefined}))
+  } finally {
+    restoreTermux()
+  }
+})
+
 test('buildDownloadArgs() sends SponsorBlock only for a video, and only with ffmpeg (REQ-029)', () => {
   const restoreTermux = termuxEnv(false)
   try {

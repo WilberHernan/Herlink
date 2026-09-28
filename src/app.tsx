@@ -433,6 +433,7 @@ type AppProps = {
   breakOnExisting?: boolean
   sponsorblockRemove?: string
   sponsorblockMark?: string
+  extraArgs?: string[]
   onOutcome: (outcome: Outcome) => void
 }
 
@@ -467,6 +468,7 @@ function AppContent({
   breakOnExisting,
   sponsorblockRemove,
   sponsorblockMark,
+  extraArgs,
   onOutcome,
   cycleTheme,
 }: {
@@ -487,6 +489,7 @@ function AppContent({
   breakOnExisting?: boolean
   sponsorblockRemove?: string
   sponsorblockMark?: string
+  extraArgs?: string[]
   onOutcome: (outcome: Outcome) => void
   cycleTheme: () => void
 }) {
@@ -655,6 +658,7 @@ function AppContent({
           breakOnExisting,
           sponsorblockRemove,
           sponsorblockMark,
+          extraArgs,
           onItemState: (itemId, status) => {
             // the 'picking' event precedes the choiceFor callback; stash the
             // itemId so choiceFor knows which row its picker belongs to
@@ -747,7 +751,7 @@ function AppContent({
         startingRef.current = false
       }
     },
-    [outDir, resume, cookies, cookiesFromBrowser, embedMetadata, subs, retries, fragmentRetries, retrySleep, socketTimeout, downloadArchive, breakOnExisting, sponsorblockRemove, sponsorblockMark, getInit, onOutcome],
+    [outDir, resume, cookies, cookiesFromBrowser, embedMetadata, subs, retries, fragmentRetries, retrySleep, socketTimeout, downloadArchive, breakOnExisting, sponsorblockRemove, sponsorblockMark, extraArgs, getInit, onOutcome],
   )
 
   // one url per queue.start(); the driver's synchronous events create the rows

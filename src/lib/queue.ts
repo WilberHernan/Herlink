@@ -84,6 +84,8 @@ export type QueueRunOptions = {
   /** REQ-029: SponsorBlock categories, expanded by parseSponsorBlockCategories. */
   sponsorblockRemove?: string
   sponsorblockMark?: string
+  /** REQ-030: raw yt-dlp args from --arg/--template. */
+  extraArgs?: string[]
   /** Base wait (ms) before each fresh-extraction retry, doubled per attempt (aria2 retry-wait). */
   retryBackoffMs?: number
   /** Max fresh-extraction retries after the first download attempt fails. */
@@ -234,6 +236,7 @@ export async function runItem(
       breakOnExisting: opts.breakOnExisting,
       sponsorblockRemove: opts.sponsorblockRemove,
       sponsorblockMark: opts.sponsorblockMark,
+      extraArgs: opts.extraArgs,
     }
     if (typeof count === 'number' && count > 0 && count <= PLAYLIST_ENTRY_WINDOW_LIMIT) {
       for (let i = 1; i <= count; i++) {
@@ -310,6 +313,7 @@ export async function runItem(
     breakOnExisting: opts.breakOnExisting,
     sponsorblockRemove: opts.sponsorblockRemove,
     sponsorblockMark: opts.sponsorblockMark,
+    extraArgs: opts.extraArgs,
   }
   try {
     // always re-extract — probe's infoJsonPath URLs expire before download starts
@@ -500,6 +504,8 @@ export type ParallelQueueOptions = {
   /** REQ-029: SponsorBlock categories, expanded by parseSponsorBlockCategories. */
   sponsorblockRemove?: string
   sponsorblockMark?: string
+  /** REQ-030: raw yt-dlp args from --arg/--template. */
+  extraArgs?: string[]
   /** Base wait (ms) before each fresh-extraction retry, doubled per attempt (aria2 retry-wait). */
   retryBackoffMs?: number
   /** Max fresh-extraction retries after the first download attempt fails. */
@@ -576,6 +582,7 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
     breakOnExisting: opts.breakOnExisting,
     sponsorblockRemove: opts.sponsorblockRemove,
     sponsorblockMark: opts.sponsorblockMark,
+    extraArgs: opts.extraArgs,
     retryBackoffMs: opts.retryBackoffMs,
     maxRetryAttempts: opts.maxRetryAttempts,
   }
@@ -762,6 +769,8 @@ export type ScriptableOptions = {
   breakOnExisting?: boolean
   sponsorblockRemove?: string
   sponsorblockMark?: string
+  /** REQ-030: raw yt-dlp args from --arg/--template. */
+  extraArgs?: string[]
   retryBackoffMs?: number
   maxRetryAttempts?: number
   signal?: AbortSignal
@@ -802,6 +811,7 @@ export async function runScriptable(
       breakOnExisting: opts.breakOnExisting,
       sponsorblockRemove: opts.sponsorblockRemove,
       sponsorblockMark: opts.sponsorblockMark,
+      extraArgs: opts.extraArgs,
       retryBackoffMs: opts.retryBackoffMs,
       maxRetryAttempts: opts.maxRetryAttempts,
       signal: opts.signal,

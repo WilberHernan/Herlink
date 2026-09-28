@@ -1,0 +1,114 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+
+/**
+ * Minimal extra-argument passthrough: hand yt-dlp flags herlink does not model.
+ *
+ * Two entry points, deliberately small:
+ *  - `--arg <value>`  repeatable, appended verbatim, for one-off flags
+ *  - `--template <n>` a named arg list from ~/.config/herlink/templates.json
+ *
+ * Why a file and not a flag that takes a whole string: yt-dlp arguments carry
+ * values with spaces and quotes, and shell-splitting a user string is how
+ * injection bugs and mystery failures are born. A JSON array keeps every element
+ * exactly as written.
+ *
+ * Read at call time, never at module load, so tests can point HOME elsewhere
+ * (the convention termux.ts, clipboard.ts and history.ts all follow).
+ */
+export function templatesFilePath(): string {
+  return path.join(os.homedir(), '.config', 'herlink', 'templates.json')
+}
+
+export type Templates = Record<string, string[]>
+
+/**
+ * Load the template file. A missing file is not an error: it only means the user
+ * has not created any, and `--template` is optional. Malformed content IS an
+ * error, because silently ignoring a broken config is how a user ends up
+ * wondering why their template "does nothing".
+ */
+export async function loadTemplates(): Promise<{templates: Templates} | {error: string}> {
+  const file = templatesFilePath()
+  let raw: string
+  try {
+    raw = await fs.readFile(file, 'utf8')
+  } catch {
+    return {templates: {}}
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch (error) {
+    return {
+      error: `${file} no es JSON válido (${error instanceof Error ? error.message : String(error)})`,
+    }
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return {error: `${file} debe ser un objeto con la forma {"nombre": ["--flag", "valor"]}`}
+  }
+  const templates: Templates = {}
+  for (const [name, value] of Object.entries(parsed as Record<string, unknown>)) {
+    if (!Array.isArray(value) || value.some(item => typeof item !== 'string')) {
+      return {error: `${file}: el template "${name}" debe ser una lista de textos`}
+    }
+    templates[name] = value as string[]
+  }
+  return {templates}
+}
+
+/**
+ * Validate a user-supplied extra argument.
+ *
+ * A raw argv element is never shell-interpreted, so the only real hazards are
+ * confusing yt-dlp's positional parsing (a bare token becomes another URL) and
+ * options that would silently undo herlink's own behaviour. Both are worth a
+ * parse-time error; silently losing a download to a typo is the failure mode
+ * this whole feature has to avoid.
+ */
+const DANGEROUS_EXTRA = new Map<string, string>([
+  ['-o', 'herlink ya define la carpeta de destino con -o'],
+  ['--output', 'herlink ya define la carpeta de destino con -o'],
+  ['-i', 'usa --sponsorblock-remove para quitar tramos, no -i'],
+  ['--ignore-errors', 'rompería la señal de error que herlink usa para reportar fallas'],
+  ['--abort-on-error', 'haría abortar toda la playlist por un video caído'],
+  ['--no-abort-on-error', 'herlink ya lo define en las descargas de playlist'],
+  ['--playlist-start', 'herlink maneja la ventana de entradas de playlist'],
+  ['--playlist-end', 'herlink maneja la ventana de entradas de playlist'],
+  ['--print', 'herlink lee el filepath con su propio --print after_move:filepath'],
+  ['--progress-template', 'herlink parsea su propio template de progreso'],
+  ['--no-quiet', 'herlink necesita la salida humana para detectar merges y formatos'],
+])
+
+export function validateExtraArg(value: string): {value: string} | {error: string} {
+  if (value === '') return {error: '--arg necesita un valor'}
+  // One --arg is exactly one argv element, and it must start with a dash.
+  // A bare token after the url would be read by yt-dlp as a SECOND url, which
+  // is the confusing way to lose a download. An option that takes its own value
+  // therefore uses the `=` form — optparse supports --opt=value natively, so
+  // "--arg --user-agent=Mozilla/5.0" arrives as one element with nothing to
+  // guess. Templates are the escape hatch for lists that need separate tokens.
+  if (!value.startsWith('-')) {
+    return {
+      error: `--arg necesita un valor que empiece con "-", no "${value}" (un texto suelto sería otra url — si es el valor de una opción, usá --arg --esa-opción="${value}")`,
+    }
+  }
+  const flag = value.split('=')[0]!
+  const conflict = DANGEROUS_EXTRA.get(flag)
+  if (conflict) return {error: `--arg "${flag}" no se puede usar: ${conflict}`}
+  return {value}
+}
+
+/**
+ * Resolve the final extra-argument list: template first, then --arg.
+ *
+ * Order matters and is deliberate — yt-dlp's optparse lets a later occurrence
+ * win for store-style options, so an explicit --arg can override what a
+ * template set, which is the useful relationship. herlink's own flags are
+ * emitted before either, so a template can never silently rewrite the resume,
+ * retry or playlist behaviour this app depends on.
+ */
+export function resolveExtraArgs(template: string[] | undefined, args: string[] | undefined): string[] {
+  return [...(template ?? []), ...(args ?? [])]
+}

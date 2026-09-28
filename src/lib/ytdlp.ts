@@ -638,6 +638,10 @@ export type DownloadArgs = {
    * parseSponsorBlockCategories. Both are YouTube-only and ffmpeg-gated. */
   sponsorblockRemove?: string
   sponsorblockMark?: string
+  /** REQ-030: raw yt-dlp arguments from --arg / --template. Validated at parse;
+   * appended last so a template or --arg can override an earlier value without
+   * ever displacing herlink's own flags. */
+  extraArgs?: string[]
 }
 
 // pure aside from a call-time env read, so the Termux/desktop argument sets
@@ -762,6 +766,14 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
   // shared storage — restrict-filenames makes yt-dlp sanitize them away
   if (isTermux() && isSharedStorageDir(opts.outDir)) args.push('--restrict-filenames')
   if (opts.ffmpeg.location) args.push('--ffmpeg-location', opts.ffmpeg.location)
+  // REQ-030: user args go LAST, after every flag herlink owns. yt-dlp lets a
+  // later occurrence win for store-style options, so this is what lets
+  // "--template x --arg --user-agent Y" override the template — and it is also
+  // why args.ts refuses the handful of options that would break the resume,
+  // retry, playlist or progress parsing this app depends on. Appending here
+  // rather than inline keeps that ordering guarantee structural instead of
+  // something a future edit could quietly undo.
+  if (opts.extraArgs?.length) args.push(...opts.extraArgs)
   return args
 }
 

@@ -9,6 +9,13 @@ import {
 } from './constants.js'
 import {isProbablyUrl} from './platforms.js'
 import {parseSponsorBlockCategories} from './sponsorblock.js'
+import {
+  loadTemplates,
+  resolveExtraArgs,
+  templatesFilePath,
+  validateExtraArg,
+  type Templates,
+} from './extra-args.js'
 
 export type CliArgs = {
   help: boolean
@@ -36,6 +43,10 @@ export type CliArgs = {
   /** REQ-029: SponsorBlock category list already expanded and validated, or absent. */
   sponsorblockRemove?: string
   sponsorblockMark?: string
+  /** REQ-030: raw yt-dlp arguments and the resolved template's, in that order. */
+  extraArgs: string[]
+  /** REQ-030: set only by --list-templates, for the CLI to print. */
+  templates?: Templates
 }
 
 // async on purpose: --file/--cookies need file reads at parse time (D1)
@@ -68,8 +79,12 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
     retrySleep: DEFAULT_RETRY_SLEEP,
     socketTimeout: DEFAULT_SOCKET_TIMEOUT,
     breakOnExisting: false,
+    extraArgs: [],
   }
   let noEmbed = false // --no-embed-metadata wins regardless of order (D3)
+  // REQ-030: collected during the scan, resolved after it
+  let templateName: string | undefined
+  let listTemplates = false
 
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!
@@ -177,6 +192,22 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
       result.downloadArchive = value
     } else if (arg === '--break-on-existing') {
       result.breakOnExisting = true
+    } else if (arg === '--arg') {
+      // REQ-030: repeatable, one argv element per occurrence. No shell splitting:
+      // a value is passed through exactly as written, so an argument containing
+      // spaces or quotes survives intact
+      const value = args[++index]
+      if (!value) return {...result, error: '--arg necesita un valor'}
+      const parsed = validateExtraArg(value)
+      if ('error' in parsed) return {...result, error: parsed.error}
+      result.extraArgs.push(parsed.value)
+    } else if (arg === '--template') {
+      // resolved at the end of the parse, once the file is read; the name is
+      // validated here so an unknown template fails with the list of real ones
+      templateName = args[++index]
+      if (!templateName) return {...result, error: '--template necesita un nombre'}
+    } else if (arg === '--list-templates') {
+      listTemplates = true
     } else if (arg === '--sponsorblock-remove' || arg === '--sponsorblock-mark') {
       // optional value, the same shape as --subs: consume the next token only
       // when it is not a flag and not a url, so a bare `--sponsorblock-remove`
@@ -228,6 +259,38 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
     }
     result.urls.push(...fromFile)
   }
+
+  // REQ-030: the template file is read at the end of the parse, not during the
+  // scan, so `--arg` and `--template` compose in any order. Template args come
+  // FIRST and the explicit --arg values after, because yt-dlp lets a later
+  // occurrence win — that is what makes "--template audio --arg --user-agent X"
+  // do what it reads like.
+  if (listTemplates) {
+    const loaded = await loadTemplates()
+    if ('error' in loaded) return {...result, error: loaded.error}
+    const names = Object.keys(loaded.templates)
+    if (names.length === 0) {
+      return {...result, error: `no hay templates en ${templatesFilePath()}`}
+    }
+    return {...result, templates: loaded.templates}
+  }
+  let templateArgs: string[] | undefined
+  if (templateName !== undefined) {
+    const loaded = await loadTemplates()
+    if ('error' in loaded) return {...result, error: loaded.error}
+    const found = loaded.templates[templateName]
+    if (!found) {
+      const names = Object.keys(loaded.templates)
+      return {
+        ...result,
+        error: `template desconocido “${templateName}”${
+          names.length > 0 ? ` — disponibles: ${names.join(', ')}` : ` — no hay ninguno en ${templatesFilePath()}`
+        }`,
+      }
+    }
+    templateArgs = found
+  }
+  result.extraArgs = resolveExtraArgs(templateArgs, result.extraArgs)
 
   if (result.scriptable && result.urls.length === 0) {
     return {...result, error: '--best/--mp3 necesitan una url o --file'}

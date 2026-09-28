@@ -20,6 +20,7 @@ test('parses a url and a spaced theme option without confusing the value for the
     retrySleep: '1',
     socketTimeout: 30,
     breakOnExisting: false,
+    extraArgs: [],
   })
 })
 
@@ -37,6 +38,7 @@ test('parses an equals-style theme option after the url', async () => {
     retrySleep: '1',
     socketTimeout: 30,
     breakOnExisting: false,
+    extraArgs: [],
   })
 })
 
@@ -53,6 +55,7 @@ test('collects multiple positional urls in order', async () => {
     retrySleep: '1',
     socketTimeout: 30,
     breakOnExisting: false,
+    extraArgs: [],
   })
 })
 
@@ -91,6 +94,110 @@ test('--best and --mp3 set the scriptable kind', async () => {
   const mp3 = await parseArgs(['--mp3', 'https://example.com/v'])
   assert.equal(mp3.error, undefined)
   assert.equal(mp3.scriptable, 'mp3')
+})
+
+test('--arg repeats, survives spaces, and lands in extraArgs (REQ-030)', async () => {
+  const result = await parseArgs([
+    '--arg',
+    '--user-agent',
+    '--arg',
+    '--extractor-args=youtube:player_client=web_safari',
+    'https://a.example/v',
+  ])
+  assert.equal(result.error, undefined)
+  // one --arg is one argv element; the = form carries a value without a second
+  // token that yt-dlp would mistake for another url
+  assert.deepEqual(result.extraArgs, ['--user-agent', '--extractor-args=youtube:player_client=web_safari'])
+})
+
+test('--arg without a value, and a bare non-dash value, both fail (REQ-030)', async () => {
+  assert.match((await parseArgs(['--arg'])).error ?? '', /necesita un valor/)
+  const bare = await parseArgs(['--arg', 'Mozilla', 'https://a.example/v'])
+  assert.match(bare.error ?? '', /otra url/)
+  // the error must name the = form, or the user has no idea what to type
+  assert.match(bare.error ?? '', /--arg --esa-opción/)
+})
+
+test('--arg refuses the options that would break herlink (REQ-030)', async () => {
+  for (const flag of ['-i', '--ignore-errors', '--abort-on-error', '--playlist-start', '--progress-template']) {
+    const result = await parseArgs(['--arg', flag, 'https://a.example/v'])
+    assert.match(result.error ?? '', /no se puede usar/, `${flag} must be refused at parse`)
+  }
+  const output = await parseArgs(['--arg', '-o', 'https://a.example/v'])
+  assert.match(output.error ?? '', /carpeta de destino/)
+})
+
+test('--template resolves from the templates file, and --arg wins over it (REQ-030)', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
+  const prevHome = process.env.HOME
+  try {
+    const dir = path.join(home, '.config', 'herlink')
+    fs.mkdirSync(dir, {recursive: true})
+    fs.writeFileSync(
+      path.join(dir, 'templates.json'),
+      JSON.stringify({solo: ['-f', 'bestaudio', '--extract-audio']}),
+    )
+    process.env.HOME = home
+    const result = await parseArgs(['--template', 'solo', '--arg', '--user-agent=Mozilla 5.0', 'https://a.example/v'])
+    assert.equal(result.error, undefined)
+    // template first, then --arg: a later occurrence wins in yt-dlp
+    assert.deepEqual(result.extraArgs, ['-f', 'bestaudio', '--extract-audio', '--user-agent=Mozilla 5.0'])
+  } finally {
+    if (prevHome === undefined) delete process.env.HOME
+    else process.env.HOME = prevHome
+    fs.rmSync(home, {recursive: true, force: true})
+  }
+})
+
+test('--template names a real template, listing the ones that exist (REQ-030)', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
+  const prevHome = process.env.HOME
+  try {
+    const dir = path.join(home, '.config', 'herlink')
+    fs.mkdirSync(dir, {recursive: true})
+    fs.writeFileSync(path.join(dir, 'templates.json'), JSON.stringify({solo: ['-f', 'bestaudio'], hd: ['-f', 'bv*']}))
+    process.env.HOME = home
+    const missing = await parseArgs(['--template', 'nope', 'https://a.example/v'])
+    assert.match(missing.error ?? '', /template desconocido/)
+    assert.match(missing.error ?? '', /solo, hd/, 'the error must list what does exist')
+  } finally {
+    if (prevHome === undefined) delete process.env.HOME
+    else process.env.HOME = prevHome
+    fs.rmSync(home, {recursive: true, force: true})
+  }
+})
+
+test('--list-templates returns the file contents for the CLI to print (REQ-030)', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
+  const prevHome = process.env.HOME
+  try {
+    const dir = path.join(home, '.config', 'herlink')
+    fs.mkdirSync(dir, {recursive: true})
+    fs.writeFileSync(path.join(dir, 'templates.json'), JSON.stringify({solo: ['-f', 'bestaudio']}))
+    process.env.HOME = home
+    const result = await parseArgs(['--list-templates'])
+    assert.equal(result.error, undefined)
+    assert.deepEqual(result.templates, {solo: ['-f', 'bestaudio']})
+  } finally {
+    if (prevHome === undefined) delete process.env.HOME
+    else process.env.HOME = prevHome
+    fs.rmSync(home, {recursive: true, force: true})
+  }
+})
+
+test('--sponsorblock-remove with no value means the default set, and a bad category fails (REQ-029)', async () => {
+  const bare = await parseArgs(['--sponsorblock-remove', 'https://a.example/v'])
+  assert.equal(bare.error, undefined)
+  assert.ok(bare.sponsorblockRemove, 'a bare flag must still resolve to a set')
+  assert.equal(bare.sponsorblockRemove!.includes('filler'), false, 'default excludes filler')
+
+  // the value is consumed, never the url that follows it
+  const explicit = await parseArgs(['--sponsorblock-remove', 'sponsor,intro', 'https://a.example/v'])
+  assert.equal(explicit.sponsorblockRemove, 'sponsor,intro')
+  assert.deepEqual(explicit.urls, ['https://a.example/v'])
+
+  const typo = await parseArgs(['--sponsorblock-remove', 'esponzoro', 'https://a.example/v'])
+  assert.match(typo.error ?? '', /desconocida/)
 })
 
 test('-o, --cookies and --file require a value', async () => {

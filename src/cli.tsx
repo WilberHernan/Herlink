@@ -52,6 +52,9 @@ const HELP = `
     --sponsorblock-remove [categorías] SponsorBlock: corta tramos del video (def. ${SB_REMOVE_DEFAULT})
     --sponsorblock-mark [categorías]   SponsorBlock: marca los tramos como capítulos (def. ${SB_MARK_DEFAULT})
     --file <archivo>  lee urls desde un archivo (una por línea)
+    --arg <opción>     pasa una opción extra a yt-dlp (repetible)
+    --template <nombre> aplica un template de ~/.config/herlink/templates.json
+    --list-templates   lista los templates disponibles y sale
     -h, --help        muestra esta ayuda
     -v, --version     muestra la versión
 
@@ -66,6 +69,13 @@ const HELP = `
     $ herlink <url> --sponsorblock-remove sponsor,intro
     $ herlink <url> --sponsorblock-remove                 #SponsorBlock: todo menos "ramble"
     $ herlink <url> --sponsorblock-mark all               #solo capítulos, sin cortar
+
+  Templates y opciones extra
+    --arg pasa una opción cruda a yt-dlp, tal cual. Ej: --arg --user-agent "Mozilla/5.0"
+    --template aplica una lista guardada. Crea ~/.config/herlink/templates.json:
+      { "solo-audio": ["-f", "bestaudio", "--extract-audio"] }
+    --list-templates muestra los que tenés.
+    Los templates se aplican antes que --arg, así que un --arg pisa al template.
 `
 
 const args = await parseArgs(process.argv.slice(2))
@@ -82,6 +92,15 @@ if (args.help) {
 
 if (args.version) {
   console.log(VERSION)
+  process.exit(0)
+}
+
+// REQ-030: print the user's own templates, so --template is discoverable
+// without opening the JSON file
+if (args.templates) {
+  for (const [name, values] of Object.entries(args.templates)) {
+    console.log(`${name}\t${values.join(' ')}`)
+  }
   process.exit(0)
 }
 
@@ -124,6 +143,7 @@ if (args.scriptable) {
         breakOnExisting: args.breakOnExisting,
         sponsorblockRemove: args.sponsorblockRemove,
         sponsorblockMark: args.sponsorblockMark,
+        extraArgs: args.extraArgs,
       },
     )
     if (wakelock) releaseWakeLock()
@@ -188,6 +208,7 @@ const {waitUntilExit, rerender} = render(
     breakOnExisting={args.breakOnExisting}
     sponsorblockRemove={args.sponsorblockRemove}
     sponsorblockMark={args.sponsorblockMark}
+    extraArgs={args.extraArgs}
     onOutcome={result => (outcome = result)}
   />,
   // keep a copy of every frame so clicks can be hit-tested against it
@@ -226,6 +247,7 @@ setTimeout(() => {
           breakOnExisting={args.breakOnExisting}
           sponsorblockRemove={args.sponsorblockRemove}
           sponsorblockMark={args.sponsorblockMark}
+          extraArgs={args.extraArgs}
           onOutcome={result => (outcome = result)}
         />,
       )
