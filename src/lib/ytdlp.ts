@@ -389,13 +389,11 @@ export async function probe(
         } catch {
           // stdout is not usable JSON — fall through to reject
         }
+        // F6: a lone download gets the same human treatment playlist skips
+        // already get (C10) — no bare extractor id, and the url named so a
+        // ten-link queue says WHICH link died
         reject(
-          new Error(
-            cleanYtDlpError(stderr) ||
-              (code === 2
-                ? `La configuración de la descarga no es válida (código de salida 2 de yt-dlp). Revisá las opciones de la descarga.`
-                : `yt-dlp terminó con el código ${code}`),
-          ),
+          new Error(describeFailure(code, stderr, url, `yt-dlp terminó con el código ${code}`)),
         )
       } else {
         resolve(out)
@@ -892,13 +890,13 @@ export function download(
           resolve('')
         }
       } else {
-        const cleaned = cleanYtDlpError(stderr)
-        const message =
-          code === 2
-            ? cleaned ||
-              `La configuración de la descarga no es válida (código de salida 2 de yt-dlp). Revisá las opciones de la descarga.`
-            : cleaned || `Falló la descarga (código de salida de yt-dlp ${code}).`
-        reject(new Error(message))
+        // F6: the playlist branches above deliberately keep the extractor id
+        // (C10 needs it to tell entries apart); a single video gets a clean
+        // sentence plus the url, so the done screen names the link that failed
+        // instead of showing a bare "id: message"
+        reject(
+          new Error(describeFailure(code, stderr, opts.url, `Falló la descarga (código de salida de yt-dlp ${code}).`)),
+        )
       }
     })
   })
@@ -945,11 +943,52 @@ export function isBotCheckError(message: string): boolean {
   return BOT_CHECK_RE.test(message)
 }
 
+// F12: ENOSPC arrives in half a dozen shapes depending on which layer failed —
+// the HTTP write, ffmpeg's merge, or yt-dlp's own resume bookkeeping. The raw
+// errno is useless to someone standing in front of a phone with a full disk.
+const NO_SPACE_RE = /No space left on device|ENOSPC|errno 28|not enough space on the disk|disk full/i
+export const NO_SPACE_MESSAGE = 'No hay espacio en el disco. Liberá espacio e intentá de nuevo.'
+
+// F6: yt-dlp prefixes extractor failures with the video id ("dQw4w9WgXcQ: …").
+// Inside a playlist that id is the only thing telling the entries apart (C10),
+// so the playlist skip paths keep it. For a lone download it is noise: the url
+// we append says the same thing in a form the user can act on.
+const EXTRACTOR_ID_PREFIX_RE = /^[A-Za-z0-9_-]{6,}:\s*/
+function stripExtractorId(message: string): string {
+  return message.replace(EXTRACTOR_ID_PREFIX_RE, '')
+}
+
 function cleanYtDlpError(stderr: string): string {
   const raw = errorLines(stderr).at(-1) ?? ''
   if (!raw) return raw
+  // before the bot check: a full disk is the more urgent instruction, and the
+  // two never co-occur in a way that would make the other advice wrong
+  if (NO_SPACE_RE.test(raw)) return NO_SPACE_MESSAGE
   if (isBotCheckError(raw) && !raw.includes('YouTube pide login')) {
     return `${raw} — YouTube pide login — usa --cookies-from-browser chrome o --cookies cookies.txt`
   }
   return raw
+}
+
+const CONFIG_ERROR_MESSAGE =
+  'La configuración de la descarga no es válida (código de salida 2 de yt-dlp). Revisá las opciones de la descarga.'
+
+/**
+ * The message a failing extraction or download hands back.
+ *
+ * F6: a url only helps when the failure belongs to that url, so it is appended
+ * to per-link failures and withheld from machine-wide ones. A full disk and a
+ * usage error are properties of the computer — appending the link to
+ * "Liberá espacio" reads as if the link were at fault.
+ *
+ * Shared by probe() and download() so both report a lone video identically;
+ * the playlist skip paths are deliberately NOT routed through here because they
+ * need the extractor id to tell entries apart (C10).
+ */
+function describeFailure(code: number | null, stderr: string, url: string, fallback: string): string {
+  const cleaned = cleanYtDlpError(stderr)
+  if (code === 2) return cleaned || CONFIG_ERROR_MESSAGE
+  if (!cleaned) return fallback
+  if (cleaned === NO_SPACE_MESSAGE) return cleaned
+  return annotateSkipUrl(stripExtractorId(cleaned), url)
 }

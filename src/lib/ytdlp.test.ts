@@ -15,6 +15,7 @@ import {
   findFfmpeg,
   isBundledBinary,
   isBotCheckError,
+  NO_SPACE_MESSAGE,
   effectiveNoUpdate,
   isPlaylistInfo,
   maybeSelfUpdate,
@@ -1660,6 +1661,111 @@ test('download() rejects with the config message on exit code 2 — never partia
       ),
       /La configuración de la descarga no es válida/,
       'exit 2 must surface the config message, even inside a playlist run',
+    )
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+  }
+})
+
+test('download() rejects a lone video with a clean sentence naming the url (F6)', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  const url = 'https://youtu.be/dQw4w9WgXcQ'
+  try {
+    // the shape yt-dlp prints for a removed video: ERROR: [youtube] <id>: <text>
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      [
+        '#!/bin/sh',
+        `printf 'ERROR: [youtube] dQw4w9WgXcQ: This video has been removed for violating YouTube\\x27s Terms of Service\\n' >&2`,
+        'exit 1',
+      ].join('\n'),
+      {mode: 0o755},
+    )
+    await assert.rejects(
+      download(
+        {
+          ytdlp: path.join(bin, 'fake-ytdlp'),
+          url,
+          choice,
+          outDir: '/tmp/Downloads',
+          ffmpeg: {available: false},
+        },
+        {onProgress: noop, onProcessing: noop},
+      ),
+      (error: Error) => {
+        // the extractor tag AND the bare id are gone…
+        assert.equal(error.message.includes('ERROR:'), false, `raw yt-dlp prefix leaked: ${error.message}`)
+        assert.equal(error.message.includes('[youtube]'), false, `extractor tag leaked: ${error.message}`)
+        assert.equal(error.message.includes('dQw4w9WgXcQ:'), false, `bare id prefix leaked: ${error.message}`)
+        // …but the sentence and the url the user needs are there
+        assert.match(error.message, /This video has been removed/)
+        assert.ok(error.message.includes(url), `the url must be named: ${error.message}`)
+        return true
+      },
+    )
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+  }
+})
+
+test('download() keeps the extractor id on playlist skips — only the lone path is cleaned (F6/C10)', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-dl-'))
+  const url = 'https://example.com/pl'
+  const real = path.join(outDir, 'two.mp4')
+  try {
+    // a D13 whole-playlist run: the id is the ONLY thing telling the skipped
+    // entries apart, so cleaning it here would be a regression, not a fix
+    fs.writeFileSync(real, 'x')
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      [
+        '#!/bin/sh',
+        `printf '%s' x > '${real}'`,
+        `printf '%s\\n' '${real}'`,
+        `printf 'ERROR: [youtube] abcdef: This video has been removed\\n' >&2`,
+        'exit 1',
+      ].join('\n'),
+      {mode: 0o755},
+    )
+    const skipped: string[] = []
+    await download(
+      {ytdlp: path.join(bin, 'fake-ytdlp'), url, choice, outDir, ffmpeg: {available: false}, playlist: true},
+      {onProgress: noop, onProcessing: noop, onSkip: message => skipped.push(message)},
+    )
+    assert.deepEqual(
+      skipped,
+      ['abcdef: This video has been removed — https://example.com/pl'],
+      'the playlist skip must keep the entry id',
+    )
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+    fs.rmSync(outDir, {recursive: true, force: true})
+  }
+})
+
+test('download() turns a full disk into an instruction, not an errno (F12)', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  try {
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      [
+        '#!/bin/sh',
+        `printf 'ERROR: unable to write data: [Errno 28] No space left on device\\n' >&2`,
+        'exit 1',
+      ].join('\n'),
+      {mode: 0o755},
+    )
+    await assert.rejects(
+      download(
+        {ytdlp: path.join(bin, 'fake-ytdlp'), url: 'https://example.com/v', choice, outDir: '/tmp/Downloads', ffmpeg: {available: false}},
+        {onProgress: noop, onProcessing: noop},
+      ),
+      (error: Error) => {
+        assert.equal(error.message, NO_SPACE_MESSAGE)
+        assert.equal(error.message.includes('Errno'), false, 'the raw errno must not reach the user')
+        return true
+      },
     )
   } finally {
     fs.rmSync(bin, {recursive: true, force: true})
