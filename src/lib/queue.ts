@@ -84,6 +84,10 @@ export type QueueRunOptions = {
   /** REQ-029: SponsorBlock categories, expanded by parseSponsorBlockCategories. */
   sponsorblockRemove?: string
   sponsorblockMark?: string
+  /** REQ-031 */
+  embedThumbnail?: boolean
+  embedSubs?: boolean
+  filenameTemplate?: string
   /** REQ-030: raw yt-dlp args from --arg/--template. */
   extraArgs?: string[]
   /** Base wait (ms) before each fresh-extraction retry, doubled per attempt (aria2 retry-wait). */
@@ -236,6 +240,9 @@ export async function runItem(
       breakOnExisting: opts.breakOnExisting,
       sponsorblockRemove: opts.sponsorblockRemove,
       sponsorblockMark: opts.sponsorblockMark,
+      embedThumbnail: opts.embedThumbnail,
+      embedSubs: opts.embedSubs,
+      filenameTemplate: opts.filenameTemplate,
       extraArgs: opts.extraArgs,
     }
     if (typeof count === 'number' && count > 0 && count <= PLAYLIST_ENTRY_WINDOW_LIMIT) {
@@ -312,7 +319,7 @@ export async function runItem(
     downloadArchive: opts.downloadArchive,
     breakOnExisting: opts.breakOnExisting,
     sponsorblockRemove: opts.sponsorblockRemove,
-    sponsorblockMark: opts.sponsorblockMark,
+    filenameTemplate: opts.filenameTemplate,
     extraArgs: opts.extraArgs,
   }
   try {
@@ -504,6 +511,10 @@ export type ParallelQueueOptions = {
   /** REQ-029: SponsorBlock categories, expanded by parseSponsorBlockCategories. */
   sponsorblockRemove?: string
   sponsorblockMark?: string
+  /** REQ-031 */
+  embedThumbnail?: boolean
+  embedSubs?: boolean
+  filenameTemplate?: string
   /** REQ-030: raw yt-dlp args from --arg/--template. */
   extraArgs?: string[]
   /** Base wait (ms) before each fresh-extraction retry, doubled per attempt (aria2 retry-wait). */
@@ -581,7 +592,7 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
     downloadArchive: opts.downloadArchive,
     breakOnExisting: opts.breakOnExisting,
     sponsorblockRemove: opts.sponsorblockRemove,
-    sponsorblockMark: opts.sponsorblockMark,
+    filenameTemplate: opts.filenameTemplate,
     extraArgs: opts.extraArgs,
     retryBackoffMs: opts.retryBackoffMs,
     maxRetryAttempts: opts.maxRetryAttempts,
@@ -769,6 +780,10 @@ export type ScriptableOptions = {
   breakOnExisting?: boolean
   sponsorblockRemove?: string
   sponsorblockMark?: string
+  /** REQ-031 */
+  embedThumbnail?: boolean
+  embedSubs?: boolean
+  filenameTemplate?: string
   /** REQ-030: raw yt-dlp args from --arg/--template. */
   extraArgs?: string[]
   retryBackoffMs?: number

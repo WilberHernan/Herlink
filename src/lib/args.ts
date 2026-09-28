@@ -7,6 +7,8 @@ import {
   DEFAULT_SOCKET_TIMEOUT,
   defaultArchivePath,
 } from './constants.js'
+import {configFilePath, loadConfig, type HerlinkConfig} from './config.js'
+import {validateFilenameTemplate} from './filename-template.js'
 import {isProbablyUrl} from './platforms.js'
 import {parseSponsorBlockCategories} from './sponsorblock.js'
 import {
@@ -29,6 +31,14 @@ export type CliArgs = {
   cookiesFromBrowser?: string // --cookies-from-browser BROWSER[:PROFILE] passthrough to yt-dlp
   subs?: string // '' = all langs
   embedMetadata: boolean // resolved: --no-embed-metadata wins
+  /** REQ-031: undefined = follow embedMetadata, so the default path is unchanged. */
+  embedThumbnail?: boolean
+  /** REQ-031: undefined = embed when subs were requested and ffmpeg allows. */
+  embedSubs?: boolean
+  /** REQ-031: validated filename pattern; undefined = the shipped default. */
+  filenameTemplate?: string
+  /** Where a --filename-template/default came from, for the help text. */
+  filenameTemplateSource?: string
   resume: boolean // --continue default ON (yt-dlp man), --no-continue disables
   noUpdate: boolean
   file?: string
@@ -48,6 +58,8 @@ export type CliArgs = {
   extraArgs: string[]
   /** REQ-030: set only by --list-templates, for the CLI to print. */
   templates?: Templates
+  /** REQ-031: set only by --show-config, for the CLI to print. */
+  config?: HerlinkConfig
 }
 
 // async on purpose: --file/--cookies need file reads at parse time (D1)
@@ -86,6 +98,10 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
   // REQ-030: collected during the scan, resolved after it
   let templateName: string | undefined
   let listTemplates = false
+  // REQ-031: the flag wins over config.json, so it is collected first and the
+  // config file is only consulted when the flag is absent
+  let filenameTemplate: string | undefined
+  let listConfig = false
 
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!
@@ -140,6 +156,28 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
     } else if (arg === '--no-embed-metadata') {
       noEmbed = true
       result.embedMetadata = false
+    } else if (arg === '--embed-thumbnail') {
+      result.embedThumbnail = true
+    } else if (arg === '--no-embed-thumbnail') {
+      result.embedThumbnail = false
+    } else if (arg === '--embed-subs') {
+      result.embedSubs = true
+    } else if (arg === '--no-embed-subs') {
+      result.embedSubs = false
+    } else if (arg === '--filename-template') {
+      const value = args[++index]
+      if (!value) return {...result, error: '--filename-template necesita un valor'}
+      const parsed = validateFilenameTemplate(value)
+      if ('error' in parsed) return {...result, error: parsed.error}
+      filenameTemplate = parsed.template
+      result.filenameTemplate = parsed.template
+      result.filenameTemplateSource = 'el flag'
+    } else if (arg.startsWith('--filename-template=')) {
+      const parsed = validateFilenameTemplate(arg.slice('--filename-template='.length))
+      if ('error' in parsed) return {...result, error: parsed.error}
+      filenameTemplate = parsed.template
+      result.filenameTemplate = parsed.template
+      result.filenameTemplateSource = 'el flag'
     } else if (arg === '--continue') {
       result.resume = true
     } else if (arg === '--no-continue') {
@@ -207,6 +245,8 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
       // validated here so an unknown template fails with the list of real ones
       templateName = args[++index]
       if (!templateName) return {...result, error: '--template necesita un nombre'}
+    } else if (arg === '--show-config') {
+      listConfig = true
     } else if (arg === '--list-templates') {
       listTemplates = true
     } else if (arg === '--sponsorblock-remove' || arg === '--sponsorblock-mark') {
@@ -261,6 +301,29 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
     result.urls.push(...fromFile)
   }
 
+  // REQ-031: the config file is only read when the flag is absent, so the flag
+  // always wins and a broken config.json never blocks a fully-flagged run
+  const config = await loadConfig()
+  if ('error' in config) return {...result, error: config.error}
+  if (filenameTemplate === undefined && config.config.filenameTemplate !== undefined) {
+    const parsed = validateFilenameTemplate(config.config.filenameTemplate)
+    if ('error' in parsed) {
+      return {...result, error: `${configFilePath()}: "filenameTemplate" — ${parsed.error}`}
+    }
+    filenameTemplate = parsed.template
+    result.filenameTemplate = parsed.template
+    result.filenameTemplateSource = configFilePath()
+  }
+  // --embed-subs with no --subs has nothing to embed; almost certainly a typo
+  if (result.embedSubs === true && result.subs === undefined) {
+    return {...result, error: '--embed-subs necesita --subs: no hay subtítulos que incrustar'}
+  }
+
+  // REQ-031: --show-config reports what is actually in effect, so a user
+  // wondering why their template is ignored gets an answer instead of a guess
+  if (listConfig) {
+    return {...result, config: {...config.config, ...(result.filenameTemplate ? {filenameTemplate: result.filenameTemplate} : {})}}
+  }
   // REQ-030: the template file is read at the end of the parse, not during the
   // scan, so `--arg` and `--template` compose in any order. Template args come
   // FIRST and the explicit --arg values after, because yt-dlp lets a later

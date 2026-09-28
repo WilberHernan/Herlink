@@ -8,6 +8,7 @@ import {Readable} from 'node:stream'
 import {pipeline} from 'node:stream/promises'
 import {formatBytes} from './format.js'
 import {sanitizeAnsi} from './sanitize.js'
+import {buildOutputPath} from './filename-template.js'
 import {FFMPEG_TERMUX_HINT, isSharedStorageDir, isTermux, releaseWakeLock, YTDLP_TERMUX_ERROR} from './termux.js'
 
 // read at call time, not module load — tests flip $HOME between cases and a
@@ -631,6 +632,12 @@ export type DownloadArgs = {
   cookiesFromBrowser?: string
   /** --embed-metadata --embed-thumbnail, ffmpeg-gated (REQ-009/011); resolved off-switch wins at parse (D3). */
   embedMetadata?: boolean
+  /** REQ-031: undefined = follow embedMetadata, so the pre-flag default is unchanged. */
+  embedThumbnail?: boolean
+  /** REQ-031: undefined = embed when subs were requested. */
+  embedSubs?: boolean
+  /** REQ-031: validated filename pattern; the extension and outDir stay hers. */
+  filenameTemplate?: string
   /** Subtitle langs, '' = all; video kind only (REQ-012/014). */
   subs?: string
   /** Playlist mode: playlist:true omits --no-playlist; with playlistIndex the
@@ -661,18 +668,45 @@ export type DownloadArgs = {
 // pure aside from a call-time env read, so the Termux/desktop argument sets
 // are testable without spawning yt-dlp
 export function buildDownloadArgs(opts: DownloadArgs): string[] {
+  const wantsSubs = opts.subs !== undefined
   const args = [
     opts.url,
     ...(opts.cookies ? ['--cookies', opts.cookies] : []),
     ...(opts.cookiesFromBrowser ? ['--cookies-from-browser', opts.cookiesFromBrowser] : []),
     ...opts.choice.args,
     ...(opts.resume === false ? [] : ['--continue']),
-    // subs block — video kind only (REQ-014); --embed-subs gated on ffmpeg (REQ-013)
-    ...(opts.subs !== undefined && opts.choice.kind === 'video'
-      ? ['--write-subs', ...(opts.subs ? ['--sub-langs', opts.subs] : []), ...(opts.ffmpeg.available ? ['--embed-subs'] : [])]
+    // subs block (REQ-014, REQ-031)
+    //
+    // The rule this block implements, for both formats:
+    //
+    //   metadata  → always inside the file (--embed-metadata), video AND audio
+    //   thumbnail → ALWAYS inside the file (--embed-thumbnail), never a loose
+    //                .jpg next to it. For mp3 yt-dlp's EmbedThumbnailPP has an
+    //                explicit branch that writes an ID3v2 APIC frame via
+    //                ffmpeg, and for mp4 it writes a cover atom. Passing ONLY
+    //                --embed-thumbnail is what guarantees it: yt-dlp
+    //                (init.py, SponsorBlockPP's sibling) sets
+    //                already_have_thumbnail = opts.writethumbnail and then
+    //                forces writethumbnail = True, so the intermediate file is
+    //                downloaded and then DELETED after embedding unless the
+    //                USER also passed --write-thumbnail. herlink therefore must
+    //                never pass --write-thumbnail on its own — see the test
+    //                that pins that.
+    //   subs      → inside the file for video only. yt-dlp documents
+    //                --embed-subs as "only for mp4, webm and mkv videos"; an
+    //                mp3 has nowhere to put a subtitle track, so an audio
+    //                download writes them as separate files and says so.
+    ...(wantsSubs ? ['--write-subs', ...(opts.subs ? ['--sub-langs', opts.subs] : [])] : []),
+    // embed block — three independent switches (REQ-031), each ffmpeg-gated and
+    // each warned about on its own. undefined = follow the parent feature, so
+    // the default path emits exactly what it emitted before.
+    ...(opts.embedMetadata && opts.ffmpeg.available ? ['--embed-metadata'] : []),
+    ...((opts.embedThumbnail ?? Boolean(opts.embedMetadata)) && opts.ffmpeg.available
+      ? ['--embed-thumbnail']
       : []),
-    // embed block — ffmpeg-gated, warn+skip when absent (REQ-011)
-    ...(opts.embedMetadata && opts.ffmpeg.available ? ['--embed-metadata', '--embed-thumbnail'] : []),
+    ...((opts.embedSubs ?? wantsSubs) && opts.choice.kind === 'video' && opts.ffmpeg.available
+      ? ['--embed-subs']
+      : []),
     // --no-update: suppress the stale-binary warning (REQ-022)
     ...(opts.noUpdate ? ['--no-update'] : []),
     // Rate limiting: 1s between requests to avoid throttling
@@ -760,18 +794,32 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
     'after_move:filepath',
     '--no-simulate',
     '-o',
-    // video kinds tag the resolution in the filename ([1080p]) so the same
-    // video can be downloaded at multiple resolutions without yt-dlp treating
-    // the existing file as a collision and refusing to proceed; audio (mp3) is
-    // a single option so it keeps the plain title (no resolution makes sense)
-    path.join(
-      opts.outDir,
-      opts.choice.kind === 'audio' ? '%(title).60s.%(ext)s' : '%(title).60s [%(height)sp].%(ext)s',
-    ),
+  // video kinds tag the resolution in the filename ([1080p]) so the same
+  // video can be downloaded at multiple resolutions without yt-dlp treating
+  // the existing file as a collision and refusing to proceed; audio (mp3) is
+  // a single option so it keeps the plain title (no resolution makes sense)
+  // REQ-031: a user template replaces the pattern only — outDir and the
+  // extension stay hers, so a pattern can never re-point the destination.
+  buildOutputPath(opts.outDir, opts.choice.kind === 'audio' ? 'audio' : 'video', opts.filenameTemplate),
   ]
-  // warn-skip instead of failing: embed flags requested but ffmpeg absent
-  if (opts.embedMetadata && !opts.ffmpeg.available) warnFfmpegMissing()
-  if (opts.subs !== undefined && opts.choice.kind === 'video' && !opts.ffmpeg.available) warnFfmpegMissing()
+  // warn-skip instead of failing: embed flags requested but ffmpeg absent.
+  // REQ-031: one line per feature, so the user learns WHICH one was dropped
+  // instead of a single "las opciones de incrustado" that matches nothing.
+  if (!opts.ffmpeg.available) {
+    if (opts.embedMetadata) warnFfmpegMissing('los metadatos')
+    if (opts.embedThumbnail ?? Boolean(opts.embedMetadata)) warnFfmpegMissing('la portada')
+    if ((opts.embedSubs ?? opts.subs !== undefined) && opts.choice.kind === 'video') {
+      warnFfmpegMissing('los subtítulos')
+    }
+  }
+  // REQ-031: an mp3 carries no subtitle track, so the files ARE written — just
+  // not inside the audio. Saying so beats a flag the user passed appearing to do
+  // nothing, and beats silently dropping what they asked for.
+  if (opts.subs !== undefined && opts.choice.kind === 'audio' && opts.embedSubs !== false) {
+    process.stderr.write(
+      'En MP3 los subtítulos van como archivo aparte, no incrustados — no hay pista de subtítulos dentro de un audio\n',
+    )
+  }
   // REQ-029: asked for, but dropped — name the real reason (P3)
   if ((opts.sponsorblockRemove || opts.sponsorblockMark) && !sponsorblockActive(opts)) {
     warnSponsorBlockDropped(opts)

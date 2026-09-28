@@ -218,6 +218,91 @@ test('P1: a template carrying a blocked option fails at parse, naming the file t
   }
 })
 
+test('REQ-031: --filename-template validates, and the flag beats config.json', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
+  const prevHome = process.env.HOME
+  try {
+    const dir = path.join(home, '.config', 'herlink')
+    fs.mkdirSync(dir, {recursive: true})
+    fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({filenameTemplate: '%(uploader)s'}))
+    process.env.HOME = home
+
+    // the config is picked up when the flag is absent
+    const fromConfig = await parseArgs(['https://a.example/v'])
+    assert.equal(fromConfig.filenameTemplate, '%(uploader)s')
+    assert.match(fromConfig.filenameTemplateSource ?? '', /config\.json/)
+
+    // the flag always wins
+    const fromFlag = await parseArgs(['--filename-template', '%(id)s', 'https://a.example/v'])
+    assert.equal(fromFlag.filenameTemplate, '%(id)s')
+    assert.equal(fromFlag.filenameTemplateSource, 'el flag')
+
+    // the = form too
+    const equals = await parseArgs(['--filename-template=%(id)s', 'https://a.example/v'])
+    assert.equal(equals.filenameTemplate, '%(id)s')
+  } finally {
+    if (prevHome === undefined) delete process.env.HOME
+    else process.env.HOME = prevHome
+    fs.rmSync(home, {recursive: true, force: true})
+  }
+})
+
+test('REQ-031: a bad --filename-template or a bad config is a parse error (REQ-031)', async () => {
+  assert.match((await parseArgs(['--filename-template'])).error ?? '', /necesita un valor/)
+  assert.match(
+    (await parseArgs(['--filename-template', 'carpeta/archivo', 'https://a.example/v'])).error ?? '',
+    /no puede contener/,
+  )
+  assert.match(
+    (await parseArgs(['--filename-template', '..', 'https://a.example/v'])).error ?? '',
+    /"\." ni empezar con "\.\."/,
+  )
+
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
+  const prevHome = process.env.HOME
+  try {
+    const dir = path.join(home, '.config', 'herlink')
+    fs.mkdirSync(dir, {recursive: true})
+    fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({filenameTemplate: 'a/b'}))
+    process.env.HOME = home
+    // the config error names the file, so the user knows what to open
+    const broken = await parseArgs(['https://a.example/v'])
+    assert.match(broken.error ?? '', /config\.json/)
+    assert.match(broken.error ?? '', /no puede contener/)
+  } finally {
+    if (prevHome === undefined) delete process.env.HOME
+    else process.env.HOME = prevHome
+    fs.rmSync(home, {recursive: true, force: true})
+  }
+})
+
+test('REQ-031: the three embed switches parse independently, and --embed-subs needs --subs (REQ-031)', async () => {
+  const thumbOnly = await parseArgs(['--no-embed-metadata', '--embed-thumbnail', 'https://a.example/v'])
+  assert.equal(thumbOnly.embedMetadata, false)
+  assert.equal(thumbOnly.embedThumbnail, true, 'the pairing the old coupling could not express')
+
+  const metaOnly = await parseArgs(['--embed-metadata', '--no-embed-thumbnail', 'https://a.example/v'])
+  assert.equal(metaOnly.embedMetadata, true)
+  assert.equal(metaOnly.embedThumbnail, false)
+
+  // D3 still holds: --no-embed-metadata beats a later --embed-metadata
+  const d3 = await parseArgs(['--no-embed-metadata', '--embed-metadata', 'https://a.example/v'])
+  assert.equal(d3.embedMetadata, false)
+
+  // D3: the reverse order means embed wins
+  const d3b = await parseArgs(['--embed-metadata', '--no-embed-metadata', 'https://a.example/v'])
+  assert.equal(d3b.embedMetadata, false)
+
+  // embedding subs with no subs is a typo, and says so
+  assert.match(
+    (await parseArgs(['--embed-subs', 'https://a.example/v'])).error ?? '',
+    /--embed-subs necesita --subs/,
+  )
+  assert.equal((await parseArgs(['--embed-subs', '--subs', 'es', 'https://a.example/v'])).error, undefined)
+  // audio is a real case, not an error: the files are written instead
+  assert.equal((await parseArgs(['--subs', 'es', '--best', 'https://a.example/v'])).error, undefined)
+})
+
 test('-o, --cookies and --file require a value', async () => {
   assert.match((await parseArgs(['-o'])).error ?? '', /necesita un valor/)
   assert.match((await parseArgs(['--cookies'])).error ?? '', /necesita un valor/)

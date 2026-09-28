@@ -421,6 +421,135 @@ test('P4: the bot-check hint names the working client, not only the cookies (REQ
   }
 })
 
+test('REQ-031 RULE: an mp3 with --embed-thumbnail leaves no loose .jpg and carries the cover inside', () => {
+  const restoreTermux = termuxEnv(false)
+  const writeMock = mock.method(process.stderr, 'write', () => true)
+  try {
+    const args = buildDownloadArgs({
+      url: 'https://example.com/v',
+      choice: audioChoice({title: 'v'}),
+      outDir: path.join(os.homedir(), 'Downloads'),
+      ffmpeg: {available: true},
+      embedMetadata: true,
+      embedThumbnail: true,
+    })
+    // the cover goes INSIDE the mp3: yt-dlp's EmbedThumbnailPP has an explicit
+    // mp3 branch that writes an ID3v2 APIC frame through ffmpeg
+    assert.ok(args.includes('--embed-thumbnail'), 'the cover must be embedded')
+    // and nothing may make yt-dlp also keep the intermediate on disk. This is
+    // the whole rule: yt-dlp (init.py) sets already_have_thumbnail from the
+    // USER's --write-thumbnail and only then forces the download, so as long as
+    // herlink never passes --write-thumbnail the intermediate is deleted after
+    // embedding and no .jpg lands next to the mp3.
+    assert.equal(
+      args.includes('--write-thumbnail'),
+      false,
+      'herlink must never pass --write-thumbnail: it is what leaves a loose .jpg',
+    )
+    assert.equal(args.includes('--write-all-thumbnails'), false)
+    // metadata goes inside for audio too, per the rule
+    assert.ok(args.includes('--embed-metadata'), 'metadata is embedded in both formats')
+  } finally {
+    writeMock.mock.restore()
+    restoreTermux()
+  }
+})
+
+test('REQ-031 RULE: subs are never embedded in an mp3, and the user is told they are files (REQ-031)', () => {
+  const restoreTermux = termuxEnv(false)
+  // own capture array rather than the mock's call list, so it can be reset
+  const said: string[] = []
+  const prevWrite = process.stderr.write
+  process.stderr.write = ((chunk: string | Uint8Array) => {
+    said.push(String(chunk))
+    return true
+  }) as typeof process.stderr.write
+  try {
+    const args = buildDownloadArgs({
+      url: 'https://example.com/v',
+      choice: audioChoice({title: 'v'}),
+      outDir: path.join(os.homedir(), 'Downloads'),
+      ffmpeg: {available: true},
+      subs: 'es',
+    })
+    // yt-dlp documents --embed-subs as "only for mp4, webm and mkv videos"
+    assert.equal(args.includes('--embed-subs'), false, 'an mp3 has no subtitle track')
+    // the request is honoured as separate files, never silently dropped
+    assert.ok(args.includes('--write-subs'), 'subs must still be written as files')
+    assert.equal(args[args.indexOf('--sub-langs') + 1], 'es')
+    assert.match(said.join(''), /archivo aparte/, 'the user must be told they are files, not embedded')
+
+    // --no-embed-subs is the user saying "don't warn me either"
+    said.length = 0
+    const quiet = buildDownloadArgs({
+      url: 'https://example.com/v',
+      choice: audioChoice({title: 'v'}),
+      outDir: path.join(os.homedir(), 'Downloads'),
+      ffmpeg: {available: true},
+      subs: 'es',
+      embedSubs: false,
+    })
+    assert.ok(quiet.includes('--write-subs'), 'the files are still written')
+    assert.equal(said.join(''), '', '--no-embed-subs silences the notice')
+  } finally {
+    process.stderr.write = prevWrite
+    restoreTermux()
+  }
+})
+
+test('REQ-031 RULE: a video embeds subs and the thumbnail, and never writes a loose thumbnail', () => {
+  const restoreTermux = termuxEnv(false)
+  const writeMock = mock.method(process.stderr, 'write', () => true)
+  try {
+    const args = buildDownloadArgs({
+      url: 'https://example.com/watch?v=x',
+      choice,
+      outDir: path.join(os.homedir(), 'Downloads'),
+      ffmpeg: {available: true},
+      subs: 'es',
+      embedMetadata: true,
+    })
+    assert.ok(args.includes('--embed-subs'), 'video subs go inside the mp4')
+    assert.ok(args.includes('--embed-thumbnail'))
+    assert.equal(args.includes('--write-thumbnail'), false)
+    assert.equal(writeMock.mock.callCount(), 0, 'a video embeds silently, no notice needed')
+  } finally {
+    writeMock.mock.restore()
+    restoreTermux()
+  }
+})
+
+test('REQ-031 RULE: the three embed switches are independent (REQ-031)', () => {
+  const restoreTermux = termuxEnv(false)
+  const writeMock = mock.method(process.stderr, 'write', () => true)
+  try {
+    const base = {
+      url: 'https://example.com/watch?v=x',
+      choice,
+      outDir: path.join(os.homedir(), 'Downloads'),
+      ffmpeg: {available: true},
+      embedMetadata: true,
+    }
+    // metadata off, thumbnail on — the pairing the old coupling could not express
+    const thumbOnly = buildDownloadArgs({...base, embedMetadata: false, embedThumbnail: true})
+    assert.equal(thumbOnly.includes('--embed-metadata'), false)
+    assert.ok(thumbOnly.includes('--embed-thumbnail'), 'the thumbnail can live on its own')
+
+    // thumbnail off, metadata on
+    const metaOnly = buildDownloadArgs({...base, embedThumbnail: false})
+    assert.ok(metaOnly.includes('--embed-metadata'))
+    assert.equal(metaOnly.includes('--embed-thumbnail'), false)
+
+    // both off
+    const neither = buildDownloadArgs({...base, embedMetadata: false, embedThumbnail: false})
+    assert.equal(neither.includes('--embed-metadata'), false)
+    assert.equal(neither.includes('--embed-thumbnail'), false)
+  } finally {
+    writeMock.mock.restore()
+    restoreTermux()
+  }
+})
+
 test('buildDownloadArgs() sends SponsorBlock only for a video, and only with ffmpeg (REQ-029)', () => {
   const restoreTermux = termuxEnv(false)
   try {
@@ -996,8 +1125,13 @@ test('buildDownloadArgs() skips embed flags without ffmpeg and warns on stderr (
     })
     assert.ok(!args.includes('--embed-metadata'), 'embed flags must be skipped, not passed to yt-dlp')
     assert.ok(!args.includes('--embed-thumbnail'))
-    assert.equal(writeMock.mock.callCount(), 1)
-    assert.match(String(writeMock.mock.calls[0]?.arguments[0]), /Ffmpeg/)
+    // REQ-031: one line per dropped feature, so the user learns WHICH. The
+    // thumbnail follows metadata, so dropping metadata drops both — and the
+    // single old "se omiten las opciones de incrustado" matched neither.
+    assert.equal(writeMock.mock.callCount(), 2, 'metadata and thumbnail are two separate drops')
+    const said = writeMock.mock.calls.map(call => String(call.arguments[0])).join('')
+    assert.match(said, /metadatos/)
+    assert.match(said, /portada/)
   } finally {
     writeMock.mock.restore()
     restoreTermux()
@@ -1096,7 +1230,7 @@ test('buildDownloadArgs() omits --embed-subs without ffmpeg and warns (REQ-013)'
   }
 })
 
-test('buildDownloadArgs() adds no subs flags for an audio-only choice (REQ-014)', () => {
+test('buildDownloadArgs() writes subs as files for an audio-only choice, never embeds them (REQ-014, REQ-031)', () => {
   const restoreTermux = termuxEnv(false)
   const writeMock = mock.method(process.stderr, 'write', () => true)
   try {
@@ -1107,10 +1241,25 @@ test('buildDownloadArgs() adds no subs flags for an audio-only choice (REQ-014)'
       ffmpeg: {available: true},
       subs: 'es',
     })
-    assert.ok(!args.includes('--write-subs'))
-    assert.ok(!args.includes('--sub-langs'))
-    assert.ok(!args.includes('--embed-subs'))
-    assert.equal(writeMock.mock.callCount(), 0, 'audio-only must not warn either')
+    // BEHAVIOUR CHANGE (REQ-031): this used to assert that an audio download
+    // emitted no subs flags at all and warned about nothing — the user's request
+    // was dropped silently. The mandated rule is that an mp3 has no subtitle
+    // track, so the files ARE written and the user is told they are files.
+    assert.ok(args.includes('--write-subs'), 'the requested subs must be written as separate files')
+    assert.equal(args[args.indexOf('--sub-langs') + 1], 'es')
+    assert.ok(!args.includes('--embed-subs'), 'but never embedded — an mp3 cannot hold them')
+    const said = writeMock.mock.calls.map(call => String(call.arguments[0])).join('')
+    assert.match(said, /archivo aparte/, 'and the difference must be stated, not implied')
+
+    // with no --subs at all, an audio download stays silent and untouched
+    const noSubs = buildDownloadArgs({
+      url: 'https://example.com/v',
+      choice: AUDIO_CHOICE,
+      outDir: path.join(os.homedir(), 'Downloads'),
+      ffmpeg: {available: true},
+    })
+    assert.ok(!noSubs.includes('--write-subs'))
+    assert.ok(!noSubs.includes('--embed-subs'))
   } finally {
     writeMock.mock.restore()
     restoreTermux()
@@ -1167,9 +1316,13 @@ test('buildDownloadArgs() pins the full block order: cookies, choice, resume, su
       '--write-subs',
       '--sub-langs',
       'es',
-      '--embed-subs',
+      // REQ-031: --embed-subs moved out of the subs block and into the embed
+      // block, so all three embed switches sit together. yt-dlp is order-blind
+      // here; grouping them is what makes the per-feature ffmpeg warning
+      // possible.
       '--embed-metadata',
       '--embed-thumbnail',
+      '--embed-subs',
       ...DESKTOP_TAIL,
     ])
   } finally {

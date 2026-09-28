@@ -8,6 +8,7 @@ import {isProbablyUrl} from './lib/platforms.js'
 import {runScriptable} from './lib/queue.js'
 import {acquireWakeLock, isTermux, releaseWakeLock, resolveOutDir} from './lib/termux.js'
 import {effectiveNoUpdate, ensureYtDlp, isBundledBinary, maybeSelfUpdate} from './lib/ytdlp.js'
+import {configFilePath} from './lib/config.js'
 import {
   SPONSORBLOCK_CATEGORIES,
   SPONSORBLOCK_MARK_DEFAULT as SB_MARK_DEFAULT,
@@ -52,9 +53,19 @@ const HELP = `
     --sponsorblock-remove [categorías] SponsorBlock: corta tramos del video (def. ${SB_REMOVE_DEFAULT})
     --sponsorblock-mark [categorías]   SponsorBlock: marca los tramos como capítulos (def. ${SB_MARK_DEFAULT})
     --file <archivo>  lee urls desde un archivo (una por línea)
+    --filename-template <patrón>  nombre del archivo, sin la extensión
+                        (def. "%(title).60s [%(height)sp]"). También se puede
+                        guardar en ~/.config/herlink/config.json
+    --embed-metadata / --no-embed-metadata   metadatos DENTRO del archivo (por default)
+    --embed-thumbnail / --no-embed-thumbnail  portada DENTRO del archivo, nunca un .jpg suelto
+                        (en mp3 va como frame APIC, en mp4 como cover)
+    --embed-subs / --no-embed-subs          subtítulos dentro del archivo.
+                        Solo video: un mp3 no tiene pista de subtítulos, así que
+                        en audio se guardan como archivo aparte y se te avisa
     --arg <opción>     pasa una opción extra a yt-dlp (repetible)
     --template <nombre> aplica un template de ~/.config/herlink/templates.json
     --list-templates   lista los templates disponibles y sale
+    --show-config      muestra la configuración en uso y sale
     -h, --help        muestra esta ayuda
     -v, --version     muestra la versión
 
@@ -104,6 +115,18 @@ if (args.templates) {
   process.exit(0)
 }
 
+// REQ-031: what is actually in effect, so a user whose template is being
+// ignored gets an answer instead of a guess
+if (args.config) {
+  const shown = args.filenameTemplate ?? args.config.filenameTemplate
+  console.log(
+    shown
+      ? `filenameTemplate\t${shown}\t(${args.filenameTemplateSource ?? configFilePath()})`
+      : 'filenameTemplate\t(no definido — se usa el nombre por default)',
+  )
+  process.exit(0)
+}
+
 const initialThemeMode = args.themeMode ?? 'auto'
 
 const isTTY = Boolean(process.stdout.isTTY)
@@ -144,6 +167,9 @@ if (args.scriptable) {
         sponsorblockRemove: args.sponsorblockRemove,
         sponsorblockMark: args.sponsorblockMark,
         extraArgs: args.extraArgs,
+        embedThumbnail: args.embedThumbnail,
+        embedSubs: args.embedSubs,
+        filenameTemplate: args.filenameTemplate,
       },
     )
     if (wakelock) releaseWakeLock()
@@ -209,6 +235,9 @@ const {waitUntilExit, rerender} = render(
     sponsorblockRemove={args.sponsorblockRemove}
     sponsorblockMark={args.sponsorblockMark}
     extraArgs={args.extraArgs}
+    embedThumbnail={args.embedThumbnail}
+    embedSubs={args.embedSubs}
+    filenameTemplate={args.filenameTemplate}
     onOutcome={result => (outcome = result)}
   />,
   // keep a copy of every frame so clicks can be hit-tested against it
@@ -248,6 +277,9 @@ setTimeout(() => {
           sponsorblockRemove={args.sponsorblockRemove}
           sponsorblockMark={args.sponsorblockMark}
           extraArgs={args.extraArgs}
+          embedThumbnail={args.embedThumbnail}
+          embedSubs={args.embedSubs}
+          filenameTemplate={args.filenameTemplate}
           onOutcome={result => (outcome = result)}
         />,
       )

@@ -428,6 +428,9 @@ type AppProps = {
   cookies?: string
   cookiesFromBrowser?: string
   embedMetadata?: boolean
+  embedThumbnail?: boolean
+  embedSubs?: boolean
+  filenameTemplate?: string
   subs?: string
   noUpdate?: boolean
   retries?: number
@@ -523,6 +526,9 @@ function AppContent({
   cookies,
   cookiesFromBrowser,
   embedMetadata,
+  embedThumbnail,
+  embedSubs,
+  filenameTemplate,
   subs,
   noUpdate,
   retries,
@@ -544,6 +550,9 @@ function AppContent({
   cookies?: string
   cookiesFromBrowser?: string
   embedMetadata?: boolean
+  embedThumbnail?: boolean
+  embedSubs?: boolean
+  filenameTemplate?: string
   subs?: string
   noUpdate?: boolean
   retries?: number
@@ -713,6 +722,9 @@ function AppContent({
           cookies,
           cookiesFromBrowser,
           embedMetadata,
+          embedThumbnail,
+          embedSubs,
+          filenameTemplate,
           subs,
           noUpdate: init.noUpdate,
           retries,
@@ -816,7 +828,7 @@ function AppContent({
         startingRef.current = false
       }
     },
-    [outDir, resume, cookies, cookiesFromBrowser, embedMetadata, subs, retries, fragmentRetries, retrySleep, socketTimeout, downloadArchive, breakOnExisting, sponsorblockRemove, sponsorblockMark, extraArgs, getInit, onOutcome],
+    [outDir, resume, cookies, cookiesFromBrowser, embedMetadata, subs, retries, fragmentRetries, retrySleep, socketTimeout, downloadArchive, breakOnExisting, sponsorblockRemove, sponsorblockMark, extraArgs, embedThumbnail, embedSubs, filenameTemplate, getInit, onOutcome],
   )
 
   // one url per queue.start(); the driver's synchronous events create the rows
