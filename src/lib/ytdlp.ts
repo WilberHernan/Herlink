@@ -7,6 +7,13 @@ import path from 'node:path'
 import {Readable} from 'node:stream'
 import {pipeline} from 'node:stream/promises'
 import {formatBytes} from './format.js'
+import {
+  type CobaltConfig,
+  FACEBOOK_LOGIN_MESSAGE,
+  isFacebookLoginRedirect,
+  isFacebookUrl,
+  resolveFacebookFallback,
+} from './facebook.js'
 import {sanitizeAnsi} from './sanitize.js'
 import {buildOutputPath} from './filename-template.js'
 import {FFMPEG_TERMUX_HINT, isSharedStorageDir, isTermux, releaseWakeLock, YTDLP_TERMUX_ERROR} from './termux.js'
@@ -777,6 +784,10 @@ export type DownloadArgs = {
   embedSubs?: boolean
   /** REQ-031: validated filename pattern; the extension and outDir stay hers. */
   filenameTemplate?: string
+  /** REQ-041: Cobalt instance + token for the Facebook extraction fallback. */
+  cobalt?: CobaltConfig
+  /** REQ-041: internal — this run is already the Cobalt retry, so do not retry again. */
+  viaFallback?: boolean
   /** Subtitle langs, '' = all; video kind only (REQ-012/014). */
   subs?: string
   /** Playlist mode: playlist:true omits --no-playlist; with playlistIndex the
@@ -1163,6 +1174,57 @@ export function download(
           resolve('')
         }
       } else {
+        // REQ-041: a Facebook link that yt-dlp could not extract gets one more
+        // try through Cobalt, which holds its own session. Transparent to the
+        // user — a hit downloads like any other, a miss lands on the honest
+        // login message below.
+        //
+        // Skipped for playlists on purpose: a whole-playlist run must keep its
+        // entry accounting intact (C10), and Cobalt returns one file per
+        // request, so substituting it mid-run would silently change what
+        // "playlist" means. And `viaFallback` makes the recursion bounded — the
+        // retry targets a direct media url, which is not Facebook, so even
+        // without it the guard below would stop a loop.
+        if (isFacebookUrl(opts.url) && !opts.playlist && !opts.viaFallback) {
+          resolveFacebookFallback(opts.url, opts.cobalt).then(fallback => {
+            if (signal?.aborted) return
+            if (fallback.kind === 'resolved') {
+              // The Cobalt url is a direct media file, so the format selector
+              // would be wrong here: yt-dlp is handed a file, not an extractor.
+              // Everything else — output template, continue, ffmpeg location,
+              // user args, cookies — carries over untouched, so the fallback
+              // lands in the same place and is named the same way.
+              download(
+                {
+                  ...opts,
+                  url: fallback.url,
+                  choice: {label: opts.choice.label, kind: 'video', args: []},
+                  viaFallback: true,
+                },
+                handlers,
+                signal,
+              ).then(resolve, reject)
+              return
+            }
+            if (fallback.kind === 'unavailable') {
+              // Only reachable with a token configured, so silence here would
+              // hide a configured fallback that is quietly broken.
+              process.stderr.write(`Cobalt no pudo resolver el link: ${fallback.reason}\n`)
+            }
+            reject(
+              new Error(
+                describeFailure(
+                  code,
+                  stderr,
+                  opts.url,
+                  `Falló la descarga (código de salida de yt-dlp ${code}).`,
+                  Boolean(opts.cookies || opts.cookiesFromBrowser),
+                ),
+              ),
+            )
+          })
+          return
+        }
         // F6: the playlist branches above deliberately keep the extractor id
         // (C10 needs it to tell entries apart); a single video gets a clean
         // sentence plus the url, so the done screen names the link that failed
@@ -1271,8 +1333,15 @@ function stripExtractorId(message: string): string {
 function cleanYtDlpError(stderr: string, cookiesProvided = false): string {
   const raw = errorLines(stderr).at(-1) ?? ''
   if (!raw) return raw
+  // REQ-041, before the bot check on purpose. Both mean "Facebook wants a
+  // session", but the login redirect is the more precise fact and the generic
+  // cookie advice is what the user already hit and found useless. Scanned across
+  // the whole output rather than `raw`, because yt-dlp prints the redirected
+  // login url and its "Unsupported URL" verdict on separate lines.
+
   // before the bot check: a full disk is the more urgent instruction, and the
   // two never co-occur in a way that would make the other advice wrong
+  if (isFacebookLoginRedirect(stderr)) return FACEBOOK_LOGIN_MESSAGE
   if (NO_SPACE_RE.test(raw)) return NO_SPACE_MESSAGE
   if (isBotCheckError(raw)) {
     return cookiesProvided ? BOT_CHECK_HINT_WITH_COOKIES : BOT_CHECK_HINT

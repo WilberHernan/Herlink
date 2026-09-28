@@ -19,6 +19,14 @@ export function configFilePath(): string {
 export type HerlinkConfig = {
   /** Filename pattern without the extension; see filename-template.ts. */
   filenameTemplate?: string
+  /**
+   * Cobalt instance used as a fallback extractor for Facebook links (REQ-041).
+   *
+   * Optional and off until a token is supplied: the public instance rejects
+   * unauthenticated requests, so herlink does not call it speculatively. See
+   * facebook.ts for the measurement behind that.
+   */
+  cobalt?: {instance?: string; token?: string}
 }
 
 export async function loadConfig(): Promise<{config: HerlinkConfig} | {error: string}> {
@@ -39,9 +47,28 @@ export async function loadConfig(): Promise<{config: HerlinkConfig} | {error: st
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return {error: `${file} debe ser un objeto, por ejemplo {"filenameTemplate": "%(title)s"}`}
   }
-  const {filenameTemplate} = parsed as Record<string, unknown>
+  const {filenameTemplate, cobalt} = parsed as Record<string, unknown>
   if (filenameTemplate !== undefined && typeof filenameTemplate !== 'string') {
     return {error: `${file}: "filenameTemplate" debe ser un texto`}
   }
-  return {config: filenameTemplate === undefined ? {} : {filenameTemplate: filenameTemplate as string}}
+  let parsedCobalt: {instance?: string; token?: string} | undefined
+  if (cobalt !== undefined) {
+    if (cobalt === null || typeof cobalt !== 'object' || Array.isArray(cobalt)) {
+      return {error: `${file}: "cobalt" debe ser un objeto, por ejemplo {"instance": "https://api.cobalt.tools/", "token": "..."}`}
+    }
+    const {instance, token} = cobalt as Record<string, unknown>
+    if (instance !== undefined && typeof instance !== 'string') {
+      return {error: `${file}: "cobalt.instance" debe ser un texto`}
+    }
+    if (token !== undefined && typeof token !== 'string') {
+      return {error: `${file}: "cobalt.token" debe ser un texto`}
+    }
+    parsedCobalt = {instance: instance as string | undefined, token: token as string | undefined}
+  }
+  return {
+    config: {
+      ...(filenameTemplate === undefined ? {} : {filenameTemplate: filenameTemplate as string}),
+      ...(parsedCobalt === undefined ? {} : {cobalt: parsedCobalt}),
+    },
+  }
 }
