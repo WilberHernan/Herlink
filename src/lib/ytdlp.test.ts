@@ -730,38 +730,49 @@ test('REQ-034: the size label marks exact and approximate apart', () => {
   }
 })
 
-test('REQ-034: a video+audio choice sums both streams and is exact only when both are', () => {
+test('REQ-038: a combined format reports the video stream size, never the sum', () => {
   const restoreTermux = termuxEnv(false)
   const size = (bytes: number) => formatBytes(bytes)
   try {
-    // both sides exact → the sum is exact
-    const bothExact = buildChoices({
+    // the reported case: bestvideo 10 MB + bestaudio 2 MB. Summing reported
+    // 12 MB, which compounds an overcount — for HLS the video figure is already
+    // derived from the MAXIMUM bitrate (yt-dlp YoutubeDL.py:2978) and the audio
+    // is a few percent of the weight on top of it.
+    const combined = buildChoices({
       title: 'v',
       duration: 100,
       formats: [
-        {format_id: 'v', ext: 'mp4', vcodec: 'avc1', acodec: 'none', height: 1080, filesize: 40_000_000},
-        {format_id: 'a', ext: 'm4a', vcodec: 'none', acodec: 'mp4a', abr: 128, filesize: 1_600_000},
+        {format_id: 'v', ext: 'mp4', vcodec: 'avc1', acodec: 'none', height: 1080, filesize: 10_000_000},
+        {format_id: 'a', ext: 'm4a', vcodec: 'none', acodec: 'mp4a', abr: 128, filesize: 2_000_000},
       ],
     })
     assert.ok(
-      bothExact[0]!.label.endsWith(` · ${size(40_000_000 + 1_600_000)}`),
-      `got ${bothExact[0]!.label}`,
+      combined[0]!.label.endsWith(` · ${size(10_000_000)}`),
+      `the video stream alone must be shown, got ${combined[0]!.label}`,
     )
-    assert.equal(bothExact[0]!.label.includes('≈'), false, 'two exact streams add up to an exact size')
+    assert.equal(
+      combined[0]!.label.endsWith(` · ${size(12_000_000)}`),
+      false,
+      `the 10+2 sum must never be shown, got ${combined[0]!.label}`,
+    )
+    // exact when the video is exact: nothing approximate is being folded in
+    assert.equal(combined[0]!.label.includes('≈'), false, `got ${combined[0]!.label}`)
 
-    // video exact, audio only approximate → the total is only as good as its
-    // weakest part
-    const mixed = buildChoices({
+    // a video with no exact filesize still shows its own estimate, marked
+    const estimated = buildChoices({
       title: 'v',
       duration: 100,
       formats: [
-        {format_id: 'v', ext: 'mp4', vcodec: 'avc1', acodec: 'none', height: 1080, filesize: 40_000_000},
-        {format_id: 'a', ext: 'm4a', vcodec: 'none', acodec: 'mp4a', abr: 128, filesize_approx: 1_600_000},
+        {format_id: 'v', ext: 'mp4', vcodec: 'avc1', acodec: 'none', height: 1080, filesize_approx: 10_000_000},
+        {format_id: 'a', ext: 'm4a', vcodec: 'none', acodec: 'mp4a', abr: 128, filesize: 2_000_000},
       ],
     })
-    assert.equal(mixed[0]!.label.includes('≈'), true, `a partly estimated size must be marked, got ${mixed[0]!.label}`)
+    assert.ok(
+      estimated[0]!.label.endsWith(` · ≈${size(10_000_000)}`),
+      `an estimated video must show its own estimate, got ${estimated[0]!.label}`,
+    )
 
-    // an already-muxed format carries its own audio: no double counting
+    // a single muxed stream uses its own filesize — unchanged by all this
     const muxed = buildChoices({
       title: 'v',
       duration: 100,
@@ -772,7 +783,7 @@ test('REQ-034: a video+audio choice sums both streams and is exact only when bot
     })
     assert.ok(
       muxed[0]!.label.endsWith(` · ${size(40_000_000)}`),
-      `a muxed format must not add the audio twice, got ${muxed[0]!.label}`,
+      `a muxed format uses its own filesize, got ${muxed[0]!.label}`,
     )
   } finally {
     restoreTermux()
