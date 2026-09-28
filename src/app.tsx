@@ -450,6 +450,66 @@ export function App({initialThemeMode = 'auto', ...props}: AppProps) {
   )
 }
 
+/**
+ * The done screen's content block (REQ-par-029).
+ *
+ * Two equal flexGrow spacers bracket the content so the block lands
+ * dead-centre vertically: the container grows into the air between the header
+ * and the footer shortcuts, and the spacers split what is left evenly above
+ * and below. It replaces a single top Gap, which left more room below than
+ * above. Adapted from the 2026-08-30 "wip done-screen centering" stash — the
+ * spacers bracket errors AND filepaths together, because B6 moved the errors
+ * first, so the whole block is what gets centred.
+ *
+ * With a capped list the spacers simply collapse as the block grows: the layout
+ * degrades to "content fills the screen" rather than overflowing, which is why
+ * the footer can also drop its fixed gap on this screen.
+ *
+ * Extracted from AppContent so it can actually be rendered in a test. The done
+ * screen is unreachable through renderToString: App's init runs in effects that
+ * never flush outside a real terminal, so every render starts back on input.
+ */
+export function DoneBlock({doneInfo, termRows}: {doneInfo: DoneInfo; termRows: number}) {
+  const theme = useTheme()
+  const doneSummaryInfo = doneSummary(doneInfo)
+  return (
+    <Box flexDirection="column" alignItems="center" flexGrow={1}>
+      <Text>
+        <Text bold color={doneInfo.cancelled || doneSummaryInfo.errors.length > 0 ? theme.error : theme.success}>
+          {doneInfo.cancelled || doneSummaryInfo.errors.length > 0 ? '✗ ' : '✓ '}
+        </Text>
+        <Text bold color={theme.accent}>{doneSummaryInfo.heading.replace(/^[✓✗]\s*/, '')}{' '}</Text>
+        <Text color={theme.muted}>{doneSummaryInfo.sub}</Text>
+      </Text>
+      <Box flexGrow={1} />
+      {/* B6: errors come FIRST — they are the signal; filepaths are context */}
+      {doneSummaryInfo.errors.map((error, index) => (
+        <Text key={index} color={theme.error}>
+          ✗ {sanitizeAnsi(error)}
+        </Text>
+      ))}
+      {(() => {
+        // B6: cap the filepath list so a huge playlist run never pushes
+        // the summary off-screen — hidden count becomes the "+N más" tail
+        const {shown, hidden} = cappedFilepaths(doneInfo.filepaths, termRows)
+        return (
+          <>
+            {shown.map((filepath, index) => (
+              // two files may resolve to the same path (same title from
+              // different urls) — a unique key keeps the map stable
+              <Text key={`${filepath}-${index}`} color={theme.muted} dimColor>
+                {shortenPath(filepath, os.homedir(), 60)}
+              </Text>
+            ))}
+            {hidden > 0 ? <Text color={theme.muted}>+{hidden} más — revisá la carpeta de descargas</Text> : null}
+          </>
+        )
+      })()}
+      <Box flexGrow={1} />
+    </Box>
+  )
+}
+
 function AppContent({
   initialUrls,
   clipboardUrl,
@@ -1076,7 +1136,6 @@ function AppContent({
     Boolean(process.stdin.isTTY),
   )
 
-  const doneSummaryInfo = screen === 'done' && doneInfo ? doneSummary(doneInfo) : undefined
   const queuedCount = Array.from(items.values()).filter(item => item.status === 'queued').length
 
   const rowColor = (status: ItemStateStatus) => {
@@ -1288,47 +1347,17 @@ function AppContent({
         </Box>
       )}
 
-      {screen === 'done' && doneInfo && doneSummaryInfo && (
-        <Box flexDirection="column" alignItems="center">
-          <Text>
-            <Text bold color={doneInfo.cancelled ? theme.warning : doneSummaryInfo.errors.length > 0 ? theme.error : theme.success}>
-              {doneInfo.cancelled || doneSummaryInfo.errors.length > 0 ? '✗ ' : '✓ '}
-            </Text>
-            <Text bold color={theme.accent}>{doneSummaryInfo.heading.replace(/^[✓✗]\s*/, '')}{' '}</Text>
-            <Text color={theme.muted}>{doneSummaryInfo.sub}</Text>
-          </Text>
-          <Gap />
-          {/* B6: errors come FIRST — they are the signal; filepaths are context */}
-          {doneSummaryInfo.errors.map((error, index) => (
-            <Text key={index} color={theme.error}>
-              ✗ {sanitizeAnsi(error)}
-            </Text>
-          ))}
-          {(() => {
-            // B6: cap the filepath list so a huge playlist run never pushes
-            // the summary off-screen — hidden count becomes the "+N más" tail
-            const {shown, hidden} = cappedFilepaths(doneInfo.filepaths, termRows)
-            return (
-              <>
-                {shown.map((filepath, index) => (
-                  // two files may resolve to the same path (same title from
-                  // different urls) — a unique key keeps the map stable
-                  <Text key={`${filepath}-${index}`} color={theme.muted} dimColor>
-                    {shortenPath(filepath, os.homedir(), 60)}
-                  </Text>
-                ))}
-                {hidden > 0 ? (
-                  <Text color={theme.muted}>+{hidden} más — revisá la carpeta de descargas</Text>
-                ) : null}
-              </>
-            )
-          })()}
-        </Box>
-      )}
+      {screen === 'done' && doneInfo ? <DoneBlock doneInfo={doneInfo} termRows={termRows} /> : null}
 
       {hints.length > 0 ? (
         <>
-          <Gap lines={4} />
+          {/* REQ-par-029: on done the block already grows to fill the air, so a
+              fixed footer gap would double it and break the symmetric look.
+              Still safe once cappedFilepaths kicks in: the list is bounded by
+              the terminal height, and the two spacers collapse to nothing as
+              the block grows — the layout degrades to "content fills the
+              screen" instead of overflowing. */}
+          {screen === 'done' ? null : <Gap lines={4} />}
           <Shortcuts items={hints} />
         </>
       ) : null}
