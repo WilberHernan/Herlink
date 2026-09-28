@@ -1,12 +1,13 @@
 import {spawn, type ChildProcess} from 'node:child_process'
 import {randomBytes} from 'node:crypto'
-import {createWriteStream} from 'node:fs'
+import {createWriteStream, existsSync} from 'node:fs'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import {Readable} from 'node:stream'
 import {pipeline} from 'node:stream/promises'
 import {formatBytes} from './format.js'
+import {sanitizeAnsi} from './sanitize.js'
 import {FFMPEG_TERMUX_HINT, isSharedStorageDir, isTermux, releaseWakeLock, YTDLP_TERMUX_ERROR} from './termux.js'
 
 // read at call time, not module load — tests flip $HOME between cases and a
@@ -27,15 +28,25 @@ function ytDlpAssetName(): string {
 // ink mid-frame — the user hits enter and sees nothing until it returns
 function commandWorks(cmd: string, args: string[]): Promise<boolean> {
   return new Promise(resolve => {
-    let child
+    let child: ChildProcess | undefined
     try {
-      child = spawn(cmd, args, {stdio: 'ignore', timeout: 10_000})
+      child = spawn(cmd, args, {stdio: 'ignore'})
     } catch {
       resolve(false)
       return
     }
+    // Kill-cap timer must be unref'd: with the spawn {timeout} option, an
+    // ENOENT spawn inside node's test-runner child leaves the internal cap
+    // timer ref'd, stalling the runner until it fires (~10s/30s suite delay
+    // on Termux). A manual unref'd timer preserves the kill semantics with
+    // no event-loop retention.
+    const killTimer = setTimeout(() => child?.kill(), 10_000)
+    killTimer.unref()
     child.on('error', () => resolve(false))
-    child.on('close', code => resolve(code === 0))
+    child.on('close', code => {
+      clearTimeout(killTimer)
+      resolve(code === 0)
+    })
   })
 }
 
@@ -62,7 +73,11 @@ export async function ensureYtDlp(onStatus: (message: string) => void, signal?: 
     throw new Error(`No se pudo descargar yt-dlp (${response.status}). Revisa tu conexión e inténtalo de nuevo.`)
   }
 
-  const tmp = `${local}.download`
+  // REQ-par-024: a fixed staging name let two herlink processes starting at once
+  // on a fresh machine interleave their bytes and rename a corrupt binary into
+  // place. Nonce it exactly like the probe tmpfile (REQ-par-002 s2) — pid + ts +
+  // random, so two starts in the same millisecond still differ.
+  const tmp = `${local}.${process.pid}-${Date.now()}-${randomBytes(4).toString('hex')}.download`
   await pipeline(Readable.fromWeb(response.body as never), createWriteStream(tmp), {signal})
   await fs.chmod(tmp, 0o755)
   await fs.rename(tmp, local)
@@ -121,15 +136,26 @@ export async function maybeSelfUpdate(
     const result = await new Promise<{code: number | null; stdout: string; stderr: string}>((resolve, reject) => {
       let child: ChildProcess
       try {
-        child = spawn(binary, ['-U'], {timeout: SELF_UPDATE_TIMEOUT_MS})
+        // manual unref'd cap timer instead of the spawn {timeout} option: the
+        // option's internal timer stays ref'd after an ENOENT spawn in
+        // node:test's isolated child, delaying runner exit by the full cap
+        child = spawn(binary, ['-U'])
       } catch (error) {
         reject(error)
         return
       }
+      const killTimer = setTimeout(() => child.kill(), SELF_UPDATE_TIMEOUT_MS)
+      killTimer.unref()
       child.stdout?.on('data', chunk => (stdout += chunk))
       child.stderr?.on('data', chunk => (stderr += chunk))
-      child.on('error', reject)
-      child.on('close', code => resolve({code, stdout, stderr}))
+      child.on('error', error => {
+        clearTimeout(killTimer)
+        reject(error)
+      })
+      child.on('close', code => {
+        clearTimeout(killTimer)
+        resolve({code, stdout, stderr})
+      })
     })
     code = result.code
   } catch {
@@ -297,10 +323,7 @@ import {
   DEFAULT_RETRIES,
   DEFAULT_RETRY_SLEEP,
   DEFAULT_SOCKET_TIMEOUT,
-  defaultArchivePath,
 } from './constants.js'
-
-export {DEFAULT_FRAGMENT_RETRIES, DEFAULT_RETRIES, DEFAULT_RETRY_SLEEP, DEFAULT_SOCKET_TIMEOUT, defaultArchivePath}
 
 export type ProbeExtra = {
   retries?: number
@@ -313,7 +336,9 @@ export type ProbeExtra = {
 
 export type ProbeResult = {
   info: VideoInfo
-  /** Raw -J output saved to disk so downloads can skip re-extraction via --load-info-json. */
+  /** Raw -J output, kept only for the duration of one item: it is deleted by
+   *  queue.ts once the choice is known, because the signed media URLs inside
+   *  expire long before a download starts — every download re-extracts. */
   infoJsonPath: string
 }
 
@@ -324,9 +349,11 @@ export async function probe(
   cookies?: string,
   noUpdate?: boolean,
   extra?: ProbeExtra,
+  cookiesFromBrowser?: string,
 ): Promise<ProbeResult> {
   const argv = ['-J', '--no-playlist', '--no-warnings', '--compat-options', 'manifest-filesize-approx']
   if (cookies) argv.push('--cookies', cookies)
+  if (cookiesFromBrowser) argv.push('--cookies-from-browser', cookiesFromBrowser)
   if (noUpdate) argv.push('--no-update')
   // P0-1: robust retries for probe as well (403/transient network) — mirrors download hardening
   argv.push('--retries', String(extra?.retries ?? DEFAULT_RETRIES))
@@ -362,7 +389,14 @@ export async function probe(
         } catch {
           // stdout is not usable JSON — fall through to reject
         }
-        reject(new Error(cleanYtDlpError(stderr) || `yt-dlp terminó con el código ${code}`))
+        reject(
+          new Error(
+            cleanYtDlpError(stderr) ||
+              (code === 2
+                ? `La configuración de la descarga no es válida (código de salida 2 de yt-dlp). Revisá las opciones de la descarga.`
+                : `yt-dlp terminó con el código ${code}`),
+          ),
+        )
       } else {
         resolve(out)
       }
@@ -378,11 +412,20 @@ export async function probe(
 
   // nonce beyond pid+Date.now: two probes in the same millisecond write
   // distinct tmpfiles, neither overwrites the other (REQ-par-002 s2)
-  const infoJsonPath = path.join(
+  let infoJsonPath = path.join(
     os.tmpdir(),
     `herlink-info-${process.pid}-${Date.now()}-${randomBytes(4).toString('hex')}.json`,
   )
-  await fs.writeFile(infoJsonPath, stdout)
+  try {
+    await fs.writeFile(infoJsonPath, stdout)
+  } catch {
+    // B1: unwritable tmpdir (weird Android/perms state) must not kill the
+    // probe — fall back to a per-user cache dir and keep the same nonce name
+    const fallbackDir = path.join(os.homedir(), '.cache', 'herlink')
+    await fs.mkdir(fallbackDir, {recursive: true})
+    infoJsonPath = path.join(fallbackDir, path.basename(infoJsonPath))
+    await fs.writeFile(infoJsonPath, stdout)
+  }
   return {info, infoJsonPath}
 }
 
@@ -560,6 +603,8 @@ export type DownloadArgs = {
   /** --continue: resume a partial download instead of restarting (REQ-005). Default ON like yt-dlp man; --no-continue disables. */
   resume?: boolean  /** Netscape cookies file, passed to yt-dlp for auth (REQ-007). */
   cookies?: string
+  /** --cookies-from-browser passthrough (e.g. chrome, firefox) for YouTube bot check */
+  cookiesFromBrowser?: string
   /** --embed-metadata --embed-thumbnail, ffmpeg-gated (REQ-009/011); resolved off-switch wins at parse (D3). */
   embedMetadata?: boolean
   /** Subtitle langs, '' = all; video kind only (REQ-012/014). */
@@ -587,6 +632,7 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
   const args = [
     opts.url,
     ...(opts.cookies ? ['--cookies', opts.cookies] : []),
+    ...(opts.cookiesFromBrowser ? ['--cookies-from-browser', opts.cookiesFromBrowser] : []),
     ...opts.choice.args,
     ...(opts.resume === false ? [] : ['--continue']),
     // subs block — video kind only (REQ-014); --embed-subs gated on ffmpeg (REQ-013)
@@ -615,23 +661,50 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
     // P0-2: archive — skip already-downloaded entries; break-on-existing fast-path
     ...(opts.downloadArchive ? ['--download-archive', opts.downloadArchive] : []),
     ...(opts.breakOnExisting && opts.downloadArchive ? ['--break-on-existing'] : []),
-    // playlist: per-entry window replaces --no-playlist (D8); unknown-count
-    // single run drops --no-playlist and --ignore-errors/--ignore-no-formats-error
-    // so one removed entry never aborts the whole playlist (D13, yt-dlp #9614).
-    // For removed/deleted videos yt-dlp emits "no formats" and needs
-    // --ignore-no-formats-error in addition to --ignore-errors — without it
-    // 1 deleted of 8 makes the whole run fail with code 1 and 0 files.
+    // playlist: per-entry window replaces --no-playlist (D8); the unknown-count
+    // single run drops --no-playlist so one removed entry never aborts the
+    // whole playlist (D13, yt-dlp #9614).
+    //
+    // --no-abort-on-error is the flag that actually implements "skip
+    // unavailable videos in a playlist": it sets ignoreerrors='only_download'
+    // and is yt-dlp's documented default (options.py). Passing it explicitly
+    // documents the intent and overrides a user yt-dlp config that sets
+    // abort_on_error. report_error only sets _download_retcode = 1 under it, so
+    // an unavailable entry is skipped, the rest still download, and the run
+    // exits 1 — which is the partial-success case the close handler detects.
+    //
+    // NOT -i/--ignore-errors (ignoreerrors=True): that value makes
+    // YoutubeDL.run_pp catch PostProcessingError and return normally, marking
+    // the entry done after a failed ffmpeg merge. The run still exits 1, but
+    // the entry itself is reported as successful, so herlink would announce a
+    // file that is really unmerged. 'only_download' lets that failure
+    // propagate so the entry is genuinely marked failed. (yt-dlp #4914)
+    //
+    // Never combine the two: they share one dest and the LAST one parsed wins,
+    // so an -i placed after this flag would silently re-enable the swallowing
+    // behaviour above.
+    //
+    // NOT --ignore-no-formats-error: it is experimental and aimed at "extracting
+    // metadata even if the video is not actually available". When it applies,
+    // yt-dlp downgrades the error to a warning and continues with
+    // `formats_to_download = [{}]`, writing an empty file that herlink would
+    // then report as a successful download.
+    //
+    // Known upstream caveat (#4914, still open): under 'only_download' a failed
+    // subtitle download re-raises instead of warning, so a missing subtitle
+    // fails that playlist entry. Accepted: a broken merge must never be
+    // reported as a successful download, and --sub-langs is user-supplied.
+    //
     ...(opts.playlistIndex
       ? [
-          '--ignore-errors',
-          '--ignore-no-formats-error',
+          '--no-abort-on-error',
           '--playlist-start',
           String(opts.playlistIndex),
           '--playlist-end',
           String(opts.playlistIndex),
         ]
       : opts.playlist
-        ? ['--ignore-errors', '--ignore-no-formats-error']
+        ? ['--no-abort-on-error']
         : ['--no-playlist']),
     '--no-warnings',
     '--newline',
@@ -683,6 +756,9 @@ export function download(
     let completedBytes = 0
     let currentPartTotal = 0
     let buffer = ''
+    // C1: set on spawn 'error' so 'close' never masks the real cause (an aborted
+    // signal or null exit code must not overwrite a genuine spawn failure)
+    let childError: Error | undefined
     // Throttle progress events to max 1 per 100ms — prevents Ink render
     // batching from making the UI feel laggy when yt-dlp emits fast
     let lastProgressTime = 0
@@ -751,7 +827,22 @@ export function download(
           handlers.onProcessing()
         } else if (line.startsWith('[download] Destination: ')) {
           destinations.push(line.slice('[download] Destination: '.length))
+        } else if (line.startsWith('[download] ')) {
+          // MED-1: an archive hit prints "[download] <path> has already been
+          // downloaded" — that file exists, report it instead of dropping the
+          // line (a relative -o template also prints a relative path here)
+          const archived = /^\[download\] (.+) has already been downloaded$/.exec(line)?.[1]
+          if (archived) {
+            filepath = archived.trim()
+            handlers.onFile?.(filepath)
+          }
         } else if (path.isAbsolute(line)) {
+          filepath = line
+          handlers.onFile?.(line)
+        } else if (existsSync(line)) {
+          // MED-1: a relative -o template prints the bare relative path (not
+          // absolute, so isAbsolute misses it) — accept it only when the file
+          // really exists on disk, never an arbitrary junk line
           filepath = line
           handlers.onFile?.(line)
         }
@@ -760,6 +851,7 @@ export function download(
     child.stderr.on('data', chunk => (stderr += chunk))
     child.on('error', error => {
       activeChildren.delete(child)
+      childError = error
       reject(error)
     })
     child.on('close', code => {
@@ -773,41 +865,45 @@ export function download(
         handlers.onProgress(pendingProgress)
         pendingProgress = null
       }
+      // C1: 'error' already rejected with the real cause (spawn ENOENT, abort
+      // race) — never let the synthesized messages below mask it
+      if (childError) return
       if (signal?.aborted) {
         // soft cancel (ESC): keep .part/.ytdl so a later --continue can resume.
-        // Deliberately do NOT call removePartials — that explicit-delete
-        // primitive is reserved for a user-initiated "discard" (e.g. the `d`
-        // key), so partials are never wiped by an ordinary cancel/error.
         reject(new Error('Descarga cancelada.'))
         return
       }
-      // A D13 whole-playlist run passes --ignore-errors/--ignore-no-formats-error, yet yt-dlp still exits
-      // 1 when an entry errored AFTER downloading the rest — a non-zero exit
-      // with files moved is a partial success, not a fatal failure.
-      const partialSuccess = code !== 0 && opts.playlist && !opts.playlistIndex && filepath
-      if ((code === 0 || partialSuccess) && filepath) {
-        for (const cleaned of errorLines(stderr)) handlers.onSkip?.(cleaned)
-        resolve(filepath)
+      // A D13 whole-playlist run passes --no-abort-on-error, yet yt-dlp still exits
+      // 1 when an entry errored AFTER downloading the rest (report_error only sets
+      // _download_retcode = 1) — a non-zero exit with files moved is a partial
+      // success, not a fatal failure. Exit 2 is a usage/config error and NEVER
+      // counts as success (C11).
+      const partialSuccess = code !== 0 && code !== 2 && opts.playlist && !opts.playlistIndex && filepath
+      if (code === 0 || partialSuccess) {
+        if (filepath) {
+          for (const cleaned of errorLines(stderr)) handlers.onSkip?.(annotateSkipUrl(cleaned, opts.url))
+          resolve(resolveDownloadedPath(filepath, destinations))
+        } else {
+          // C3: clean exit that never printed a filepath — the entry produced
+          // nothing (e.g. an unavailable piece inside a --no-abort-on-error run
+          // that didn't fail loudly). Surface the stderr lines as skips and
+          // resolve '' so the queue records the failures without a bogus filepath.
+          for (const cleaned of errorLines(stderr)) handlers.onSkip?.(annotateSkipUrl(cleaned, opts.url))
+          resolve('')
+        }
       } else {
-        reject(new Error(cleanYtDlpError(stderr) || `Falló la descarga (código de salida de yt-dlp ${code}).`))
+        const cleaned = cleanYtDlpError(stderr)
+        const message =
+          code === 2
+            ? cleaned ||
+              `La configuración de la descarga no es válida (código de salida 2 de yt-dlp). Revisá las opciones de la descarga.`
+            : cleaned || `Falló la descarga (código de salida de yt-dlp ${code}).`
+        reject(new Error(message))
       }
     })
   })
 }
 
-// EXPLICIT-delete primitive (M1): removes every artifact of a download — the
-// final destination, the .part partial AND the .ytdl resume metadata — so a
-// discarded item leaves no orphan behind (a failed download otherwise leaks
-// its .part forever). It is deliberately ONLY for a user-initiated delete
-// (e.g. the `d` key in the TUI). Error and soft-cancel paths must NEVER call
-// it: they keep .part/.ytdl so a later --continue can resume (REQ-006, P0).
-export function removePartials(destinations: string[]): Promise<readonly PromiseSettledResult<unknown>[]> {
-  return Promise.allSettled(
-    destinations
-      .flatMap(dest => [dest, `${dest}.part`, `${dest}.ytdl`])
-      .map(file => fs.rm(file, {force: true})),
-  )
-}
 
 function toNumber(value: string | undefined): number | undefined {
   if (!value || value === 'NA' || value === 'None') return undefined
@@ -822,9 +918,38 @@ function errorLines(stderr: string): string[] {
     .split('\n')
     .map(l => l.trim())
     .filter(l => l.startsWith('ERROR:'))
-    .map(l => l.replace(/^ERROR:\s*(\[[^\]]+\]\s*)?/, ''))
+    .map(l => sanitizeAnsi(l.replace(/^ERROR:\s*(\[[^\]]+\]\s*)?/, '')))
+}
+
+// B2: a printed filepath can point at a file yt-dlp later merged/renamed away —
+// verify it and fall back to the last destination that still exists
+function resolveDownloadedPath(printed: string, destinations: string[]): string {
+  if (existsSync(printed)) return printed
+  for (const candidate of [...destinations].reverse()) {
+    if (candidate && existsSync(candidate)) return candidate
+  }
+  // LOW-2: nothing on disk — report "no file" ("") so the queue never records
+  // a phantom path that does not exist (matches the C3 '' = no file semantics)
+  return ''
+}
+
+// C10: identify which entry a skip belongs to when the extractor message
+// doesn't already carry the url (a skipped video inside a playlist run)
+function annotateSkipUrl(message: string, url: string): string {
+  return url && !message.includes(url) ? `${message} — ${url}` : message
+}
+
+const BOT_CHECK_RE = /Sign in to confirm.*not a bot|cookies-from-browser/i
+
+export function isBotCheckError(message: string): boolean {
+  return BOT_CHECK_RE.test(message)
 }
 
 function cleanYtDlpError(stderr: string): string {
-  return errorLines(stderr).at(-1) ?? ''
+  const raw = errorLines(stderr).at(-1) ?? ''
+  if (!raw) return raw
+  if (isBotCheckError(raw) && !raw.includes('YouTube pide login')) {
+    return `${raw} — YouTube pide login — usa --cookies-from-browser chrome o --cookies cookies.txt`
+  }
+  return raw
 }

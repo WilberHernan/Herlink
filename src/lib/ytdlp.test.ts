@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import fsPromises from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import {mock} from 'node:test'
@@ -13,14 +14,13 @@ import {
   ensureYtDlp,
   findFfmpeg,
   isBundledBinary,
+  isBotCheckError,
   effectiveNoUpdate,
   isPlaylistInfo,
   maybeSelfUpdate,
   playlistOptions,
   probe,
-  removePartials,
   type DownloadChoice,
-  type DownloadHandlers,
   type VideoInfo,
 } from './ytdlp.js'
 import {playlistItems} from './queue.js'
@@ -103,6 +103,94 @@ test('ensureYtDlp() resolves a yt-dlp binary on PATH', async () => {
   } finally {
     fs.rmSync(bin, {recursive: true, force: true})
   }
+})
+
+test('ensureYtDlp(): two concurrent first-runs stage to distinct files and publish an intact binary (REQ-par-024)', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
+  const prevHome = process.env.HOME
+  const prevFetch = globalThis.fetch
+  // alternating payloads: with a shared staging file the two streams interleave
+  // and the published binary is a mix, so an exact-match assertion is what
+  // actually proves the nonce
+  const payloads = ['#!/bin/sh\necho AAA\nexit 0\n', '#!/bin/sh\necho BBB\nexit 0\n']
+  const staged: string[] = []
+  let call = 0
+  // capture the real rename BEFORE mocking so publishing still happens
+  const realRename = fsPromises.rename.bind(fsPromises)
+
+  let nowMock: {mock: {restore: () => void}} | undefined
+  let renameMock: {mock: {restore: () => void}} | undefined
+  try {
+    // Date.now frozen so pid+timestamp are identical for both calls and
+    // randomBytes is the only thing that can keep the paths apart
+    nowMock = mock.method(Date, 'now', () => 1_700_000_000_000)
+    renameMock = mock.method(fsPromises, 'rename', async (from: string, to: string) => {
+      staged.push(String(from))
+      await realRename(from, to)
+    })
+    process.env.HOME = home
+    globalThis.fetch = (async () => {
+      const body = payloads[call % payloads.length]!
+      call++
+      return new Response(body, {status: 200})
+    }) as typeof fetch
+
+    const restoreTermux = termuxEnv(false)
+    const restorePath = withPath('/nonexistent')
+    try {
+      await Promise.all([ensureYtDlp(noop), ensureYtDlp(noop)])
+    } finally {
+      restorePath()
+      restoreTermux()
+    }
+
+    assert.equal(staged.length, 2, 'both first-runs must publish their staging file')
+    assert.notEqual(staged[0], staged[1], `staging paths must differ, both were ${staged[0]}`)
+    for (const from of staged) {
+      assert.equal(fs.existsSync(from), false, `staging file ${from} must be renamed away, never left behind`)
+    }
+
+    const local = path.join(home, '.herlink', 'bin', 'yt-dlp')
+    assert.equal(fs.existsSync(local), true, 'the binary must be published')
+    const mode = fs.statSync(local).mode & 0o777
+    assert.equal(mode, 0o755, `the published binary must be executable, got ${mode.toString(8)}`)
+    const written = fs.readFileSync(local, 'utf8')
+    assert.ok(
+      payloads.includes(written),
+      `the published binary must be exactly one payload, never interleaved — got ${JSON.stringify(written)}`,
+    )
+  } finally {
+    nowMock?.mock.restore()
+    renameMock?.mock.restore()
+    globalThis.fetch = prevFetch
+    if (prevHome === undefined) delete process.env.HOME
+    else process.env.HOME = prevHome
+    fs.rmSync(home, {recursive: true, force: true})
+  }
+})
+
+test('isBotCheckError() flags a YouTube bot-check and leaves ordinary failures alone (REQ-027)', () => {
+  // the two shapes the classifier accepts: the sign-in interstitial, and a
+  // message already naming the cookie flag (the user tried it and it failed)
+  assert.equal(
+    isBotCheckError('Sign in to confirm you are not a bot. Use --cookies-from-browser or --cookies for the authentication.'),
+    true,
+  )
+  assert.equal(isBotCheckError('ERROR: [youtube] abc: Sign in to confirm you are not a bot'), true)
+  assert.equal(isBotCheckError('unable to download: pass --cookies-from-browser chrome'), true)
+  // case-insensitive on both branches
+  assert.equal(isBotCheckError('sign in to CONFIRM you are NOT a bot'), true)
+
+  // ordinary failures must NOT be dressed up as a login problem, or the user
+  // is told to log in when the real cause is a removed video or a dead format
+  assert.equal(isBotCheckError('ERROR: [youtube] abc: Video unavailable'), false)
+  assert.equal(isBotCheckError('ERROR: [youtube] abc: This video has been removed by the uploader'), false)
+  assert.equal(isBotCheckError('ERROR: [youtube] abc: No video formats found!'), false)
+  assert.equal(isBotCheckError('HTTP Error 429: Too Many Requests'), false)
+  assert.equal(isBotCheckError(''), false)
+  // "Sign in if you've been granted access" is a PRIVATE video, not a bot
+  // check — signing in with cookies will not fix it
+  assert.equal(isBotCheckError("Private video. Sign in if you've been granted access to this video"), false)
 })
 
 test('findFfmpeg() on Termux without ffmpeg reports unavailable and hints pkg install ffmpeg (D4)', async () => {
@@ -481,24 +569,6 @@ test('buildDownloadArgs() keeps a cookies path starting with "-" as its own argv
   }
 })
 
-test('removePartials() deletes dest, .part and .ytdl on explicit delete (REQ-006, M1)', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-partials-'))
-  try {
-    const dest = path.join(dir, 'video.mp4')
-    fs.writeFileSync(dest, 'complete')
-    fs.writeFileSync(`${dest}.part`, 'partial-data')
-    fs.writeFileSync(`${dest}.ytdl`, 'resume-meta')
-    await removePartials([dest])
-    assert.equal(fs.existsSync(dest), false)
-    assert.equal(fs.existsSync(`${dest}.ytdl`), false)
-    // explicit delete must clean the .part orphan too, so a discarded item
-    // leaves nothing behind for a later --continue to resume (M1)
-    assert.equal(fs.existsSync(`${dest}.part`), false)
-  } finally {
-    fs.rmSync(dir, {recursive: true, force: true})
-  }
-})
-
 test('probe() passes --cookies <file> to the yt-dlp argv (REQ-007)', async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const argsOut = path.join(bin, 'args.txt')
@@ -846,9 +916,8 @@ test('buildDownloadArgs() with a playlistIndex pins --playlist-start/end and omi
       '1',
       '--socket-timeout',
       '30',
-      '--ignore-errors',
-          '--ignore-no-formats-error',
-          '--playlist-start',
+      '--no-abort-on-error',
+      '--playlist-start',
       '2',
       '--playlist-end',
       '2',
@@ -872,8 +941,8 @@ test('buildDownloadArgs() in playlist mode without an index downloads the whole 
       },
     )
     // D13: playlist_count unknown — single yt-dlp run, no --no-playlist and no
-    // per-entry window; --ignore-errors so a removed entry is skipped instead
-    // of aborting the whole playlist
+    // per-entry window; --no-abort-on-error so a removed entry is skipped
+    // instead of aborting the whole playlist
     assert.deepEqual(args, [
       'https://example.com/pl',
       '-f',
@@ -892,8 +961,7 @@ test('buildDownloadArgs() in playlist mode without an index downloads the whole 
       '1',
       '--socket-timeout',
       '30',
-      '--ignore-errors',
-      '--ignore-no-formats-error',
+      '--no-abort-on-error',
       ...DESKTOP_TAIL.slice(DESKTOP_TAIL.indexOf('--no-warnings')),
     ])
   } finally {
@@ -901,7 +969,7 @@ test('buildDownloadArgs() in playlist mode without an index downloads the whole 
   }
 })
 
-test('buildDownloadArgs() adds --ignore-errors only for the whole-playlist single run (D13)', () => {
+test('buildDownloadArgs() adds --no-abort-on-error only for playlist runs (D13)', () => {
   const restoreTermux = termuxEnv(false)
   try {
     const base = {
@@ -910,13 +978,22 @@ test('buildDownloadArgs() adds --ignore-errors only for the whole-playlist singl
       outDir: path.join(os.homedir(), 'Downloads'),
       ffmpeg: {available: false},
     }
-    // whole-playlist single run (playlist_count unknown) — must ignore errors
-    assert.ok(buildDownloadArgs({...base, playlist: true}).includes('--ignore-errors'))
-    // per-entry runs also ignore errors for removed videos
-        assert.ok(buildDownloadArgs({...base, playlistIndex: 2}).includes('--ignore-errors'))
-        assert.ok(buildDownloadArgs({...base, playlistIndex: 2}).includes('--ignore-no-formats-error'))
-    // plain single-video download — never ignore errors
-    assert.ok(!buildDownloadArgs(base).includes('--ignore-errors'))
+    // whole-playlist single run (playlist_count unknown) — must keep going
+    // past a removed entry
+    assert.ok(buildDownloadArgs({...base, playlist: true}).includes('--no-abort-on-error'))
+    // per-entry runs need it too: the entry itself may be the removed one
+    assert.ok(buildDownloadArgs({...base, playlistIndex: 2}).includes('--no-abort-on-error'))
+    // plain single-video download — never pass it, a failure must stay fatal
+    assert.ok(!buildDownloadArgs(base).includes('--no-abort-on-error'))
+    // -i/--ignore-errors (ignoreerrors=True) makes YoutubeDL.run_pp swallow
+    // PostProcessingError, so a failed ffmpeg merge would be announced as a
+    // successful download; it must never be used
+    assert.ok(!buildDownloadArgs({...base, playlist: true}).includes('--ignore-errors'))
+    assert.ok(!buildDownloadArgs({...base, playlistIndex: 2}).includes('--ignore-errors'))
+    // --ignore-no-formats-error downgrades the error to a warning and then
+    // writes an empty file (formats_to_download = [{}]) — never wanted here
+    assert.ok(!buildDownloadArgs({...base, playlist: true}).includes('--ignore-no-formats-error'))
+    assert.ok(!buildDownloadArgs({...base, playlistIndex: 2}).includes('--ignore-no-formats-error'))
   } finally {
     restoreTermux()
   }
@@ -1276,23 +1353,39 @@ test('process exit kills every live child and skips completed ones (REQ-par-018)
     else process.env.FAKE_TERM_FILE = prevTerm
     if (prevFast === undefined) delete process.env.FAKE_EXIT_FAST
     else process.env.FAKE_EXIT_FAST = prevFast
+    // If any assertion above failed before process.emit('exit'), the two live
+    // fakes were never SIGTERM'd — their open pipes would hold the runner's
+    // event loop open indefinitely. Emitting 'exit' re-runs ytdlp's kill-all
+    // handler (idempotent: the Set is already empty on the success path).
+    process.emit('exit')
     fs.rmSync(bin, {recursive: true, force: true})
   }
 })
 
 test('download() fires onFile per printed filepath and onSkip per ERROR: line on a successful playlist run (D13)', async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  // A real per-test download dir. This test asserts on files that must EXIST,
+  // so it cannot hardcode an ambient absolute path: /tmp is absent and / is
+  // read-only on Android/Termux, which made resolveDownloadedPath legitimately
+  // return '' (LOW-2) and failed here while passing on Linux/macOS CI.
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-dl-'))
+  const one = path.join(outDir, 'one.mp4')
+  const two = path.join(outDir, 'two.mp4')
   const prevExit = process.env.FAKE_EXIT
   try {
-    // fake yt-dlp prints two after_move filepaths on stdout and a removed-video
-    // ERROR on stderr, then exits with $FAKE_EXIT (yt-dlp exits 1 even with
-    // --ignore-errors when an entry was skipped — such a run is partial success)
+    // fake yt-dlp writes two real files, prints their after_move filepaths on
+    // stdout and a removed-video ERROR on stderr, then exits with $FAKE_EXIT
+    // (yt-dlp exits 1 even with --no-abort-on-error when an entry was skipped —
+    // such a run is partial success); the printed files really exist so
+    // resolveDownloadedPath keeps them (LOW-2)
     fs.writeFileSync(
       path.join(bin, 'fake-ytdlp'),
       [
         '#!/bin/sh',
-        'printf "/tmp/Downloads/one.mp4\\n"',
-        'printf "/tmp/Downloads/two.mp4\\n"',
+        `printf '%s' x > '${one}'`,
+        `printf '%s' x > '${two}'`,
+        `printf '%s\\n' '${one}'`,
+        `printf '%s\\n' '${two}'`,
         'printf "ERROR: [youtube] abcdef: This video has been removed for violating YouTube\'s Terms of Service\\n" >&2',
         'exit "$FAKE_EXIT"',
       ].join('\n'),
@@ -1308,7 +1401,7 @@ test('download() fires onFile per printed filepath and onSkip per ERROR: line on
           ytdlp: fake,
           url: 'https://example.com/pl',
           choice,
-          outDir: '/tmp/Downloads',
+          outDir,
           ffmpeg: {available: false},
           playlist: true,
         },
@@ -1319,16 +1412,17 @@ test('download() fires onFile per printed filepath and onSkip per ERROR: line on
           onSkip: message => skipped.push(message),
         },
       )
-      assert.deepEqual(filepaths, ['/tmp/Downloads/one.mp4', '/tmp/Downloads/two.mp4'], 'onFile must fire for every printed filepath')
+      assert.deepEqual(filepaths, [one, two], 'onFile must fire for every printed filepath')
       assert.deepEqual(skipped, [
-        "abcdef: This video has been removed for violating YouTube's Terms of Service",
-      ], 'onSkip must carry the cleaned removed-video message')
-      assert.equal(filepath, '/tmp/Downloads/two.mp4', 'the promise must resolve with the last printed filepath')
+        "abcdef: This video has been removed for violating YouTube's Terms of Service — https://example.com/pl",
+      ], 'onSkip must carry the cleaned removed-video message with the playlist url appended (C10)')
+      assert.equal(filepath, two, 'the promise must resolve with the last printed filepath')
     }
   } finally {
     if (prevExit === undefined) delete process.env.FAKE_EXIT
     else process.env.FAKE_EXIT = prevExit
     fs.rmSync(bin, {recursive: true, force: true})
+    fs.rmSync(outDir, {recursive: true, force: true})
   }
 })
 
@@ -1489,6 +1583,273 @@ test('probe() passes hardened retry flags and optional archive/break (P0-1/P0-2)
       else process.env.FAKE_ARGS_OUT = prev
     }
   } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+  }
+})
+
+test('download() spawn errors surface the real cause, never the synthesized message (C1)', async () => {
+  let caught: Error | undefined
+  try {
+    await download(
+      {
+        ytdlp: '/definitely/missing/yt-dlp',
+        url: 'https://example.com/v',
+        choice,
+        outDir: '/tmp/Downloads',
+        ffmpeg: {available: false},
+      },
+      {onProgress: noop, onProcessing: noop},
+    )
+  } catch (error) {
+    caught = error instanceof Error ? error : new Error(String(error))
+  }
+  assert.ok(caught, 'a missing binary must reject download()')
+  assert.match(caught!.message, /ENOENT/, 'the real spawn error must surface (C1)')
+  assert.doesNotMatch(
+    caught!.message,
+    /Falló la descarga/,
+    'the close-path synthesized message must never mask the spawn error',
+  )
+})
+
+test('download() resolves "" and surfaces skips when yt-dlp exits 0 without printing a filepath (C3)', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  try {
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      ['#!/bin/sh', 'printf "ERROR: [youtube] abcdef: Video unavailable\\n" >&2', 'exit 0'].join('\n'),
+      {mode: 0o755},
+    )
+    const skipped: string[] = []
+    const filepath = await download(
+      {
+        ytdlp: path.join(bin, 'fake-ytdlp'),
+        url: 'https://example.com/v',
+        choice,
+        outDir: '/tmp/Downloads',
+        ffmpeg: {available: false},
+      },
+      {onProgress: noop, onProcessing: noop, onSkip: message => skipped.push(message)},
+    )
+    assert.equal(filepath, '', 'an empty successful run must resolve "" (C3)')
+    assert.deepEqual(
+      skipped,
+      ['abcdef: Video unavailable — https://example.com/v'],
+      'stderr ERROR lines surface as skips with the url suffix (C10)',
+    )
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+  }
+})
+
+test('download() rejects with the config message on exit code 2 — never partial success (C11)', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  try {
+    fs.writeFileSync(path.join(bin, 'fake-ytdlp'), '#!/bin/sh\nexit 2\n', {mode: 0o755})
+    await assert.rejects(
+      download(
+        {
+          ytdlp: path.join(bin, 'fake-ytdlp'),
+          url: 'https://example.com/v',
+          choice,
+          outDir: '/tmp/Downloads',
+          ffmpeg: {available: false},
+          playlist: true,
+        },
+        {onProgress: noop, onProcessing: noop},
+      ),
+      /La configuración de la descarga no es válida/,
+      'exit 2 must surface the config message, even inside a playlist run',
+    )
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+  }
+})
+
+test('download() resolves a still-existing destination when the printed path was merged away (B2)', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-out-'))
+  const vanished = path.join(outDir, 'video.mp4') // printed, never created
+  const moved = path.join(outDir, 'video.mkv') // the file actually on disk
+  try {
+    fs.writeFileSync(moved, 'merged')
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      ['#!/bin/sh', `printf "${vanished}\\n"`, `printf "[download] Destination: ${moved}\\n"`, 'exit 0'].join('\n'),
+      {mode: 0o755},
+    )
+    const filepath = await download(
+      {
+        ytdlp: path.join(bin, 'fake-ytdlp'),
+        url: 'https://example.com/v',
+        choice,
+        outDir,
+        ffmpeg: {available: false},
+      },
+      {onProgress: noop, onProcessing: noop},
+    )
+    assert.equal(filepath, moved, 'must fall back to the last destination that still exists (B2)')
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+    fs.rmSync(outDir, {recursive: true, force: true})
+  }
+})
+
+test('download() captures "[download] ... has already been downloaded" archive hits (MED-1)', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-out-'))
+  const abs = path.join(outDir, 'video.mp4')
+  const rel = path.relative(process.cwd(), abs)
+  try {
+    // the fake yt-dlp writes the file, then prints an absolute archive hit and
+    // a relative archive hit (a relative -o template prints relative paths)
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      [
+        '#!/bin/sh',
+        `mkdir -p "${path.dirname(abs)}"`,
+        `printf '%s' x > "${abs}"`,
+        `printf '[download] ${abs} has already been downloaded\\n'`,
+        `printf '[download] ${rel} has already been downloaded\\n'`,
+        'exit 0',
+      ].join('\n'),
+      {mode: 0o755},
+    )
+    const filepaths: string[] = []
+    const filepath = await download(
+      {
+        ytdlp: path.join(bin, 'fake-ytdlp'),
+        url: 'https://example.com/v',
+        choice,
+        outDir: '/tmp/Downloads',
+        ffmpeg: {available: false},
+      },
+      {onProgress: noop, onProcessing: noop, onFile: fp => filepaths.push(fp)},
+    )
+    assert.deepEqual(filepaths, [abs, rel], 'every archive-hit path must fire onFile (MED-1)')
+    assert.equal(filepath, rel, 'the promise must resolve with the last archive-hit path')
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+    fs.rmSync(outDir, {recursive: true, force: true})
+  }
+})
+
+test('download() captures a bare relative filepath line when the file exists (MED-1)', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-out-'))
+  const abs = path.join(outDir, 'rel.mp4')
+  const rel = path.relative(process.cwd(), abs)
+  try {
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      [
+        '#!/bin/sh',
+        `mkdir -p "${path.dirname(abs)}"`,
+        `printf '%s' x > "${abs}"`,
+        `printf '${rel}\\n'`,
+        'exit 0',
+      ].join('\n'),
+      {mode: 0o755},
+    )
+    const filepaths: string[] = []
+    const filepath = await download(
+      {
+        ytdlp: path.join(bin, 'fake-ytdlp'),
+        url: 'https://example.com/v',
+        choice,
+        outDir: '/tmp/Downloads',
+        ffmpeg: {available: false},
+      },
+      {onProgress: noop, onProcessing: noop, onFile: fp => filepaths.push(fp)},
+    )
+    assert.deepEqual(filepaths, [rel], 'a real relative file must fire onFile (MED-1)')
+    assert.equal(filepath, rel, 'the promise must resolve with the existing relative path')
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+    fs.rmSync(outDir, {recursive: true, force: true})
+  }
+})
+
+test('download() ignores a bare relative line that is not a real file (MED-1 guard)', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  try {
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      ['#!/bin/sh', `printf './definitely-missing-${process.pid}.mp4\\n'`, 'exit 0'].join('\n'),
+      {mode: 0o755},
+    )
+    const filepaths: string[] = []
+    const filepath = await download(
+      {
+        ytdlp: path.join(bin, 'fake-ytdlp'),
+        url: 'https://example.com/v',
+        choice,
+        outDir: '/tmp/Downloads',
+        ffmpeg: {available: false},
+      },
+      {onProgress: noop, onProcessing: noop, onFile: fp => filepaths.push(fp)},
+    )
+    assert.equal(filepath, '', 'an unverifiable relative line must keep C3 "" semantics (MED-1)')
+    assert.deepEqual(filepaths, [], 'no onFile may fire for a line that is not a real file (MED-1)')
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+  }
+})
+
+test('download() resolves "" when the printed path and every destination no longer exist (LOW-2)', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  const vanished = path.join(os.tmpdir(), `herlink-gone-${process.pid}-${Date.now()}.mp4`)
+  try {
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      ['#!/bin/sh', `printf "${vanished}\\n"`, `printf "[download] Destination: ${vanished}\\n"`, 'exit 0'].join('\n'),
+      {mode: 0o755},
+    )
+    const filepath = await download(
+      {
+        ytdlp: path.join(bin, 'fake-ytdlp'),
+        url: 'https://example.com/v',
+        choice,
+        outDir: '/tmp/Downloads',
+        ffmpeg: {available: false},
+      },
+      {onProgress: noop, onProcessing: noop},
+    )
+    assert.equal(filepath, '', 'a printed path that exists nowhere must report "" (LOW-2)')
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+  }
+})
+
+test('probe() surfaces the config message on exit code 2 without stderr (LOW-1)', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  try {
+    fs.writeFileSync(path.join(bin, 'fake-ytdlp'), '#!/bin/sh\nexit 2\n', {mode: 0o755})
+    await assert.rejects(
+      probe(path.join(bin, 'fake-ytdlp'), 'https://example.com/v'),
+      /La configuración de la descarga no es válida/,
+      'exit 2 must surface the config message, mirroring download() (LOW-1)',
+    )
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+  }
+})
+
+test('probe() falls back to ~/.cache/herlink when the tmpdir is unwritable (B1)', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  const tmpdirMock = mock.method(os, 'tmpdir', () => '/nonexistent-herlink-tmp')
+  const fallbackDir = path.join(os.homedir(), '.cache', 'herlink')
+  try {
+    fs.writeFileSync(path.join(bin, 'fake-ytdlp'), '#!/bin/sh\nprintf \'{"title":"fake"}\'\n', {mode: 0o755})
+    const result = await probe(path.join(bin, 'fake-ytdlp'), 'https://example.com/v')
+    assert.equal(result.info.title, 'fake')
+    assert.ok(result.infoJsonPath.startsWith(fallbackDir), 'the info json must land in ~/.cache/herlink (B1)')
+    assert.equal(fs.existsSync(result.infoJsonPath), true, 'the fallback info file must exist')
+    const parsed = JSON.parse(fs.readFileSync(result.infoJsonPath, 'utf8'))
+    assert.equal(parsed.title, 'fake', 'the fallback file must be the parseable probe output')
+    await fs.promises.rm(result.infoJsonPath, {force: true})
+  } finally {
+    tmpdirMock.mock.restore()
     fs.rmSync(bin, {recursive: true, force: true})
   }
 })
