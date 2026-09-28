@@ -664,12 +664,13 @@ test('REQ-031 RULE: the three embed switches are independent (REQ-031)', () => {
   }
 })
 
-test('REQ-034: the size label marks exact and approximate apart', () => {
+test('REQ-034: a size is labelled only when it is exact', () => {
   const restoreTermux = termuxEnv(false)
   // expected strings come from the app's own formatter, not hand-computed MB:
   // it divides by 1024 while labelling KB/MB/GB, so guessing decimal values here
   // asserts the wrong thing
   const size = (bytes: number) => ` · ${formatBytes(bytes)}`
+  const hasSize = (label: string) => /KB|MB|GB/.test(label)
   try {
     // exact: the server stated a contentLength. No marker, like yt-dlp's own
     // `filesize` column.
@@ -681,14 +682,16 @@ test('REQ-034: the size label marks exact and approximate apart', () => {
     assert.ok(exact[0]!.label.endsWith(size(50_000_000)), `exact must be clean, got ${exact[0]!.label}`)
     assert.equal(exact[0]!.label.includes('≈'), false, 'an exact size must not wear the ≈ marker')
 
-    // approximate: filesize_approx. yt-dlp derives it for us because herlink
-    // passes --compat-options manifest-filesize-approx.
+    // REQ-040: filesize_approx is peak-bitrate derived and is no longer
+    // labelled at all. yt-dlp still derives it — herlink passes
+    // --compat-options manifest-filesize-approx — but a wrong number behind a
+    // marker is still a wrong number in a column the eye ranks by.
     const approx = buildChoices({
       title: 'v',
       duration: 100,
       formats: [{format_id: '1', ext: 'mp4', vcodec: 'avc1', acodec: 'none', height: 1080, filesize_approx: 50_000_000}],
     })
-    assert.ok(approx[0]!.label.endsWith(` · ≈${formatBytes(50_000_000)}`), `approx must be marked, got ${approx[0]!.label}`)
+    assert.equal(hasSize(approx[0]!.label), false, `approx must not be labelled, got ${approx[0]!.label}`)
 
     // approximate by formula: duration × tbr × 1000/8, verbatim from
     // filesize_from_tbr in yt_dlp/utils/_utils.py
@@ -698,10 +701,10 @@ test('REQ-034: the size label marks exact and approximate apart', () => {
       formats: [{format_id: '1', ext: 'mp4', vcodec: 'avc1', acodec: 'none', height: 1080, tbr: 4000}],
     })
     // 100s × 4000kbps × 1000/8 = 50 000 000 bytes
-    assert.ok(fromTbr[0]!.label.endsWith(` · ≈${formatBytes(50_000_000)}`), `tbr-derived must be marked, got ${fromTbr[0]!.label}`)
+    assert.equal(hasSize(fromTbr[0]!.label), false, `tbr-derived must not be labelled, got ${fromTbr[0]!.label}`)
 
     // an HLS/m3u8 format has no contentLength, so its tbr-derived size is
-    // max-bitrate based and must never read as exact
+    // max-bitrate based and must never be shown
     const manifest = buildChoices({
       title: 'v',
       duration: 100,
@@ -717,14 +720,14 @@ test('REQ-034: the size label marks exact and approximate apart', () => {
         },
       ],
     })
-    assert.equal(manifest[0]!.label.includes('≈'), true, 'a fragmented format is never an exact size')
+    assert.equal(hasSize(manifest[0]!.label), false, `a fragmented format has no exact size, got ${manifest[0]!.label}`)
 
     // nothing to go on at all → no size segment rather than a fabricated 0
     const unknown = buildChoices({
       title: 'v',
       formats: [{format_id: '1', ext: 'mp4', vcodec: 'avc1', acodec: 'none', height: 1080}],
     })
-    assert.equal(/MB|KB|GB/.test(unknown[0]!.label), false, `no size means no label, got ${unknown[0]!.label}`)
+    assert.equal(hasSize(unknown[0]!.label), false, `no size means no label, got ${unknown[0]!.label}`)
   } finally {
     restoreTermux()
   }
@@ -758,7 +761,8 @@ test('REQ-038: a combined format reports the video stream size, never the sum', 
     // exact when the video is exact: nothing approximate is being folded in
     assert.equal(combined[0]!.label.includes('≈'), false, `got ${combined[0]!.label}`)
 
-    // a video with no exact filesize still shows its own estimate, marked
+    // a video with no exact filesize shows no size at all, not even its own
+    // estimate — the audio's exact filesize does not lend it credibility
     const estimated = buildChoices({
       title: 'v',
       duration: 100,
@@ -767,9 +771,10 @@ test('REQ-038: a combined format reports the video stream size, never the sum', 
         {format_id: 'a', ext: 'm4a', vcodec: 'none', acodec: 'mp4a', abr: 128, filesize: 2_000_000},
       ],
     })
-    assert.ok(
-      estimated[0]!.label.endsWith(` · ≈${size(10_000_000)}`),
-      `an estimated video must show its own estimate, got ${estimated[0]!.label}`,
+    assert.equal(
+      /KB|MB|GB/.test(estimated[0]!.label),
+      false,
+      `an estimated video must show no size, got ${estimated[0]!.label}`,
     )
 
     // a single muxed stream uses its own filesize — unchanged by all this
@@ -784,6 +789,60 @@ test('REQ-038: a combined format reports the video stream size, never the sum', 
     assert.ok(
       muxed[0]!.label.endsWith(` · ${size(40_000_000)}`),
       `a muxed format uses its own filesize, got ${muxed[0]!.label}`,
+    )
+  } finally {
+    restoreTermux()
+  }
+})
+
+test('REQ-040: an m3u8 format without a filesize renders no size number at all', () => {
+  const restoreTermux = termuxEnv(false)
+  // The shape measured on https://youtu.be/nUiWXGA8pAI: 63 formats, the 38
+  // carrying a real contentLength are protocol https, and all 21 m3u8_native
+  // ones lack filesize. Their tbr is the HLS BANDWIDTH — a peak, not an average
+  // (RFC 8216 4.3.4.2) — so the estimate overstated a 144p row by 7.8x, 61.6 MB
+  // advertised against 7.9 MB delivered.
+  const noNumber = /KB|MB|GB|≈/
+  try {
+    const manifest = buildChoices({
+      title: 'v',
+      duration: 721,
+      formats: [
+        {
+          format_id: '603',
+          ext: 'mp4',
+          vcodec: 'vp09.00.11.08',
+          acodec: 'none',
+          height: 144,
+          tbr: 716.157,
+          filesize_approx: 64_543_649,
+          manifest_url: 'https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1/id/x/itag/603/index.m3u8',
+        },
+      ],
+    })
+    assert.equal(
+      noNumber.test(manifest[0]!.label),
+      false,
+      `a manifest format must show no size, got ${manifest[0]!.label}`,
+    )
+    // the pickable facts survive, which is why dropping the number is not
+    // dropping the row: height and container are still there. vp09 is not
+    // MP4-compatible, so this height is offered as mkv (REQ-037) — the label is
+    // exactly the height and the container, with nothing appended
+    assert.equal(manifest[0]!.label, '144p · mkv', `got ${manifest[0]!.label}`)
+
+    // the exact twin of that same height, delivered progressively, still gets
+    // its size — itag 160 reported 5.4 MB and that is where the bytes landed
+    const progressive = buildChoices({
+      title: 'v',
+      duration: 721,
+      formats: [
+        {format_id: '160', ext: 'mp4', vcodec: 'avc1.4d400c', acodec: 'none', height: 144, tbr: 63, filesize: 5_400_000},
+      ],
+    })
+    assert.ok(
+      progressive[0]!.label.endsWith(` · ${formatBytes(5_400_000)}`),
+      `a contentLength format keeps its size, got ${progressive[0]!.label}`,
     )
   } finally {
     restoreTermux()
@@ -820,30 +879,32 @@ test('REQ-035: bitrate decides quality; the codec only breaks ties', () => {
 test('REQ-035: the chosen format for a height is the highest-bitrate one', () => {
   const restoreTermux = termuxEnv(false)
   try {
-    // duration and tbr are known, so the size in the label reveals which format
-    // was picked: 100s x 6000kbps x 1000/8 = 75 MB, vs 100s x 2500 -> 31.25 MB
-    const choices = buildChoices({
-      title: 'v',
-      duration: 100,
-      formats: [
-        {format_id: 'avc', ext: 'mp4', vcodec: 'avc1', acodec: 'none', height: 1080, tbr: 2500},
-        {format_id: 'vp9', ext: 'webm', vcodec: 'vp9', acodec: 'none', height: 1080, tbr: 6000},
-      ],
-    })
+    // The pick is read off the container now that REQ-040 stopped labelling a
+    // size without an exact filesize, and these fixtures carry none. That is a
+    // sound proxy rather than a weakened one: a VP9 pick is offered as mkv and
+    // an H.264 pick as mp4 (REQ-037), so the container reports the winner.
+    // Asserting on a ≈ size that is no longer printed would test nothing.
+    const avc = {format_id: 'avc', ext: 'mp4', vcodec: 'avc1', acodec: 'none', height: 1080, tbr: 2500}
+    const vp9 = {format_id: 'vp9', ext: 'webm', vcodec: 'vp9', acodec: 'none', height: 1080, tbr: 6000}
+
+    const choices = buildChoices({title: 'v', duration: 100, formats: [avc, vp9]})
     // one choice per height, plus the trailing audio choice
     assert.equal(choices.length, 2, `expected one video choice plus the audio one, got ${choices.length}`)
-    const label = choices[0]!.label
-    assert.ok(
-      label.endsWith(`≈${formatBytes(75_000_000)}`),
-      `the 6000 kbps stream must be chosen, got ${label}`,
-    )
     assert.equal(
-      label.endsWith(`≈${formatBytes(31_250_000)}`),
-      false,
-      `the 2500 kbps stream must NOT win on the container alone, got ${label}`,
+      choices[0]!.label,
+      '1080p · mkv',
+      `the 6000 kbps VP9 stream must win over the 2500 kbps avc one, got ${choices[0]!.label}`,
     )
-    // and the container follows the pick, rather than being forced to mp4
-    assert.match(label, /· mkv/, `a VP9 pick must be labelled mkv, got ${label}`)
+
+    // control: the same fixture without the high-bitrate stream. If the pick
+    // were decided by anything other than bitrate, this would still read mkv —
+    // so the pair together is what actually proves bitrate is the deciding term
+    const control = buildChoices({title: 'v', duration: 100, formats: [avc]})
+    assert.equal(
+      control[0]!.label,
+      '1080p · mp4',
+      `removing the VP9 candidate must fall back to avc and read mp4, got ${control[0]!.label}`,
+    )
   } finally {
     restoreTermux()
   }

@@ -550,29 +550,38 @@ function estimateSize(f: RawFormat, duration?: number): SizeEstimate {
 }
 
 /**
- * Size label for a choice. yt-dlp marks its own estimates with a leading `≈`
- * (YoutubeDL.py:4022); the point is that the user can tell at a glance whether
- * the number is a promise or a projection.
+ * Size label for a choice.
  *
- * REQ-038: only the VIDEO stream is counted, never the video+audio sum.
+ * REQ-040: a size is shown ONLY when it is exact, and otherwise not at all.
  *
- * The reason is not that the merge compresses — it does not. FFmpegMergerPP runs
- * ffmpeg with args = ['-c', 'copy'] (yt_dlp/postprocessor/ffmpeg.py:829), a
- * stream copy, so a merged file really is about the sum of its two streams. But
- * the video's own figure is the unreliable half: for HLS/DASH, tbr and
- * filesize_approx come from the PEAK bitrate, not the average, and adding an
- * audio figure on top compounds the overcount for a stream that is only a few
- * percent of the weight. See the UPSTREAM LIMITATION note on estimateSize for
- * the measured numbers and the exact line in yt-dlp responsible.
+ * There was a middle option here — yt-dlp marks its own estimates with a leading
+ * `≈` (YoutubeDL.py:4022) — and it did not survive contact with the picker. The
+ * marker is legible in isolation and illegible in a one-line list: a column of
+ * numbers, most of them wrong, is a ranking the eye reads before the resolution
+ * and codec are parsed. Measured on https://youtu.be/nUiWXGA8pAI, a 144p row
+ * advertised ≈61.6 MB and delivered 7.9 MB — a 7.8x overstatement that the ≈
+ * did not soften in practice. Omitting the number removes the claim instead of
+ * qualifying it, and a row without a size still carries everything needed to
+ * choose on: resolution and container.
  *
- * There is no better field to reach for: yt-dlp exposes no post-merge size —
- * the merger never reports one and nothing recomputes it afterwards. Between the
- * video-only figure, which is the dominant term and the one the user is actually
- * choosing between, and a sum that reads high, the former is the honest number.
+ * REQ-038 stands: only the VIDEO stream is counted, never the video+audio sum.
+ * FFmpegMergerPP runs ffmpeg with args = ['-c', 'copy']
+ * (yt_dlp/postprocessor/ffmpeg.py:829), so a merge really is a stream copy and
+ * the true total is near the sum — but the video half is the unreliable one, and
+ * that is now moot, because a combined format is only ever labelled from the
+ * video's own exact filesize. See the UPSTREAM LIMITATION note on estimateSize
+ * for the measurements and the exact line in yt-dlp responsible.
+ *
+ * The gate is `exact`, not `protocol: https`. Those coincide today — the
+ * extractor fills `filesize` from the stream's contentLength
+ * (extractor/youtube/_video.py:3423), which only a progressive https delivery
+ * carries — but keying on the protocol would print a number for an https format
+ * that happens to lack a contentLength. `exact` is the property the label is
+ * actually asserting, so it is the one to test.
  */
 function sizeLabel(video: SizeEstimate): string {
-  if (video.bytes <= 0) return ''
-  return ` · ${video.exact ? '' : '≈'}${formatBytes(video.bytes)}`
+  if (!video.exact || video.bytes <= 0) return ''
+  return ` · ${formatBytes(video.bytes)}`
 }
 
 export function buildChoices(info: VideoInfo, ffmpeg?: FfmpegStatus): DownloadChoice[] {

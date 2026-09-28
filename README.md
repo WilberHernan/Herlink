@@ -125,27 +125,26 @@ The main loop:
 
 #### Reading the size column
 
-Sizes in the picker carry a `≈` when they are an estimate. Treat an `≈` on a
-YouTube format as **an upper bound, not an expected download size**.
+**A size appears in the picker only when it is exact.** A format with no size
+still shows its resolution, codec and container, which is everything needed to
+choose — pick on those, not on weight, and treat a missing size as no
+information rather than as a zero.
 
-yt-dlp derives the estimate from the HLS manifest's `BANDWIDTH` value, which the
-HLS spec (RFC 8216 §4.3.4.2) defines as the *peak* segment bit rate rather than
-the average. On a quiet video — a lecture, a screencast, anything that holds one
-static frame — the average runs far below that peak, and the two diverge without
-bound. Measured on a 12-minute lecture (`youtu.be/nUiWXGA8pAI`): the 144p AV1
-format advertised ≈61.6 MB and delivered 7.9 MB, a 7.8x overstatement, and the
-same height in AVC advertised 5.4 MB, which is where it actually landed.
+The rule exists because yt-dlp's estimates are not merely rough. For HLS
+renditions it derives them from the manifest's `BANDWIDTH` value, which the HLS
+spec (RFC 8216 §4.3.4.2) defines as the *peak* segment bit rate rather than the
+average, and on a quiet video — a lecture, a screencast, anything that holds one
+static frame — the average runs far below that peak. Measured on a 12-minute
+lecture (`youtu.be/nUiWXGA8pAI`), a 144p format advertised 61.6 MB and delivered
+7.9 MB, a 7.8x overstatement. Herlink used to print that number behind an `≈`;
+it stopped, because a column of mostly-wrong numbers gets ranked by the eye
+longer than it is read.
 
-A format shown **without** `≈` has a real `Content-Length` behind it and is exact.
-That is why a 144p row can read larger than a 240p row beside it: the inflated
-figure belongs to the manifest-served rendition, while the plain number belongs to
-the progressively-delivered one. Pick the row you want on resolution and codec;
-read its size as a ceiling.
-
-This is an upstream reporting limitation, not a herlink calculation — see the
-`UPSTREAM LIMITATION` note in `src/lib/ytdlp.ts` for the measurements and the
-exact line in yt-dlp responsible. Herlink deliberately does not paper over it
-with a fudge factor.
+So a plain number next to a row always means a real `Content-Length` behind it.
+This is an upstream reporting limitation rather than a herlink calculation — see
+the `UPSTREAM LIMITATION` note in `src/lib/ytdlp.ts` for the measurements and the
+exact line in yt-dlp responsible. Herlink does not paper over it with a fudge
+factor, and it does not hide the rows it cannot size.
 
 ### Scriptable mode
 
