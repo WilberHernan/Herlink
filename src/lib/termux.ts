@@ -21,10 +21,14 @@ export function isTermux(): boolean {
   return process.env.PREFIX === TERMUX_PREFIX && Boolean(process.env.ANDROID_ROOT)
 }
 
-/** True for ~/storage itself and everything under it (the termux-setup-storage shared dir). */
+/**
+ * True for ~/storage itself and everything under it (the termux-setup-storage
+ * shared dir), plus its absolute-path aliases /sdcard and /storage/emulated/0 —
+ * Android paths a user may paste or type instead of the ~/storage form.
+ */
 export function isSharedStorageDir(dir: string): boolean {
-  const storage = path.join(os.homedir(), 'storage')
-  return dir === storage || dir.startsWith(storage + path.sep)
+  const aliases = [path.join(os.homedir(), 'storage'), '/sdcard', '/storage/emulated/0']
+  return aliases.some(base => dir === base || dir.startsWith(base + path.sep))
 }
 
 /**
@@ -77,8 +81,9 @@ export function commandWorks(command: string): boolean {
   return resolveCommand(command) !== undefined
 }
 
-// held-state lives here, not the caller, so release is idempotent and the TUI
-// hint can read it without duplicating the acquire/release bookkeeping
+// held-state lives here, not the caller, so release is idempotent across the
+// two app.tsx call sites (onAllDone and cancelRun) without either of them
+// duplicating the acquire/release bookkeeping
 let wakeLockHeld = false
 
 /**
@@ -124,9 +129,4 @@ export function releaseWakeLock(): void {
   if (isTermux() && commandWorks('termux-wake-unlock')) {
     runLockCommand('termux-wake-unlock')
   }
-}
-
-/** Whether a wakelock is currently held — drives the background hint. */
-export function isWakeLockHeld(): boolean {
-  return wakeLockHeld
 }

@@ -9,7 +9,6 @@ import {
   commandWorks,
   isSharedStorageDir,
   isTermux,
-  isWakeLockHeld,
   releaseWakeLock,
   resolveOutDir,
 } from './termux.js'
@@ -125,6 +124,14 @@ test('isSharedStorageDir() only accepts ~/storage and its descendants', () => {
   assert.equal(isSharedStorageDir(`${storage}-other`), false)
 })
 
+test('isSharedStorageDir() accepts the absolute /sdcard and /storage/emulated/0 aliases', () => {
+  assert.equal(isSharedStorageDir('/sdcard'), true)
+  assert.equal(isSharedStorageDir('/sdcard/Download/Downlink'), true)
+  assert.equal(isSharedStorageDir('/storage/emulated/0'), true)
+  assert.equal(isSharedStorageDir('/storage/emulated/0/Download/Downlink'), true)
+  assert.equal(isSharedStorageDir('/sdcard2'), false)
+})
+
 // ── P1-1 Termux wakelock: commandWorks / acquire / release ──────────────────
 
 // Creates a temp dir with executable stubs for each `name` and PINS PATH to
@@ -186,7 +193,6 @@ test('acquireWakeLock() is a no-op on desktop (returns false, never held)', () =
   process.env.PATH = 'definitely-empty-path-dir'
   try {
     assert.equal(acquireWakeLock(), false)
-    assert.equal(isWakeLockHeld(), false)
   } finally {
     if (prevPath === undefined) delete process.env.PATH
     else process.env.PATH = prevPath
@@ -205,7 +211,6 @@ test('acquireWakeLock() never blocks or throws when the command is missing', () 
   try {
     assert.equal(commandWorks('termux-wake-lock'), false)
     assert.equal(acquireWakeLock(), false)
-    assert.equal(isWakeLockHeld(), false)
   } finally {
     if (prevPath === undefined) delete process.env.PATH
     else process.env.PATH = prevPath
@@ -213,20 +218,43 @@ test('acquireWakeLock() never blocks or throws when the command is missing', () 
   }
 })
 
-test('acquireWakeLock()/releaseWakeLock() hold and release the state on Termux', () => {
+test('acquireWakeLock()/releaseWakeLock() run the real binaries once, and release is idempotent', async () => {
   const restoreTermux = termuxEnv(true)
-  const bin = fakeBins('termux-wake-lock', 'termux-wake-unlock')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-wl-'))
+  const locked = path.join(dir, 'locked')
+  const unlocked = path.join(dir, 'unlocked')
+  fs.writeFileSync(path.join(dir, 'termux-wake-lock'), `#!/bin/sh\necho x >> ${locked}\nexit 0\n`, {mode: 0o755})
+  fs.writeFileSync(path.join(dir, 'termux-wake-unlock'), `#!/bin/sh\necho x >> ${unlocked}\nexit 0\n`, {mode: 0o755})
+  const prevPath = process.env.PATH
+  process.env.PATH = dir
+  // runLockCommand is fire-and-forget (detached + unref'd) so the marker lands
+  // asynchronously — poll instead of asserting the instant we return
+  const waitForLines = async (file: string, min: number) => {
+    const deadline = Date.now() + 4000
+    while (Date.now() < deadline) {
+      if (fs.existsSync(file) && fs.readFileSync(file, 'utf8').trim().split('\n').length >= min) return
+      await new Promise(resolve => setTimeout(resolve, 25))
+    }
+    throw new Error(`marker ${file} never reached ${min} line(s)`)
+  }
   try {
     assert.equal(acquireWakeLock(), true)
-    assert.equal(isWakeLockHeld(), true)
+    await waitForLines(locked, 1)
     releaseWakeLock()
-    assert.equal(isWakeLockHeld(), false)
-    // release is idempotent — a second call is safe
+    await waitForLines(unlocked, 1)
+    // release is idempotent — a second call must not re-run the unlock binary
     releaseWakeLock()
-    assert.equal(isWakeLockHeld(), false)
+    await new Promise(resolve => setTimeout(resolve, 150))
+    assert.equal(
+      fs.readFileSync(unlocked, 'utf8').trim().split('\n').length,
+      1,
+      'a second releaseWakeLock() must be a no-op',
+    )
   } finally {
     releaseWakeLock()
-    bin.restore()
+    if (prevPath === undefined) delete process.env.PATH
+    else process.env.PATH = prevPath
+    fs.rmSync(dir, {recursive: true, force: true})
     restoreTermux()
   }
 })
