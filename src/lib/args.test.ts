@@ -292,10 +292,16 @@ test('--download-archive defaults to ~/.herlink/archive.txt when flag has no val
   assert.equal(flagNext.scriptable, 'best')
 })
 
-test('--break-on-existing sets the flag', async () => {
-  const r = await parseArgs(['--break-on-existing', 'https://example.com/v'])
+test('--break-on-existing sets the flag with a download archive', async () => {
+  const r = await parseArgs(['--break-on-existing', '--download-archive', '/tmp/a.txt', 'https://example.com/v'])
   assert.equal(r.breakOnExisting, true)
+  assert.equal(r.downloadArchive, '/tmp/a.txt')
   const def = await parseArgs(['https://example.com/v'])
   assert.equal(def.breakOnExisting, false)
+})
+
+test('--break-on-existing without --download-archive is rejected (LOW-4)', async () => {
+  const r = await parseArgs(['--break-on-existing', 'https://example.com/v'])
+  assert.ok(r.error?.includes('requiere --download-archive'))
 })
 

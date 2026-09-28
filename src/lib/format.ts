@@ -1,5 +1,8 @@
 export function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return ''
+  // NaN/Infinity come from yt-dlp progress lines with missing rate fields;
+  // an em dash reads better in the UI than a bare empty cell.
+  if (!Number.isFinite(bytes)) return '—'
+  if (bytes <= 0) return ''
   const units = ['B', 'KB', 'MB', 'GB']
   let value = bytes
   let unit = 0
@@ -53,7 +56,8 @@ export function wrapText(text: string, width: number): string[] {
 }
 
 export function formatSpeed(bytesPerSecond: number): string {
-  if (!Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) return ''
+  if (!Number.isFinite(bytesPerSecond)) return '—'
+  if (bytesPerSecond <= 0) return ''
   return `${formatBytes(bytesPerSecond)}/s`
 }
 

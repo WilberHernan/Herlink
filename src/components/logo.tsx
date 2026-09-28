@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState} from 'react'
+import {useEffect, useRef, useState} from 'react'
 import {Box, Text, useWindowSize} from 'ink'
 import {type Theme, useTheme} from '../theme.js'
 
@@ -105,7 +105,7 @@ export function Logo() {
   // scramble breathes instead of strobing
   const spinChars = useRef<string[]>(NAME.split('').map(randomChar))
   const recycle = () => {
-    spinChars.current = spinChars.current.map((ch, i) =>
+    spinChars.current = spinChars.current.map(ch =>
       Math.random() < RECHARGE ? randomChar() : ch,
     )
   }

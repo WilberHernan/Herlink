@@ -9,8 +9,6 @@ import {
 } from './constants.js'
 import {isProbablyUrl} from './platforms.js'
 
-export {DEFAULT_FRAGMENT_RETRIES, DEFAULT_RETRIES, DEFAULT_RETRY_SLEEP, DEFAULT_SOCKET_TIMEOUT, defaultArchivePath}
-
 export type CliArgs = {
   help: boolean
   version: boolean
@@ -19,6 +17,7 @@ export type CliArgs = {
   scriptable?: 'best' | 'mp3' // --best/--mp3 mutual exclusion = parse error
   outDir?: string // -o; standalone, not scriptable-only
   cookies?: string // Netscape file; missing/unreadable = parse error (checked in T3)
+  cookiesFromBrowser?: string // --cookies-from-browser BROWSER[:PROFILE] passthrough to yt-dlp
   subs?: string // '' = all langs
   embedMetadata: boolean // resolved: --no-embed-metadata wins
   resume: boolean // --continue default ON (yt-dlp man), --no-continue disables
@@ -95,6 +94,15 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
       if (arg === '-o') result.outDir = value
       else if (arg === '--cookies') result.cookies = value
       else result.file = value
+    } else if (arg === '--cookies-from-browser') {
+      const value = args[++index]
+      if (!value || value.startsWith('-') || isProbablyUrl(value))
+        return {...result, error: '“--cookies-from-browser” necesita un valor (ej. chrome, firefox)'}
+      result.cookiesFromBrowser = value
+    } else if (arg.startsWith('--cookies-from-browser=')) {
+      const value = arg.slice('--cookies-from-browser='.length)
+      if (!value) return {...result, error: '“--cookies-from-browser” necesita un valor (ej. chrome, firefox)'}
+      result.cookiesFromBrowser = value
     } else if (arg === '--subs') {
       // optional value: consume the next token only when it is neither a flag
       // nor a url — lang lists are comma-strings, urls are positionals (D2)
@@ -205,6 +213,11 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
     } catch {
       return {...result, error: `El archivo de cookies “${result.cookies}” no existe o no es legible`}
     }
+  }
+  // LOW-4: --break-on-existing only has an effect together with
+  // --download-archive (yt-dlp ignores it otherwise) — reject the silent no-op
+  if (result.breakOnExisting && !result.downloadArchive) {
+    return {...result, error: '--break-on-existing requiere --download-archive'}
   }
   return result
 }

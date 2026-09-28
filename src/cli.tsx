@@ -1,4 +1,3 @@
-import React from 'react'
 import {createRequire} from 'node:module'
 import {render} from 'ink'
 import {App, type Outcome} from './app.js'
@@ -34,6 +33,7 @@ const HELP = `
     -o <directorio>   carpeta de destino (reemplaza ~/Downloads)
     --continue        reanuda descargas parciales (.part)
     --cookies <archivo>  cookies Netscape para sitios que piden sesión
+    --cookies-from-browser <navegador>  usa cookies del navegador (ej. chrome, firefox)
     --subs [idiomas]  baja subtítulos (--subs=es,en; vacío = todos)
     --embed-metadata  incrusta título, miniatura y metadatos (requiere ffmpeg)
     --no-embed-metadata  no incrustar metadata ni carátula (activo por defecto)
@@ -73,8 +73,11 @@ const initialThemeMode = args.themeMode ?? 'auto'
 
 const isTTY = Boolean(process.stdout.isTTY)
 
-// scriptable mode: headless, no Ink render, no alt-screen (D10, REQ-003)
-if (args.scriptable && !isTTY) {
+// scriptable mode: headless, no Ink render, no alt-screen (D10, REQ-003).
+// C6: not only the pipe case — an interactive terminal also gets the headless
+// path, so cron/scripts that run under a PTY behave like the pipe they expect
+// (REQ-003 says scriptable never renders an interactive picker)
+if (args.scriptable) {
   try {
     const ytdlp = await ensureYtDlp(status => process.stderr.write(status + '\n'))
     // herlink manages freshness of the bundled copy: -U at startup (D11,
@@ -92,6 +95,8 @@ if (args.scriptable && !isTTY) {
       {
         outDir,
         scriptable: args.scriptable,
+            cookies: args.cookies,
+            cookiesFromBrowser: args.cookiesFromBrowser,
         embedMetadata: args.embedMetadata,
         subs: args.subs,
         noUpdate,
@@ -112,13 +117,19 @@ if (args.scriptable && !isTTY) {
   }
 }
 
+// A4: a non-TTY run without --best/--mp3 can never answer the interactive
+// picker — reject at parse time instead of hanging on a promised UI. A real
+// pipe without scriptable meant `herlink < url` silently deadlocked on the
+// choiceFor promise no terminal could ever resolve.
+if (!process.stdin.isTTY && !args.scriptable) {
+  console.error(
+    'herlink: no hay terminal interactiva — agregá --best (video, mejor calidad) o --mp3 (solo audio) para ejecutar sin interfaz.',
+  )
+  process.exit(1)
+}
+
 // no url given — offer the clipboard url (⇥ to paste) when it already holds one
 let clipboardUrl: string | undefined
-if (args.urls.length === 0 && isTTY) {
-  const clipped = readClipboard().trim()
-  // reject multi-line clipboard content — new URL() silently strips newlines
-  if (clipped && !/\s/.test(clipped) && isProbablyUrl(clipped)) clipboardUrl = clipped
-}
 const enterAltScreen = () => process.stdout.write('\x1b[?1049h\x1b[H')
 // also switch mouse tracking off — a crash can skip React effect cleanup
 const leaveAltScreen = () => process.stdout.write('\x1b[?1006l\x1b[?1000l\x1b[?1049l')
@@ -139,7 +150,7 @@ if (isTTY) {
 }
 
 let outcome: Outcome = {}
-const {waitUntilExit} = render(
+const {waitUntilExit, rerender} = render(
   <App
     initialUrls={args.urls}
     clipboardUrl={clipboardUrl}
@@ -147,6 +158,7 @@ const {waitUntilExit} = render(
     outDirOverride={args.outDir}
     resume={args.resume}
     cookies={args.cookies}
+    cookiesFromBrowser={args.cookiesFromBrowser}
     embedMetadata={args.embedMetadata}
     subs={args.subs}
     noUpdate={args.noUpdate}
@@ -161,6 +173,43 @@ const {waitUntilExit} = render(
   // keep a copy of every frame so clicks can be hit-tested against it
   {stdout: captureFrames(process.stdout)},
 )
+
+// C4: readClipboard() is a synchronous execFileSync (up to 500ms per backend
+// on slow Termux setups). Reading it before render froze the terminal BEFORE
+// the first frame ever painted. Defer it one tick past the first paint — the
+// ⇥ hint pops in when the read settles, startup stays instant.
+setTimeout(() => {
+  if (args.urls.length === 0 && isTTY) {
+    const clipped = readClipboard().trim()
+    // reject multi-line clipboard content — new URL() silently strips newlines
+    if (clipped && !/\s/.test(clipped) && isProbablyUrl(clipped)) {
+      clipboardUrl = clipped
+      // same element type at the root → React updates props, no remount, so
+      // the running queue state survives the prop refresh
+      rerender(
+        <App
+          initialUrls={args.urls}
+          clipboardUrl={clipboardUrl}
+          initialThemeMode={initialThemeMode}
+          outDirOverride={args.outDir}
+          resume={args.resume}
+          cookies={args.cookies}
+          cookiesFromBrowser={args.cookiesFromBrowser}
+          embedMetadata={args.embedMetadata}
+          subs={args.subs}
+          noUpdate={args.noUpdate}
+          retries={args.retries}
+          fragmentRetries={args.fragmentRetries}
+          retrySleep={args.retrySleep}
+          socketTimeout={args.socketTimeout}
+          downloadArchive={args.downloadArchive}
+          breakOnExisting={args.breakOnExisting}
+          onOutcome={result => (outcome = result)}
+        />,
+      )
+    }
+  }
+}, 0)
 
 await waitUntilExit()
 

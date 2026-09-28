@@ -1,4 +1,4 @@
-import React, {type ReactNode} from 'react'
+import type {ReactNode} from 'react'
 import {Box, Text} from 'ink'
 import {useTheme} from '../theme.js'
 
@@ -31,7 +31,6 @@ export function UnderlineInput({
   children: ReactNode
 }) {
   const theme = useTheme()
-  const buttonW = button ? underlineButtonWidth() : 0
   return (
     <Box flexDirection="column" width={width} flexShrink={0}>
       {caption ? <Text color={theme.muted}>{caption}</Text> : null}

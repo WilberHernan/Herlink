@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import test from 'node:test'
 import {
+  cappedFilepaths,
   createCachedInit,
+  dedupeUrls,
   doneSummary,
   itemStateTransition,
   pickerOptions,
@@ -221,6 +223,10 @@ test('itemStateTransition: invalid transition throws (done → downloading)', ()
   assert.throws(() => itemStateTransition(itemState('done'), 'downloading'), /invalid itemStateTransition/)
 })
 
+test('itemStateTransition: queued → cancelled is valid (ESC with queued items, C7)', () => {
+  assert.equal(itemStateTransition(itemState('queued'), 'cancelled').status, 'cancelled')
+})
+
 test('itemStateTransition: invalid transition throws (queued → downloading)', () => {
   assert.throws(() => itemStateTransition(itemState('queued'), 'downloading'), /invalid itemStateTransition/)
 })
@@ -371,4 +377,41 @@ test('createCachedInit: explicit reset() forces a fresh run on next get()', asyn
   init.reset()
   await init.get()
   assert.equal(runs, 2)
+})
+
+test('dedupeUrls: the same value can never enqueue twice, order preserved (B5)', () => {
+  assert.deepEqual(dedupeUrls(['https://a.example/v', 'https://b.example/v', 'https://a.example/v']), [
+    'https://a.example/v',
+    'https://b.example/v',
+  ])
+})
+
+test('dedupeUrls: whitespace is normalized and empty values are dropped (B5)', () => {
+  assert.deepEqual(dedupeUrls(['  https://a.example/v ', 'https://a.example/v', '   ', '']), [
+    'https://a.example/v',
+  ])
+  assert.deepEqual(dedupeUrls([]), [])
+})
+
+test('cappedFilepaths: a short terminal keeps the floor of 5, extras report hidden (B6)', () => {
+  const filepaths = Array.from({length: 40}, (_, i) => `/tmp/Downloads/file-${i}.mp4`)
+  const {shown, hidden} = cappedFilepaths(filepaths, 24)
+  assert.equal(shown.length, 5, 'a 24-row terminal must never show fewer than 5 filepaths')
+  assert.equal(hidden, 35, 'hidden must report the capped-away filepaths for the "+N más" tail')
+})
+
+test('cappedFilepaths: a tall terminal shows up to termRows - 34 entries (B6)', () => {
+  const filepaths = Array.from({length: 40}, (_, i) => `/tmp/Downloads/file-${i}.mp4`)
+  const {shown, hidden} = cappedFilepaths(filepaths, 60)
+  assert.equal(shown.length, 26, 'a 60-row terminal fits 60 - 34 = 26 filepaths')
+  assert.equal(hidden, 14)
+})
+
+test('cappedFilepaths: short lists stay untouched and the empty list is safe (B6)', () => {
+  const {shown, hidden} = cappedFilepaths(['/tmp/Downloads/one.mp4'], 24)
+  assert.deepEqual(shown, ['/tmp/Downloads/one.mp4'])
+  assert.equal(hidden, 0)
+  const empty = cappedFilepaths([], 24)
+  assert.deepEqual(empty.shown, [])
+  assert.equal(empty.hidden, 0)
 })
