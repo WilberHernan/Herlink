@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react'
+import {useCallback, useEffect, useRef, useState} from 'react'
 import os from 'node:os'
 import path from 'node:path'
 import {Box, Text, useApp, useInput, useWindowSize} from 'ink'
@@ -12,9 +12,10 @@ import {Shortcuts} from './components/shortcuts.js'
 import {TextInput} from './components/text-input.js'
 import {UnderlineInput, underlineButtonWidth} from './components/underline-input.js'
 import {clickTargetAt, findFrameRow, frameRowSpan, type ClickTarget} from './lib/click-map.js'
-import {formatBytes, formatDuration, formatSpeed, shortenPath, truncate, wrapText} from './lib/format.js'
+import {formatBytes, formatDuration, formatEta, formatSpeed, shortenPath, truncate, wrapText} from './lib/format.js'
 import {addToHistory, loadHistory} from './lib/history.js'
-import {detectPlatform, isProbablyUrl, type Platform} from './lib/platforms.js'
+import {detectPlatform, isProbablyUrl} from './lib/platforms.js'
+import {sanitizeAnsi} from './lib/sanitize.js'
 import {
   acquireWakeLock,
   isTermux,
@@ -108,10 +109,17 @@ function partLabel(progress: DownloadProgress): string {
   return progress.totalParts > 1 ? `parte ${progress.part + 1}/${progress.totalParts}  ` : ''
 }
 
-function indeterminateMeta(progress: DownloadProgress): string {
-  const bytes = formatBytes(progress.downloadedBytes)
+// C9/C10/C11: the compact per-item progress line — downloaded/total bytes,
+// speed and a live ETA — centered under the title|bar row (the parallel
+// rewrite dropped it, leaving a bare bar). The ETA segment ticks in muted
+// accent-adjacent style: fixed-width slots keep the centered line stable.
+function downloadMeta(progress: DownloadProgress): string {
+  const bytes = progress.totalBytes
+    ? `${formatBytes(progress.downloadedBytes)} de ${formatBytes(progress.totalBytes)}`
+    : formatBytes(progress.downloadedBytes)
   const speed = progress.speed ? formatSpeed(progress.speed) : ''
-  return `${partLabel(progress)}${bytes.padStart(8)}  ·  ${speed.padEnd(10)}`
+  const eta = progress.eta ? `${formatEta(progress.eta)} restante` : ''
+  return `${partLabel(progress)}${bytes.padStart(8)}  ·  ${speed.padEnd(10)}  ·  ${eta.padEnd(12)}`
 }
 
 /** -o wins over the ~/Downloads default (D12); the Termux effect is skipped when an override is set. */
@@ -177,7 +185,7 @@ export function doneSummary(done: DoneInfo): DoneSummary {
 // the merge step (queue.ts runItem retry path); refreshing → audio-fallback is
 // the DRM-blocked video stream retrying once as audio-only.
 const VALID_TRANSITIONS: Record<ItemStateStatus, readonly ItemStateStatus[]> = {
-  queued: ['queued', 'probing'],
+  queued: ['queued', 'probing', 'cancelled'],
   probing: ['picking', 'done', 'error', 'cancelled'],
   picking: ['downloading', 'done', 'error', 'cancelled'],
   downloading: ['processing', 'refreshing', 'done', 'error', 'cancelled'],
@@ -296,6 +304,35 @@ export function splitSubmittedUrls(value: string): string[] {
 }
 
 /**
+ * B5: the same value can't enqueue twice across keypresses — trim + unique,
+ * order preserved (a second Enter in the startingRef window would otherwise
+ * duplicate a pending URL on the join/retry path).
+ */
+export function dedupeUrls(urls: string[]): string[] {
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const url of urls) {
+    const normalized = url.trim()
+    if (normalized && !seen.has(normalized)) {
+      seen.add(normalized)
+      result.push(normalized)
+    }
+  }
+  return result
+}
+
+/**
+ * B6: the done screen lists filepaths below the errors — cap the list to the
+ * terminal height so a 300-video playlist run can never push the summary
+ * off-screen. The floor keeps short terminals readable, and `hidden` feeds
+ * the "+N más" tail line.
+ */
+export function cappedFilepaths(filepaths: string[], termRows: number): {shown: string[]; hidden: number} {
+  const shown = filepaths.slice(0, Math.max(5, termRows - 34))
+  return {shown, hidden: filepaths.length - shown.length}
+}
+
+/**
  * After a rejected submit (the queue never accepted the links), the input is
  * restored to the submitted value — unless the user already typed something
  * new while the attempt was in flight, which must never be clobbered.
@@ -331,8 +368,11 @@ const HINTS: Record<Screen, Array<[string, string]>> = {
   ],
   downloads: [
     ['↵', 'volver al input'],
-    ['d', 'borrar fila'],
-    ['esc', 'cancelar'],
+    // REQ-par-023: this is cancelAll — it aborts EVERY item. The picker says a
+    // plain "cancelar" because it is item-scoped (cancelPendingPick), so the
+    // two labels must not read alike or a user dropping one bad link loses the
+    // whole queue. cancelItem(itemId) is the per-item escape hatch.
+    ['esc', 'cancelar todo'],
     ['^c', 'salir'],
   ],
   done: [
@@ -354,6 +394,7 @@ type AppProps = {
   outDirOverride?: string
   resume?: boolean
   cookies?: string
+  cookiesFromBrowser?: string
   embedMetadata?: boolean
   subs?: string
   noUpdate?: boolean
@@ -385,6 +426,7 @@ function AppContent({
   outDirOverride,
   resume,
   cookies,
+  cookiesFromBrowser,
   embedMetadata,
   subs,
   noUpdate,
@@ -402,6 +444,7 @@ function AppContent({
   outDirOverride?: string
   resume?: boolean
   cookies?: string
+  cookiesFromBrowser?: string
   embedMetadata?: boolean
   subs?: string
   noUpdate?: boolean
@@ -452,13 +495,18 @@ function AppContent({
   // creating a second queue (Termux resolveOutDir can refire this effect)
   const startingRef = useRef(false)
   const pendingJoinRef = useRef<string[]>([])
-  // urls of rows the user deleted with `d` — filtered from done errors/history (H-4)
-  const deletedUrlsRef = useRef<string[]>([])
   // initialUrls are submitted exactly once; on Termux the async outDir
   // resolution recreates startItems and would otherwise re-enqueue them
   const initialSubmittedRef = useRef(false)
   const highlightRef = useRef(0) // choice under the cursor, for the ↵ hint click
   const submittedRef = useRef<string[]>([])
+  // A1: the picker-cancel path goes home (input) while the run continues; its
+  // onAllDone must NOT yank the user back to a done screen. Every other finish
+  // (mid-run join, ESC-cancel, natural drain) surfaces the done summary.
+  const stayOnInputRef = useRef(false)
+  // A3: ESC during init aborts the pending init attempt instead of being
+  // swallowed — cancelRun has nothing to abort while queueRef is undefined
+  const initAbortRef = useRef<AbortController | undefined>(undefined)
 
   const columns = termCols > 0 ? termCols : 80
   const boxWidth = Math.max(14, Math.min(64, columns - 6))
@@ -478,9 +526,20 @@ function AppContent({
   const getInit = useCallback((): CachedInit<InitContext> => {
     if (!initRef.current) {
       initRef.current = createCachedInit<InitContext>(async () => {
+        // A3: ESC during init aborts this attempt; an aborted controller is
+        // replaced by the next attempt so a retry starts with a fresh signal.
+        // The controller stays in the ref after a rejection so startItems can
+        // tell an abort (silent, restore input) from a real failure (warning).
+        const fresh = initAbortRef.current?.signal.aborted ? undefined : initAbortRef.current
+        const controller = fresh ?? (initAbortRef.current = new AbortController())
+        const signal = controller.signal
+        const checkAborted = () => {
+          if (signal.aborted) throw new Error('Inicialización cancelada.')
+        }
         // init status is no longer surfaced to the UI (quiet startup); the
         // CLI path still streams it to stderr via its own onStatus callback
-        const ytdlp = await ensureYtDlp(() => {})
+        const ytdlp = await ensureYtDlp(() => {}, signal)
+        checkAborted()
         // herlink manages freshness of the bundled copy: silent -U once per run
         // (D11, REQ-020/021) and --no-update in probe/download args (REQ-022);
         // --no-update opts out; failure never blocks startup
@@ -488,8 +547,10 @@ function AppContent({
         const noUpdate_ = effectiveNoUpdate(noUpdate ?? false, ytdlp)
         if (!noUpdate && bundled) {
           await maybeSelfUpdate(ytdlp)
+          checkAborted()
         }
         const ffmpeg = await findFfmpeg()
+        checkAborted()
         // resolve the Termux download dir INSIDE init, before the queue exists:
         // the old async effect raced queue creation, leaving the queue bound to
         // stale ~/Downloads even after shared-storage resolved (initialSubmittedRef
@@ -497,6 +558,7 @@ function AppContent({
         let outDir_ = outDir
         if (isTermux() && !outDirOverride) {
           const {dir, hint} = await resolveOutDir()
+          checkAborted()
           outDir_ = dir
           if (hint) process.stderr.write(hint + '\n')
         }
@@ -513,23 +575,32 @@ function AppContent({
   const startItems = useCallback(
     async (urls: string[]): Promise<boolean> => {
       setWarning(undefined)
+      // A1: any submit re-enters the run UI — a finished run must surface its
+      // done summary, not stay hidden on the input screen
+      stayOnInputRef.current = false
       const existing = queueRef.current
       if (existing) {
-        // REQ-par-001: back at the input mid-run, more links join the SAME pool
+        // REQ-par-001: back at the input mid-run, more links join the SAME pool.
+        // A1: always show the queue — a fresh picker must render or its choiceFor
+        // promise never resolves and the run deadlocks waiting on pendingPicks
+        setScreen('downloads')
         submittedRef.current.push(...urls)
-        enqueue(existing, urls)
+        enqueue(existing, dedupeUrls(urls))
         return true
       }
       if (startingRef.current) {
         // second submit while init is pending — join after the first queue exists
-        pendingJoinRef.current.push(...urls)
+        pendingJoinRef.current.push(...dedupeUrls(urls))
         return true
       }
       startingRef.current = true
       setScreen('downloads')
       try {
         const init = await getInit().get()
-        const merged = pendingJoinRef.current.length > 0 ? [...urls, ...pendingJoinRef.current] : urls
+        // A3: an ESC during init aborts it — never create a queue from a run
+        // the user cancelled; the catch below restores the input
+        if (initAbortRef.current?.signal.aborted) throw new Error('Inicialización cancelada.')
+        const merged = pendingJoinRef.current.length > 0 ? dedupeUrls([...urls, ...pendingJoinRef.current]) : dedupeUrls(urls)
         pendingJoinRef.current = []
         submittedRef.current.push(...merged)
         ffmpegRef.current = init.ffmpeg
@@ -539,13 +610,14 @@ function AppContent({
           ffmpeg: init.ffmpeg,
           resume,
           cookies,
+          cookiesFromBrowser,
           embedMetadata,
           subs,
           noUpdate: init.noUpdate,
-              retries,
-              fragmentRetries,
-              retrySleep,
-              socketTimeout,
+          retries,
+          fragmentRetries,
+          retrySleep,
+          socketTimeout,
               downloadArchive,
               breakOnExisting,
           onItemState: (itemId, status) => {
@@ -566,7 +638,8 @@ function AppContent({
             setItems(prev => {
               const row = prev.get(itemId)
               if (!row) return prev
-              return new Map(prev).set(itemId, itemStateTransition(row, {type: 'title', title}))
+              // B8: yt-dlp titles can carry ANSI color — strip before storing
+              return new Map(prev).set(itemId, itemStateTransition(row, {type: 'title', title: sanitizeAnsi(title)}))
             }),
           onProgress: (itemId, progress) =>
             setItems(prev => {
@@ -579,26 +652,42 @@ function AppContent({
             pickForRef.current = undefined
             if (!itemId) return 'cancel'
             pickInfosRef.current.set(itemId, info)
-            setScreen(prev => (prev === 'input' ? prev : 'picker'))
+            // H2: always render the picker when a pick is answerable — the old
+            // `prev === 'input' ? prev : 'picker'` guard prevented the picker
+            // from rendering when the user had previously cancelled a picker and
+            // returned to input (stayOnInputRef=true).  That left the picker
+            // promise registered but never resolved → pendingPicks stuck →
+            // onAllDone never fired → run parked.  Reset stayOnInputRef here: a
+            // fresh picker means the user is answering a pick, not staying home,
+            // so onAllDone must surface the done summary when the run finishes.
+            stayOnInputRef.current = false
+            setScreen('picker')
             return new Promise(resolve => {
               pickersRef.current.set(itemId, resolve)
               setPickerItemId(prev => prev ?? itemId)
             })
           },
           onAllDone: done => {
-            queueRef.current = undefined
+            // MED-2: only the queue that still owns the ref may clear it and
+            // paint the done screen — a stale run (cancelled, then the user
+            // already started a fresh queue before this one drained) must not
+            // wipe a newer run's UI state or its queueRef binding.
+            const stillCurrent = queueRef.current === queue
+            if (stillCurrent) queueRef.current = undefined
             // the run ended — drop the wakelock (P1-1); idempotent, safe on desktop
             releaseWakeLock()
+            if (!stillCurrent) return
             // history gains the completed run's links (every submit, including
             // mid-run joins), never a cancelled one
-            if (deletedUrlsRef.current.length > 0) {
-                  const deleted = deletedUrlsRef.current
-                  done.errors = done.errors.filter(err => !deleted.some(url => err.includes(url)))
-                }
             if (!done.cancelled) for (const itemUrl of submittedRef.current) setHistory(addToHistory(itemUrl))
             onOutcome(done)
             setDoneInfo(done)
-            setScreen(prev => (prev === 'input' ? prev : 'done'))
+            // A1: onAllDone surfaces the done summary even when the run finished
+            // while on input (mid-run join); the picker-cancel path explicitly
+            // went home (stayOnInputRef) and must stay there
+            const stay = stayOnInputRef.current
+            stayOnInputRef.current = false
+            setScreen(prev => (stay ? prev : 'done'))
           },
         })
         queueRef.current = queue
@@ -609,17 +698,21 @@ function AppContent({
         if (queue.hasActive()) acquireWakeLock()
         return true
       } catch (error) {
-        const toRestore = pendingJoinRef.current.length > 0 ? [...urls, ...pendingJoinRef.current].join(' ') : urls.join(' ')
-            pendingJoinRef.current = []
-        setWarning(error instanceof Error ? error.message : String(error))
+        const toRestore = pendingJoinRef.current.length > 0 ? dedupeUrls([...urls, ...pendingJoinRef.current]).join(' ') : urls.join(' ')
+        pendingJoinRef.current = []
+        // A3: an ESC abort during init is a silent cancel — restore the input
+        // without a scary raw AbortError warning
+        if (!initAbortRef.current?.signal.aborted) {
+          setWarning(error instanceof Error ? error.message : String(error))
+        }
         setScreen(prev => (prev === 'input' ? prev : 'input'))
-            setUrlInput(current => restoreAfterRejectedSubmit(current, toRestore))
+        setUrlInput(current => restoreAfterRejectedSubmit(current, toRestore))
         return false
       } finally {
         startingRef.current = false
       }
     },
-    [outDir, resume, cookies, embedMetadata, subs, retries, fragmentRetries, retrySleep, socketTimeout, downloadArchive, breakOnExisting, getInit, onOutcome],
+    [outDir, resume, cookies, cookiesFromBrowser, embedMetadata, subs, retries, fragmentRetries, retrySleep, socketTimeout, downloadArchive, breakOnExisting, getInit, onOutcome],
   )
 
   // one url per queue.start(); the driver's synchronous events create the rows
@@ -653,6 +746,8 @@ function AppContent({
   const resetToInput = useCallback(() => {
     // safe only from 'done' — the queue drained, nothing is running
     setScreen('input')
+    // A1: a fresh start — the next run's onAllDone surfaces the done summary
+    stayOnInputRef.current = false
     setItems(new Map())
     setDoneInfo(undefined)
     setWarning(undefined)
@@ -661,7 +756,6 @@ function AppContent({
     highlightRef.current = 0
     setPickerActiveIndex(0)
     submittedRef.current = []
-    deletedUrlsRef.current = []
     pickersRef.current.clear()
     pickInfosRef.current.clear()
   }, [])
@@ -681,8 +775,10 @@ function AppContent({
     if (!nextId) {
       // last picker cancelled → back to the start (input). The run itself keeps
       // going for the remaining items (this only cancels the resolved pick);
-      // onAllDone won't flip us to 'done' while screen is 'input' (see onAllDone).
-      submittedRef.current = []
+      // A1: mark the stay-on-input suppression so onAllDone doesn't yank the
+      // user back to a done screen. History keeps the run's urls — links that
+      // did download belong in the archive even when a pick was cancelled (C7).
+      stayOnInputRef.current = true
     }
     setScreen(screenAfterPickerCancel(pickersRef.current.size))
   }, [pickerItemId])
@@ -691,7 +787,16 @@ function AppContent({
   // picker, or onAllDone would wait on the sibling promises forever
   // (pendingPicks guard in queue.ts)
   const cancelRun = useCallback(() => {
+    // A3: an ESC during init has no queue to cancel — abort the pending init
+    // instead; the aborted init reject path restores the input silently
+    initAbortRef.current?.abort()
     queueRef.current?.cancelAll()
+    // MED-2: the cancelled queue is closing — detach it immediately so a submit
+    // during the settle window starts a FRESH queue instead of joining the
+    // dying one (its items are already being cancelled → new links would land
+    // on '✗ Cancelado'). onAllDone later sees queueRef !== queue and skips the
+    // stale run's UI painting entirely.
+    queueRef.current = undefined
     for (const resolve of pickersRef.current.values()) resolve('cancel')
     pickersRef.current.clear()
     pickInfosRef.current.clear()
@@ -699,40 +804,6 @@ function AppContent({
     // whole-run cancel ends the background window — drop the wakelock (P1-1)
     releaseWakeLock()
   }, [])
-
-  // per-row delete (P0): drop the topmost errored row on `d`. This is a UI
-  // delete — it removes the row so it won't be retried and frees the list.
-  // The partial file stays on disk (harmless; the user can remove it manually),
-  // intentionally distinct from ESC soft-cancel, which preserves .part/.ytdl
-  // for --continue resume.
-  const deleteErrorItem = useCallback(() => {
-        let deletedUrl: string | undefined
-        for (const item of items.values()) {
-          if (item.status === 'error') {
-            deletedUrl = item.url
-            break
-          }
-        }
-        if (!deletedUrl) return
-    setItems(prev => {
-      for (const [id, item] of prev) {
-        if (item.status === 'error') {
-          const next = new Map(prev)
-          next.delete(id)
-          return next
-        }
-      }
-      return prev
-    })
-        const idx = submittedRef.current.indexOf(deletedUrl)
-        if (idx !== -1) submittedRef.current.splice(idx, 1)
-        deletedUrlsRef.current.push(deletedUrl)
-        setDoneInfo(prev => {
-          if (!prev) return prev
-          const filtered = prev.errors.filter(err => !err.includes(deletedUrl!))
-          return filtered.length === prev.errors.length ? prev : {...prev, errors: filtered}
-        })
-      }, [items])
 
   useInput(
     (input, key) => {
@@ -743,24 +814,17 @@ function AppContent({
       if (key.escape) {
         if (screen === 'picker') cancelPendingPick()
         else if (screen === 'downloads') cancelRun()
+        // A1: ESC on input while a run is still active cancels it — every
+        // escape path exits the run, none is swallowed
+        else if (screen === 'input' && queueRef.current) cancelRun()
         else if (screen === 'done') resetToInput()
         return
       }
       if (key.return) {
         if (screen === 'done') resetToInput()
         else if (screen === 'downloads') {
-              const hasActiveProbe = Array.from(items.values()).some(
-                item => item.status === 'probing' || item.status === 'picking' || item.status === 'queued',
-              )
-              if (!hasActiveProbe) setScreen('input')
-            }
-        return
-      }
-      // per-row delete on the downloads screen: drop the topmost errored row
-      // (P0). Distinct from esc soft-cancel — `d` removes the stuck row so it
-      // won't be retried; the partial file stays on disk, safe to delete by hand.
-      if (input === 'd') {
-        if (screen === 'downloads') deleteErrorItem()
+          if (!hasActiveProbe) setScreen('input')
+        }
         return
       }
     },
@@ -777,14 +841,16 @@ function AppContent({
       else setWarning('Eso no parece un enlace — pega una url completa')
       return
     }
-        if (invalid.length > 0) setWarning(`Se ignoraron ${invalid.length} enlaces inválidos: ${invalid.join(', ')}`)
     // clear immediately: a stale value can never ride along on the next paste
     // after a mid-run return (REQ-par-001). If the queue never accepts the
     // links (init failure) the field is restored for retry.
     setUrlInput('')
     const accepted = await startItems(urls)
     if (!accepted) setUrlInput(current => restoreAfterRejectedSubmit(current, value))
-        if (invalid.length > 0) setWarning(`Se ignoraron ${invalid.length} enlaces inválidos: ${invalid.join(', ')}`)
+    // set AFTER startItems on purpose: startItems opens with setWarning(undefined),
+    // so anything set before it is wiped. One call, at the end, is the only place
+    // the "N invalid links were dropped" notice can survive (REQ-par-001).
+    if (invalid.length > 0) setWarning(`Se ignoraron ${invalid.length} enlaces inválidos: ${invalid.join(', ')}`)
   }
 
   const clipboardOffered = Boolean(clipboardUrl) && urlInput === ''
@@ -835,9 +901,21 @@ function AppContent({
     setScreen(screenAfterPickerClose(pickersRef.current.size, screen))
   }
 
+  // B7: ↵ on the downloads screen is a no-op while any item is still probing/
+  // picking/queued — hoisted once so the key path, the hint/click path and the
+  // cue itself agree on the same truth
+  const hasActiveProbe = Array.from(items.values()).some(
+    item => item.status === 'probing' || item.status === 'picking' || item.status === 'queued',
+  )
+
   let hints: Array<[string, string]> = [...HINTS[screen], ['^t', `tema:${theme.mode}`]]
   if (screen === 'input' && history.length > 0) {
     hints = [hints[0]!, ['↑', 'historial'], ...hints.slice(1)]
+  }
+  // B7: while a probe is active ↵ does nothing — say so instead of promising a
+  // return to input that can't happen yet
+  if (screen === 'downloads' && hasActiveProbe) {
+    hints = hints.map(([key, label]) => (key === '↵' ? ([key, 'espere…'] as [string, string]) : [key, label]))
   }
 
   // Anything a mouse user would expect to press is clickable. Targets are
@@ -849,25 +927,18 @@ function AppContent({
     if (key === 'esc') {
       if (screen === 'picker') return cancelPendingPick
       if (screen === 'downloads') return cancelRun
+      // A1: ESC on input cancels the active run — the hint/click and the key
+      // path stay in sync
+      if (screen === 'input' && queueRef.current) return cancelRun
       if (screen === 'done') return resetToInput
       return undefined
     }
     if (key === '↵') {
       if (screen === 'input') return () => handleUrlSubmit(urlInput)
       if (screen === 'picker') return () => handlePick({value: highlightRef.current})
-      if (screen === 'downloads')
-
-        return () => {
-
-          const hasActiveProbe = Array.from(items.values()).some(
-
-            item => item.status === 'probing' || item.status === 'picking' || item.status === 'queued',
-
-          )
-
-          if (!hasActiveProbe) setScreen('input')
-
-        }
+      if (screen === 'downloads') return () => {
+        if (!hasActiveProbe) setScreen('input')
+      }
       if (screen === 'done') return resetToInput
     }
     return undefined // ↑↓ / ↑ stay keyboard-only
@@ -990,6 +1061,18 @@ function AppContent({
           ) : clipboardAccepted ? (
             <Text color={theme.muted}>desde tu portapapeles — ↵ para bajarlo</Text>
           ) : null}
+          {/* REQ-par-025: cancelPendingPick sets stayOnInputRef so onAllDone never
+              yanks the user to a done screen — but the run KEEPS GOING, and when
+              it drains the summary was suppressed for good: the user came back to
+              the input and files had silently landed with no signal at all. Reuse
+              the doneInfo state that resetToInput already clears, so it can never
+              go stale across runs. */}
+          {!warning && doneInfo && (doneInfo.filepaths.length > 0 || doneInfo.errors.length > 0) && (
+            <Text color={doneInfo.cancelled ? theme.warning : doneSummary(doneInfo).errors.length > 0 ? theme.error : theme.success}>
+              {doneInfo.cancelled ? '✗ ' : '✓ '}
+              {doneSummary(doneInfo).heading.replace(/^[✓✗]\s*/, '')}
+            </Text>
+          )}
         </Box>
       )}
 
@@ -998,7 +1081,7 @@ function AppContent({
           <Box flexDirection="column" flexGrow={1} flexBasis={0} alignItems="center" justifyContent="center" paddingRight={3}>
             {/* wrapped by hand so continuation lines stay flush left —
                 ink's wrapping keeps the break's space as a 1-cell indent */}
-            {wrapText(pickerInfo.title ?? '', Math.max(10, contentWidth - 41)).map((line, index) => (
+            {wrapText(sanitizeAnsi(pickerInfo.title ?? ''), Math.max(10, contentWidth - 41)).map((line, index) => (
               <Text key={index} bold color={theme.emphasized}>
                 {line}
               </Text>
@@ -1050,34 +1133,50 @@ function AppContent({
               {Array.from(items.entries()).map(([itemId, item]) => (
                 <Box key={itemId} flexDirection="column" width={boxWidth}>
                   {item.status === 'downloading' && item.title ? (
-                    /* downloading: title + bar on the SAME line. */
-                    <Box justifyContent="space-between">
-                      <Text color={theme.muted}>
-                        {truncate(item.title.replace(/_/g, ' '), downloadTitleMax)}
-                      </Text>
-                      <Text>
-                        {item.progress?.totalBytes ? (
-                          <ProgressBar percent={item.progress.downloadedBytes / item.progress.totalBytes} width={progressBarWidth} />
-                        ) : item.progress ? (
-                          <Text color={theme.muted}>{indeterminateMeta(item.progress)}</Text>
-                        ) : (
-                          /* no bytes yet: pulse in the same per-status colour as
-                             the other active rows so the loader is consistent */
-                          <PulseDots color={rowColor(item.status)} />
-                        )}
-                      </Text>
+                    /* downloading: title + bar on the SAME line; the compact
+                       progress labels sit centered one row below (C9/C10/C11) —
+                       every downloading row is exactly two rows, so the list
+                       never jumps as values tick */
+                    <Box flexDirection="column" width={boxWidth}>
+                      <Box justifyContent="space-between">
+                        <Text color={theme.emphasized}>
+                          {truncate(item.title.replace(/_/g, ' '), downloadTitleMax)}
+                        </Text>
+                        <Text>
+                          {item.progress?.totalBytes ? (
+                            <ProgressBar percent={item.progress.downloadedBytes / item.progress.totalBytes} width={progressBarWidth} />
+                          ) : (
+                            /* no bytes yet (or estimate only): pulse in the same
+                               per-status colour as the other active rows so the
+                               loader is consistent */
+                            <PulseDots color={rowColor(item.status)} />
+                          )}
+                        </Text>
+                      </Box>
+                      {item.progress ? (
+                        <Box justifyContent="center">
+                          <Text color={theme.muted}>{downloadMeta(item.progress)}</Text>
+                        </Box>
+                      ) : null}
                     </Box>
-                  ) : item.status === 'probing' || item.status === 'processing' ? (
+                  ) : item.status === 'probing' ? (
                     /* probing: mirror the empty-state first loader — same accent
                        color, same centering — so it reads as one continuous
-                       pulse (no url, no text).
-                       processing (ffmpeg convert): same centered pulse, same
-                       accent — no url in the corner, no duplicated title — so the
-                       flow is resolution > download bar > pulse loader > "Tu
-                       archivo está en...", and the loader holds until done. */
+                       pulse (no url, no text). */
                     <Box alignItems="center" justifyContent="center" width={boxWidth}>
                       <Text color={theme.accent}>
                         <PulseDots color={theme.accent} />
+                      </Text>
+                    </Box>
+                  ) : item.status === 'processing' ? (
+                    /* C5: processing (ffmpeg merge) is a progress state with its
+                       own label — the probing-style silent pulse hid it behind
+                       the same loader as resolution, so the ffmpeg phase looked
+                       stalled. url + labeled pulse, like the other active rows. */
+                    <Box justifyContent="space-between">
+                      <Text color={theme.muted}>{truncate(item.url, downloadTitleMax)}</Text>
+                      <Text bold color={rowColor(item.status)}>
+                        <PulseDots color={rowColor(item.status)} /> {STATUS_LABEL.processing}
                       </Text>
                     </Box>
                   ) : (
@@ -1120,18 +1219,31 @@ function AppContent({
             <Text color={theme.muted}>{doneSummaryInfo.sub}</Text>
           </Text>
           <Gap />
-          {doneInfo.filepaths.map((filepath, index) => (
-            // two files may resolve to the same path (same title from different
-            // urls) — a unique key keeps the map stable
-            <Text key={`${filepath}-${index}`} color={theme.muted} dimColor>
-              {shortenPath(filepath, os.homedir(), 60)}
-            </Text>
-          ))}
+          {/* B6: errors come FIRST — they are the signal; filepaths are context */}
           {doneSummaryInfo.errors.map((error, index) => (
             <Text key={index} color={theme.error}>
-              ✗ {error}
+              ✗ {sanitizeAnsi(error)}
             </Text>
           ))}
+          {(() => {
+            // B6: cap the filepath list so a huge playlist run never pushes
+            // the summary off-screen — hidden count becomes the "+N más" tail
+            const {shown, hidden} = cappedFilepaths(doneInfo.filepaths, termRows)
+            return (
+              <>
+                {shown.map((filepath, index) => (
+                  // two files may resolve to the same path (same title from
+                  // different urls) — a unique key keeps the map stable
+                  <Text key={`${filepath}-${index}`} color={theme.muted} dimColor>
+                    {shortenPath(filepath, os.homedir(), 60)}
+                  </Text>
+                ))}
+                {hidden > 0 ? (
+                  <Text color={theme.muted}>+{hidden} más — revisá la carpeta de descargas</Text>
+                ) : null}
+              </>
+            )
+          })()}
         </Box>
       )}
 

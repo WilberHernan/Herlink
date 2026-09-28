@@ -8,12 +8,10 @@ import {
   findFfmpeg,
   isPlaylistInfo,
   probe,
-  type DownloadArgs,
   type DownloadChoice,
   type DownloadHandlers,
   type DownloadProgress,
   type FfmpegStatus,
-  type ProbeResult,
   type VideoInfo,
 } from './ytdlp.js'
 import {
@@ -29,9 +27,27 @@ export type Outcome = {filepaths?: string[]; errors?: string[]; cancelled?: bool
 // audio-only once — a fresh extraction cannot fix them (D-DRM)
 const AUDIO_FALLBACK_RE = /403|DRM|unable to download video data|protected/i
 
+// B3: above this per-entry window a playlist download falls back to the single
+// whole-playlist yt-dlp pass (D13) — 500 fresh extractions would take hours
+// and hammer the extractor
+const PLAYLIST_ENTRY_WINDOW_LIMIT = 500
+
 /** Real timeout-based backoff wait; tests inject a no-op via QueueDeps.sleep. */
-function sleepMs(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms))
+function sleepMs(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.resolve()
+  return new Promise(resolve => {
+    const onAbort = () => {
+      clearTimeout(id)
+      resolve()
+    }
+    const id = setTimeout(() => {
+      // LOW-3: natural resolve must release the abort listener — leaving it
+      // {once:true} leaks one listener per sleep call until the signal aborts
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal?.addEventListener('abort', onAbort, {once: true})
+  })
 }
 
 /** Expand a playlist url into per-entry queue items, 1-based (D8). */
@@ -45,7 +61,7 @@ export type QueueDeps = {
   download?: typeof download
   findFfmpeg?: typeof findFfmpeg
   /** Backoff wait between retries; tests inject a no-op to keep suites fast. */
-  sleep?: (ms?: number) => Promise<void>
+  sleep?: (ms?: number, signal?: AbortSignal) => Promise<void>
 }
 
 export type QueueRunOptions = {
@@ -54,6 +70,7 @@ export type QueueRunOptions = {
   ffmpeg: FfmpegStatus
   resume?: boolean
   cookies?: string
+  cookiesFromBrowser?: string
   embedMetadata?: boolean
   subs?: string
   /** --no-update into probe/download argv: suppress yt-dlp's stale warning (REQ-022). */
@@ -123,15 +140,26 @@ export async function runItem(
   }
   let info: VideoInfo
   try {
-    const result = await doProbe(opts.ytdlp, item.url, signal, opts.cookies, opts.noUpdate, {
-      retries: opts.retries,
-      fragmentRetries: opts.fragmentRetries,
-      retrySleep: opts.retrySleep,
-      socketTimeout: opts.socketTimeout,
-      downloadArchive: opts.downloadArchive,
-      breakOnExisting: opts.breakOnExisting,
-    })
+    const result = await doProbe(
+      opts.ytdlp,
+      item.url,
+      signal,
+      opts.cookies,
+      opts.noUpdate,
+      {
+        retries: opts.retries,
+        fragmentRetries: opts.fragmentRetries,
+        retrySleep: opts.retrySleep,
+        socketTimeout: opts.socketTimeout,
+        downloadArchive: opts.downloadArchive,
+        breakOnExisting: opts.breakOnExisting,
+      },
+      opts.cookiesFromBrowser,
+    )
     info = result.info
+    // B1: probe writes a temp infoJson; downstream always re-extracts, so
+    // clean it up to avoid /tmp pile-up on long runs.
+    void fs.rm(result.infoJsonPath, {force: true}).catch(() => {})
   } catch (error) {
     if (signal?.aborted) {
       cancelled = true
@@ -191,6 +219,7 @@ export async function runItem(
       ffmpeg: opts.ffmpeg,
       resume: opts.resume,
       cookies: opts.cookies,
+      cookiesFromBrowser: opts.cookiesFromBrowser,
       embedMetadata: opts.embedMetadata,
       subs: opts.subs,
       noUpdate: opts.noUpdate,
@@ -201,16 +230,15 @@ export async function runItem(
       downloadArchive: opts.downloadArchive,
       breakOnExisting: opts.breakOnExisting,
     }
-    if (typeof count === 'number' && count > 0) {
+    if (typeof count === 'number' && count > 0 && count <= PLAYLIST_ENTRY_WINDOW_LIMIT) {
       for (let i = 1; i <= count; i++) {
         if (signal?.aborted) {
           cancelled = true
           break
         }
         try {
-          filepaths.push(
-            await doDownload({...entryBase, url: item.url, playlist: true, playlistIndex: i}, handlers, signal),
-          )
+          const filepath = await doDownload({...entryBase, url: item.url, playlist: true, playlistIndex: i}, handlers, signal)
+          if (filepath) filepaths.push(filepath)
         } catch (error) {
           if (signal?.aborted) {
             cancelled = true
@@ -221,7 +249,7 @@ export async function runItem(
         }
       }
     } else {
-      // D13: playlist_count unknown — single yt-dlp run with --ignore-errors/--ignore-no-formats-error
+      // D13: playlist_count unknown — single yt-dlp run with --no-abort-on-error
       // (buildDownloadArgs), so one removed/unavailable entry is skipped instead
       // of aborting the whole playlist. Collect every printed filepath and each
       // skipped-entry ERROR so valid entries count and skips surface as errors.
@@ -262,6 +290,10 @@ export async function runItem(
     ffmpeg: opts.ffmpeg,
     resume: opts.resume,
     cookies: opts.cookies,
+    // A2: --cookies-from-browser silently dropped on retries and the DRM
+    // fallback (it lived only on the first attempt) — the ekspresjon cookie
+    // flag is part of the effective auth surface, keep it on every extraction
+    cookiesFromBrowser: opts.cookiesFromBrowser,
     embedMetadata: opts.embedMetadata,
     subs: opts.subs,
     noUpdate: opts.noUpdate,
@@ -274,16 +306,44 @@ export async function runItem(
   }
   try {
     // always re-extract — probe's infoJsonPath URLs expire before download starts
-    filepaths.push(
-      await doDownload(
+    const filepath = await doDownload(
         {...base, url: item.url, ...(item.playlistIndex ? {playlistIndex: item.playlistIndex} : {})},
         handlers,
         signal,
-      ),
-    )
+      )
+      if (filepath) filepaths.push(filepath)
   } catch (error) {
     if (signal?.aborted) {
       cancelled = true
+      return {filepaths, errors, cancelled}
+    }
+    const firstMessage = error instanceof Error ? error.message : String(error)
+    if (choice.kind === 'video' && AUDIO_FALLBACK_RE.test(firstMessage)) {
+      // MED-3: DRM is permanent on the FIRST failure too — a fresh extraction
+      // cannot fix it, so skip the backoff/retry loop entirely and fall back
+      // to audio-only right away (the retry-loop check below stays for the
+      // later-failure case)
+      hooks.onAudioFallback?.()
+      try {
+        const drmPath = await doDownload(
+          {
+            ...base,
+            url: item.url,
+            choice: audioFallbackChoice(info, opts.ffmpeg),
+            ...(item.playlistIndex ? {playlistIndex: item.playlistIndex} : {}),
+          },
+          handlers,
+          signal,
+        )
+        if (drmPath) filepaths.push(drmPath)
+      } catch (audioError) {
+        if (signal?.aborted) {
+          cancelled = true
+          return {filepaths, errors, cancelled}
+        }
+        const message = audioError instanceof Error ? audioError.message : String(audioError)
+        return {filepaths, errors: [...errors, ...(firstMessage ? [firstMessage] : []), message], cancelled}
+      }
       return {filepaths, errors, cancelled}
     }
     // transient network/server error — retry with a fresh extraction and
@@ -302,19 +362,18 @@ export async function runItem(
       }
       hooks.onRetry?.()
       // exponential backoff BEFORE this fresh extraction — let a short cut recover
-      await doSleep(baseWait * 2 ** attempt)
+      await doSleep(baseWait * 2 ** attempt, signal)
       if (signal?.aborted) {
         cancelled = true
         return {filepaths, errors, cancelled}
       }
       try {
-        filepaths.push(
-          await doDownload(
-            {...base, url: item.url, ...(item.playlistIndex ? {playlistIndex: item.playlistIndex} : {})},
-            handlers,
-            signal,
-          ),
+        const retryPath = await doDownload(
+          {...base, url: item.url, ...(item.playlistIndex ? {playlistIndex: item.playlistIndex} : {})},
+          handlers,
+          signal,
         )
+        if (retryPath) filepaths.push(retryPath)
         return {filepaths, errors, cancelled}
       } catch (retryError) {
         if (signal?.aborted) {
@@ -334,8 +393,7 @@ export async function runItem(
     if (drmMessage !== undefined) {
       hooks.onAudioFallback?.()
       try {
-        filepaths.push(
-          await doDownload(
+        const drmPath = await doDownload(
             {
               ...base,
               url: item.url,
@@ -344,8 +402,8 @@ export async function runItem(
             },
             handlers,
             signal,
-          ),
-        )
+          )
+          if (drmPath) filepaths.push(drmPath)
       } catch (error3) {
         if (signal?.aborted) {
           cancelled = true
@@ -422,6 +480,7 @@ export type ParallelQueueOptions = {
   ffmpeg: FfmpegStatus
   resume?: boolean
   cookies?: string
+  cookiesFromBrowser?: string
   embedMetadata?: boolean
   subs?: string
   noUpdate?: boolean
@@ -454,6 +513,8 @@ export type ParallelQueue = {
   start: (item: QueueItem) => string
   /** Abort every running item; queued items never start; outcome marked cancelled (REQ-par-010/011). */
   cancelAll: () => void
+  /** Abort one item by id, leaving siblings running; the outcome is NOT marked cancelled (REQ-par-023). */
+  cancelItem: (itemId: string) => void
   /** Partial aggregation of settled items, for early-exit reporting (REQ-par-019). */
   currentOutcome: () => DoneInfo
   /** True while any item is running or queued. */
@@ -475,7 +536,7 @@ type ParallelQueueEntry = {item: QueueItem; itemId: string; controller: AbortCon
  * leaves nothing behind for a later runQueue run (REQ-par-022 s2).
  */
 export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
-  const cap = opts.cap ?? 3
+  const cap = Math.max(1, opts.cap ?? 3)
   const active = new Set<string>()
   const queue: ParallelQueueEntry[] = []
   // every live item (queued or running) so cancelAll can abort all of them
@@ -493,6 +554,7 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
     ffmpeg: opts.ffmpeg,
     resume: opts.resume,
     cookies: opts.cookies,
+    cookiesFromBrowser: opts.cookiesFromBrowser,
     embedMetadata: opts.embedMetadata,
     subs: opts.subs,
     noUpdate: opts.noUpdate,
@@ -557,16 +619,42 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
         controllers.delete(entry.itemId)
         pump()
       }
-    })()
+    })().catch(error => {
+        // last-resort: pump() in finally threw or the catch block itself threw
+        active.delete(entry.itemId)
+        controllers.delete(entry.itemId)
+        const message = error instanceof Error ? error.message : String(error)
+        if (!outcome.errors.includes(message)) outcome.errors.push(message)
+      })
   }
 
   // start the queue head while slots are free — the slot-freeing trigger after
   // every task settle (D3)
   function pump(): void {
-    while (active.size < cap && queue.length > 0) {
-      runTask(queue.shift()!)
+    try {
+      while (active.size < cap && queue.length > 0) {
+        const entry = queue.shift()!
+        try {
+          runTask(entry)
+        } catch (error) {
+          outcome.errors.push(error instanceof Error ? error.message : String(error))
+          active.delete(entry.itemId)
+          controllers.delete(entry.itemId)
+        }
+      }
+    } catch (error) {
+      // the drain loop itself broke, not a single item — record it so the done
+      // screen shows the run was cut short (REQ-par-016) instead of the failure
+      // vanishing into an empty catch
+      outcome.errors.push(error instanceof Error ? error.message : String(error))
     }
-    checkDrained()
+    try {
+      checkDrained()
+    } catch {
+      // a throwing onAllDone is a UI-callback bug, deliberately swallowed: the
+      // items already settled and the outcome was already delivered, so pushing
+      // it onto errors would render a successful run as a failure (C2)
+    }
   }
 
   // onAllDone fires exactly once when nothing runs and no picker is open —
@@ -590,12 +678,39 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
     return itemId
   }
 
+  /**
+   * Abort one item, leaving its siblings running (REQ-par-023).
+   *
+   * cancelAll is the pool's only cancel, so a user with ten links who wants to
+   * drop the one broken download has no way to express it. The split mirrors
+   * cancelAll exactly: a never-started item is removed from the FIFO so pump()
+   * can never reach it, while a running one is only signalled and settles
+   * through runTask's own terminal emit — emitting 'cancelled' here as well
+   * would be cancelled → cancelled, which itemStateTransition rejects
+   * (VALID_TRANSITIONS[cancelled] is empty).
+   */
+  function cancelItem(itemId: string): void {
+    if (outcome.cancelled) return
+    const index = queue.findIndex(entry => entry.itemId === itemId)
+    if (index !== -1) {
+      queue.splice(index, 1)
+      opts.onItemState(itemId, 'cancelled')
+    }
+    controllers.get(itemId)?.abort()
+    // dropping the last queued item can empty the pool without pump() running
+    checkDrained()
+  }
+
   function cancelAll(): void {
     if (outcome.cancelled) return
     outcome.cancelled = true
     outcome.aborted = true
-    // queued items never start (REQ-par-010); aborting their controllers too
-    // guarantees nothing can begin after this point
+    // queued items never start (REQ-par-010) — mark them cancelled for the UI
+    // and abort their controllers too, so nothing can begin after this point
+    for (const {itemId, controller} of queue) {
+      opts.onItemState(itemId, 'cancelled')
+      controller.abort()
+    }
     queue.splice(0)
     for (const controller of controllers.values()) controller.abort()
   }
@@ -614,7 +729,7 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
     return pendingPicks
   }
 
-  return {start, cancelAll, currentOutcome, hasActive, pendingPicks: pendingPicksCount}
+  return {start, cancelAll, cancelItem, currentOutcome, hasActive, pendingPicks: pendingPicksCount}
 }
 
 export type ScriptableOptions = {
@@ -622,6 +737,7 @@ export type ScriptableOptions = {
   scriptable: 'best' | 'mp3'
   resume?: boolean
   cookies?: string
+  cookiesFromBrowser?: string
   embedMetadata?: boolean
   subs?: string
   /** --no-update into probe/download argv (REQ-022). */
@@ -660,6 +776,7 @@ export async function runScriptable(
       ffmpeg,
       resume: opts.resume,
       cookies: opts.cookies,
+      cookiesFromBrowser: opts.cookiesFromBrowser,
       embedMetadata: opts.embedMetadata,
       subs: opts.subs,
       noUpdate: opts.noUpdate,

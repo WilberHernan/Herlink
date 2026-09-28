@@ -265,8 +265,8 @@ test('runQueue falls back to audio-only once when the video stream is DRM-blocke
       sleep: async () => {},
     },
   )
-  assert.deepEqual(attempts, ['video', 'video', 'audio'], 'first attempt + retry + audio fallback')
-  assert.equal(retries, 1, 'the fresh-extraction retry must fire before the fallback')
+  assert.deepEqual(attempts, ['video', 'audio'], 'a first-failure DRM must skip the retry and fall back to audio (MED-3)')
+  assert.equal(retries, 0, 'no fresh-extraction retry before the DRM fallback (MED-3)')
   assert.equal(audioFallbacks, 1, 'onAudioFallback must fire exactly once')
   assert.deepEqual(outcome.filepaths, ['/tmp/Downloads/audio.m4a'])
   assert.equal(outcome.errors.length, 0)
@@ -438,7 +438,7 @@ test('runQueue keeps downloaded files and surfaces skipped-entry errors in a D13
       }),
       download: async (opts: DownloadArgs & {ytdlp: string}, handlers) => {
         seen = opts
-        // --ignore-errors single run: 2 entries landed, 1 was removed — the
+        // --no-abort-on-error single run: 2 entries landed, 1 was removed — the
         // removed entry must NOT abort the run (the D13 regression)
         handlers.onFile?.('/tmp/Downloads/entry-1.mp4')
         handlers.onFile?.('/tmp/Downloads/entry-2.mp4')
@@ -489,7 +489,7 @@ test('runScriptable creates the outDir, downloads with the best choice, and prin
       {outDir, scriptable: 'best'},
       {
         probe: async () => ({info: info(), infoJsonPath: '/tmp/info.json'}),
-        download: async (opts: DownloadArgs & {ytdlp: string}) => path.join(outDir, 'v.mp4'),
+        download: async (_opts: DownloadArgs & {ytdlp: string}) => path.join(outDir, 'v.mp4'),
         findFfmpeg: async () => ({available: false}),
       },
     )
@@ -878,7 +878,7 @@ test('parallelQueue cancelAll aborts running items, queued never start, cleanup 
         fs.writeFileSync(`${dest}.part`, 'partial')
         fs.writeFileSync(`${dest}.ytdl`, 'meta')
         running.push({url: opts.url, signal, dest})
-        return new Promise<string>((resolve, reject) => {
+        return new Promise<string>((_resolve, reject) => {
           signal?.addEventListener('abort', () => {
             markAbortHandled()
             reject(new Error('Descarga cancelada.'))
@@ -916,6 +916,96 @@ test('parallelQueue cancelAll aborts running items, queued never start, cleanup 
   } finally {
     fs.rmSync(tmp, {recursive: true, force: true})
   }
+})
+
+test('parallelQueue cancelItem aborts only the named item, leaving siblings running (REQ-par-023)', async () => {
+  const gates = new Map<string, Deferred<string>>()
+  const aborted: string[] = []
+  const settled: Array<[string, string]> = []
+  const queue = makeParallelQueue(
+    {
+      probe: async (_ytdlp, url) => ({info: info(url), infoJsonPath: path.join(os.tmpdir(), 'i.json')}),
+      download: (opts: DownloadArgs & {ytdlp: string}, _handlers, signal) => {
+        const gate = deferred<string>()
+        gates.set(opts.url, gate)
+        return new Promise<string>((resolve, reject) => {
+          signal?.addEventListener('abort', () => {
+            aborted.push(opts.url)
+            reject(new Error('Descarga cancelada.'))
+          })
+          gate.promise.then(resolve, reject)
+        })
+      },
+    },
+    {onItemState: (itemId, status) => settled.push([itemId, status])},
+  )
+
+  // ids are whatever start() hands back — cancelItem keys on them, never on a URL
+  const bId = queue.start({url: 'https://b.example/v'})
+  const aId = queue.start({url: 'https://a.example/v'})
+  await flush()
+  assert.equal(gates.size, 2, 'both items must be in flight before the cancel')
+
+  queue.cancelItem(aId)
+  await flush()
+  assert.deepEqual(aborted, ['https://a.example/v'], 'only the named item is signalled')
+  assert.equal(aborted.includes('https://b.example/v'), false, 'a sibling must never be aborted')
+
+  // the sibling was never touched and completes on its own gate
+  gates.get('https://b.example/v')!.resolve('/tmp/b.mp4')
+  await flush()
+
+  const outcome = queue.currentOutcome()
+  assert.deepEqual(outcome.filepaths, ['/tmp/b.mp4'], "the cancelled item's file is not collected")
+  assert.equal(outcome.cancelled, false, 'cancelling one item must NOT mark the run cancelled')
+  assert.equal(outcome.errors.length, 0, 'a cancelled item reports no error (A1)')
+  assert.equal(queue.hasActive(), false, 'the pool drains once the sibling finishes')
+  const aStates = settled.filter(([id]) => id === aId).map(([, status]) => status)
+  assert.equal(aStates.at(-1), 'cancelled', `the cancelled row ends on cancelled, got ${aStates.join(' -> ')}`)
+  assert.equal(aStates.includes('error'), false, 'a cancel must never render as error')
+  assert.equal(
+    settled.filter(([id]) => id === bId).map(([, status]) => status).at(-1),
+    'done',
+    'the sibling still completes normally',
+  )
+})
+
+test('parallelQueue cancelItem on a still-queued item removes it so pump never starts it (REQ-par-023)', async () => {
+  const started: string[] = []
+  const states: Array<[string, string]> = []
+  // held open so the first item stays in flight and the second stays queued —
+  // an immediately-resolving download would drain the pool and start both
+  const firstGate = deferred<string>()
+  const queue = makeParallelQueue(
+    {
+      probe: async (_ytdlp, url) => ({info: info(url), infoJsonPath: path.join(os.tmpdir(), 'i.json')}),
+      download: async (opts: DownloadArgs & {ytdlp: string}) => {
+        started.push(opts.url)
+        return opts.url === 'https://a.example/v' ? firstGate.promise : '/tmp/x.mp4'
+      },
+    },
+    {cap: 1, onItemState: (itemId, status) => states.push([itemId, status])},
+  )
+
+  // cap 1 → the second item is still queued while the first is held open
+  queue.start({url: 'https://a.example/v'})
+  const second = queue.start({url: 'https://b.example/v'})
+  await flush()
+  assert.deepEqual(started, ['https://a.example/v'], 'only the first item started')
+
+  queue.cancelItem(second)
+  await flush()
+  assert.deepEqual(started, ['https://a.example/v'], 'a cancelled queued item must never start')
+  assert.deepEqual(
+    states.filter(([id]) => id === second).map(([, status]) => status),
+    ['queued', 'cancelled'],
+    'the queued row is painted cancelled immediately',
+  )
+
+  firstGate.resolve('/tmp/a.mp4')
+  await flush()
+  assert.deepEqual(queue.currentOutcome().filepaths, ['/tmp/a.mp4'], 'the survivor still collects its file')
+  assert.equal(queue.hasActive(), false, 'removing the last queued item must not strand the pool')
 })
 
 test('parallelQueue honors a custom cap — 4 items, cap 2: never more than 2 concurrent, FIFO order (REQ-par-002)', async () => {
@@ -1092,6 +1182,29 @@ test('parallelQueue fires onAllDone exactly once when drained, aggregating every
   assert.equal(doneCalls.length, 1, 'onAllDone must never fire twice for one queue')
 })
 
+test('parallelQueue: a throwing onAllDone is swallowed by the pump — no unhandled rejection leaks (C2)', async () => {
+  let doneFired = false
+  const queue = makeParallelQueue(
+    {
+      probe: async () => ({info: info(), infoJsonPath: '/tmp/info.json'}),
+      download: async () => '/tmp/a.mp4',
+    },
+    {
+      onAllDone: () => {
+        doneFired = true
+        throw new Error('onAllDone boom')
+      },
+    },
+  )
+  queue.start({url: 'https://a.example/v'})
+  await flush()
+  assert.equal(doneFired, true, 'onAllDone must still fire (then throw)')
+  assert.equal(queue.hasActive(), false, 'the pool must drain despite the throw')
+  const outcome = queue.currentOutcome()
+  assert.deepEqual(outcome.filepaths, ['/tmp/a.mp4'], 'the item result must survive the onAllDone throw')
+  assert.equal(outcome.errors.length, 0, 'the onAllDone throw must not pollute item-level errors')
+})
+
 test('parallelQueue defers onAllDone while a pick pends, firing after the pick settles with its result (REQ-par-017)', async () => {
   let resolvePick!: (value: DownloadChoice | 'cancel') => void
   const pick = new Promise<DownloadChoice | 'cancel'>(resolve => {
@@ -1170,6 +1283,54 @@ test('parallelQueue defers done while a pick pends and drains after the picker c
   assert.equal(doneCalls.length, 1, 'done must fire after the picker cancels the pending item')
   assert.deepEqual(doneCalls[0]!.filepaths, ['a.mp4', 'c.mp4'])
   assert.equal(doneCalls[0]!.cancelled, false, 'an item-level cancel must not mark the whole run cancelled')
+})
+
+// H2 regression (queue-side invariant): after a picker-cancel returns the user
+// to input (stayOnInputRef=true), a sibling item reaching picking must not
+// park the run on an invisible picker.  The app fix always renders the next
+// picker (so its choiceFor resolves), but the queue must also drain whenever
+// picker promises settle in ANY order — here: ESC on item A, then item B's
+// picker settles immediately (cancelled before it ever downloads).
+test('parallelQueue drains when a picker cancel is followed by an auto-cancel on the next picker (H2 regression)', async () => {
+  let resolveAPick!: (value: DownloadChoice | 'cancel') => void
+  const aPick = new Promise<DownloadChoice | 'cancel'>(resolve => {
+    resolveAPick = resolve
+  })
+  const doneCalls: DoneInfo[] = []
+  const queue = makeParallelQueue(
+    {
+      probe: async (_ytdlp, url) => ({info: info(url), infoJsonPath: `/tmp/${url}.json`}),
+      download: async (opts: DownloadArgs & {ytdlp: string}) => {
+        return opts.url.includes('a.example') ? 'a.mp4' : 'b.mp4'
+      },
+    },
+    {
+      choiceFor: videoInfo =>
+        // item A: deferred picker (user sees it, then ESCs)
+        videoInfo.title === 'https://a.example/v' ? aPick
+        // item B: auto-cancel (simulates app fix: user went home,
+        // next picker resolves immediately without rendering)
+        : 'cancel',
+      onAllDone: done => doneCalls.push(done),
+    },
+  )
+  queue.start({url: 'https://a.example/v'})
+  queue.start({url: 'https://b.example/v'})
+  await flush()
+  assert.equal(queue.pendingPicks(), 1, 'a picker must be open for item A')
+  assert.equal(doneCalls.length, 0, 'done must defer while pickers are open')
+
+  // item B's picker auto-resolves immediately (H2 app fix behavior)
+  await flush()
+
+  // A's picker is still open — only cancel A now
+  resolveAPick('cancel')
+  await flush()
+  assert.equal(queue.pendingPicks(), 0)
+  assert.equal(doneCalls.length, 1, 'onAllDone must fire after all pickers resolve')
+  // both items were cancelled (A by ESC, B by auto-cancel) — no downloads
+  assert.deepEqual(doneCalls[0]!.filepaths, [])
+  assert.equal(doneCalls[0]!.cancelled, false, 'item-level cancels must not mark the whole run cancelled')
 })
 
 test('parallelQueue playlist holds exactly 1 slot, entries sequential, queued videos start mid-iteration (REQ-par-012/013)', async () => {
@@ -1286,4 +1447,136 @@ test('parallelQueue aggregates every item error, not only the first (REQ-par-016
   assert.ok(outcome.errors.some(error => error.includes('c roto')))
   assert.equal(doneCalls.length, 1)
   assert.equal(doneCalls[0]!.errors.length, 2, 'done must carry every error, not only errors[0]')
+})
+
+test('parallelQueue clamps cap 0 to 1 — never runs with zero concurrency (C5)', async () => {
+  const urls = ['https://a.example/v', 'https://b.example/v', 'https://c.example/v']
+  const started: string[] = []
+  const gates = new Map<string, Deferred<string>>()
+  let inFlight = 0
+  let maxInFlight = 0
+  const queue = makeParallelQueue(
+    {
+      probe: async (_ytdlp, url) => ({info: info(url), infoJsonPath: `/tmp/${url}.json`}),
+      download: (opts: DownloadArgs & {ytdlp: string}) => {
+        started.push(opts.url)
+        inFlight++
+        maxInFlight = Math.max(maxInFlight, inFlight)
+        const gate = deferred<string>()
+        gates.set(opts.url, gate)
+        return gate.promise.then(fp => {
+          inFlight--
+          return fp
+        })
+      },
+    },
+    {cap: 0},
+  )
+  for (const url of urls) queue.start({url})
+  await flush()
+  assert.deepEqual(started, urls.slice(0, 1), 'cap 0 must be clamped to a single concurrent item (C5)')
+  gates.get(urls[0])!.resolve('/tmp/Downloads/a.mp4')
+  await flush()
+  gates.get(urls[1])!.resolve('/tmp/Downloads/b.mp4')
+  await flush()
+  gates.get(urls[2])!.resolve('/tmp/Downloads/c.mp4')
+  await flush()
+  assert.equal(maxInFlight, 1, 'never more than 1 item in flight with cap 0')
+  assert.deepEqual(queue.currentOutcome().filepaths, [
+    '/tmp/Downloads/a.mp4',
+    '/tmp/Downloads/b.mp4',
+    '/tmp/Downloads/c.mp4',
+  ])
+  assert.equal(queue.hasActive(), false)
+})
+
+test('runQueue falls back to a single whole-playlist run past the 500-entry window (B3)', async () => {
+  const calls: Array<{playlist: boolean; playlistIndex?: number}> = []
+  const outcome = await runQueue(
+    [{url: 'https://example.com/huge-pl'}],
+    {ytdlp: 'yt-dlp', outDir: '/tmp/Downloads', ffmpeg: {available: false}, choiceFor: () => playlistChoice},
+    {
+      probe: async () => ({
+        info: {title: 'pl', playlist_id: 'PL123', playlist_count: 501},
+        infoJsonPath: '/tmp/info.json',
+      }),
+      download: async (opts: DownloadArgs & {ytdlp: string}, handlers) => {
+        calls.push({playlist: opts.playlist ?? false, playlistIndex: opts.playlistIndex})
+        // whole-run branch collects filepaths via onFile, like the D13 path
+        handlers.onFile?.('/tmp/Downloads/all.mp4')
+        return '/tmp/Downloads/all.mp4'
+      },
+    },
+  )
+  assert.equal(calls.length, 1, 'beyond the window the playlist must download in ONE whole-run (B3)')
+  assert.equal(calls[0]!.playlist, true)
+  assert.equal(calls[0]!.playlistIndex, undefined, 'no per-entry download may start past the window')
+  assert.deepEqual(outcome.filepaths, ['/tmp/Downloads/all.mp4'])
+})
+
+test('runQueue removes the probe tmpfile after the item settles (B1)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-info-'))
+  const infoJsonPath = path.join(dir, 'probe-info.json')
+  fs.writeFileSync(infoJsonPath, '{"title":"x"}')
+  const outcome = await runQueue(
+    [{url: 'https://example.com/v'}],
+    {ytdlp: 'yt-dlp', outDir: '/tmp/Downloads', ffmpeg: {available: false}, choiceFor: () => choice},
+    {
+      probe: async () => ({info: info(), infoJsonPath}),
+      download: async () => '/tmp/Downloads/video.mp4',
+    },
+  )
+  assert.deepEqual(outcome.filepaths, ['/tmp/Downloads/video.mp4'])
+  // the rm is fire-and-forget — poll briefly instead of asserting on the same tick
+  const deadline = Date.now() + 2000
+  while (fs.existsSync(infoJsonPath) && Date.now() < deadline) await new Promise(r => setTimeout(r, 10))
+  assert.equal(fs.existsSync(infoJsonPath), false, 'the probe tmpfile must be cleaned up after the run (B1)')
+})
+
+test('parallelQueue cancelAll settles a pending retry-backoff sleep immediately (B4)', async () => {
+  const queue = makeParallelQueue(
+    {
+      probe: async () => ({info: info(), infoJsonPath: '/tmp/info.json'}),
+      download: async () => {
+        throw new Error('transient network cut')
+      },
+    },
+    {cap: 1},
+  )
+  queue.start({url: 'https://a.example/v'})
+  await flush()
+  // first attempt failed — the retry loop is inside the 1s exponential backoff sleep
+  const deadline = Date.now() + 2000
+  queue.cancelAll()
+  while (queue.hasActive() && Date.now() < deadline) await flush()
+  assert.equal(queue.hasActive(), false, 'cancelAll must settle the run while the retry is still sleeping (B4)')
+  assert.equal(queue.currentOutcome().cancelled, true)
+})
+
+test('runQueue threads cookiesFromBrowser into probe and download — never dropped (A2)', async () => {
+  let probeBrowser: string | undefined
+  let downloadBrowser: string | undefined
+  const outcome = await runQueue(
+    [{url: 'https://example.com/v'}],
+    {
+      ytdlp: 'yt-dlp',
+      outDir: '/tmp/Downloads',
+      ffmpeg: {available: false},
+      choiceFor: () => choice,
+      cookiesFromBrowser: 'chrome',
+    },
+    {
+      probe: async (_ytdlp, _url, _signal, _cookies, _noUpdate, _extra, cookiesFromBrowser) => {
+        probeBrowser = cookiesFromBrowser
+        return {info: info(), infoJsonPath: '/tmp/info.json'}
+      },
+      download: async (opts: DownloadArgs & {ytdlp: string}) => {
+        downloadBrowser = opts.cookiesFromBrowser
+        return '/tmp/Downloads/video.mp4'
+      },
+    },
+  )
+  assert.equal(outcome.filepaths.length, 1)
+  assert.equal(probeBrowser, 'chrome', 'probe must receive --cookies-from-browser')
+  assert.equal(downloadBrowser, 'chrome', 'the single-video base must carry --cookies-from-browser (A2)')
 })

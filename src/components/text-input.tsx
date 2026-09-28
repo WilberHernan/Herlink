@@ -1,4 +1,4 @@
-import React, {useRef, useState} from 'react'
+import {useRef, useState} from 'react'
 import {Text, useInput} from 'ink'
 import {stripMouseReports} from '../lib/use-mouse-click.js'
 import {useTheme} from '../theme.js'
@@ -30,6 +30,73 @@ const wordRight = (text: string, from: number) => {
   while (i < text.length && !/\w/.test(text[i]!)) i++
   while (i < text.length && /\w/.test(text[i]!)) i++
   return i
+}
+
+export {wordLeft, wordRight}
+
+/**
+ * One ↑/↓ step through the recall list, as a pure decision.
+ *
+ * Extracted for the same reason deriveScrollIndex is pure in ScrollableList:
+ * Ink's useInput only activates against a real raw-mode stdin, so a component
+ * test cannot drive these keys. The arithmetic is the part worth pinning —
+ * newest-first ordering, the draft hand-back on ↓ past the newest entry, and
+ * the no-op at both ends.
+ */
+export type HistoryStep = {
+  /** New position, or null when ↓ has walked back off the list into the draft. */
+  pos: number | null
+  /** Restore the saved draft instead of history[pos] (↓ past the newest entry). */
+  restoreDraft: boolean
+  /** Snapshot the current value as the draft first (↑ leaving a fresh edit). */
+  captureDraft: boolean
+}
+
+export function historyStep(
+  pos: number | null,
+  direction: 'up' | 'down',
+  historyLength: number,
+): HistoryStep | undefined {
+  if (historyLength === 0) return undefined
+  if (direction === 'up') {
+    const next = pos === null ? 0 : Math.min(pos + 1, historyLength - 1)
+    if (next === pos) return undefined // already at the oldest entry
+    return {pos: next, restoreDraft: false, captureDraft: pos === null}
+  }
+  if (pos === null) return undefined // not walking history, ↓ is a no-op
+  const next = pos - 1
+  return {pos: next < 0 ? null : next, restoreDraft: next < 0, captureDraft: false}
+}
+
+/** The text/history range a kill key removes. `selection` wins over the cursor. */
+export function killRange(
+  kind: 'line-start' | 'line-end' | 'word',
+  text: string,
+  cursor: number,
+  selection: [number, number] | null,
+): {start: number; end: number} {
+  if (kind === 'line-start') return {start: 0, end: selection ? selection[1] : cursor}
+  if (kind === 'line-end') return {start: selection ? selection[0] : cursor, end: text.length}
+  return {start: wordLeft(text, selection ? selection[0] : cursor), end: selection ? selection[1] : cursor}
+}
+
+/**
+ * A paste only auto-submits when it lands in an empty field and is more than
+ * one character, and it is accepted if EITHER the whole trimmed value or ANY
+ * whitespace-separated token is a url — so "url1 url2" and a mixed
+ * valid+invalid paste both reach the validated submit path (H-3).
+ */
+export function shouldAutoSubmit(
+  previousValue: string,
+  pasted: string,
+  nextValue: string,
+  isUrl: (value: string) => boolean,
+): boolean {
+  if (pasted.length <= 1) return false
+  if (previousValue !== '') return false
+  const trimmed = nextValue.trim()
+  if (isUrl(trimmed)) return true
+  return trimmed.split(/\s+/).filter(Boolean).some(token => isUrl(token))
 }
 
 /**
@@ -84,6 +151,7 @@ export function TextInput({
   }
 
   const removeRange = (start: number, end: number) => edit(value.slice(0, start) + value.slice(end), start)
+  const removeSpan = (span: {start: number; end: number}) => removeRange(span.start, span.end)
 
   useInput((input, key) => {
     if (key.return) {
@@ -101,18 +169,11 @@ export function TextInput({
     }
 
     if (key.upArrow || key.downArrow) {
-      if (history.length === 0) return
-      if (key.upArrow) {
-        if (historyPos === null) draftRef.current = value
-        const next = historyPos === null ? 0 : Math.min(historyPos + 1, history.length - 1)
-        if (next === historyPos) return
-        setHistoryPos(next)
-        recall(history[next]!)
-      } else if (historyPos !== null) {
-        const next = historyPos - 1
-        setHistoryPos(next < 0 ? null : next)
-        recall(next < 0 ? draftRef.current : history[next]!)
-      }
+      const step = historyStep(historyPos, key.upArrow ? 'up' : 'down', history.length)
+      if (!step) return
+      if (step.captureDraft) draftRef.current = value
+      setHistoryPos(step.pos)
+      recall(step.restoreDraft ? draftRef.current : history[step.pos!]!)
       return
     }
 
@@ -140,12 +201,9 @@ export function TextInput({
     if (key.ctrl) {
       if (input === 'a') return place(0)
       if (input === 'e') return place(value.length)
-      if (input === 'u') return removeRange(0, selection ? selection[1] : cursor)
-      if (input === 'k') return removeRange(selection ? selection[0] : cursor, value.length)
-      if (input === 'w') {
-        const end = selection ? selection[1] : cursor
-        return removeRange(wordLeft(value, selection ? selection[0] : cursor), end)
-      }
+      if (input === 'u') return removeSpan(killRange('line-start', value, cursor, selection))
+      if (input === 'k') return removeSpan(killRange('line-end', value, cursor, selection))
+      if (input === 'w') return removeSpan(killRange('word', value, cursor, selection))
       return
     }
     if (key.meta) {
@@ -156,10 +214,12 @@ export function TextInput({
 
     if (!input) return
     // typed or pasted text — drop leaked mouse reports (a click elsewhere on
-    // the screen otherwise pastes `[<0;34;12M`), control chars and newlines,
-    // then replace the selection
+    // the screen otherwise pastes `[<0;34;12M`) and control chars, then
+    // replace the selection. MED-4: keep a paste's newlines as spaces so a
+    // multi-line paste ("url1\nurl2") stays separable instead of splicing
+    // into "url1url2" — the paste auto-submit below splits on \s+ tokens.
     // eslint-disable-next-line no-control-regex
-    const clean = stripMouseReports(input).replace(/[\x00-\x1f\x7f]/g, '')
+    const clean = stripMouseReports(input).replace(/\n/g, ' ').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '')
     if (!clean) return
     const [start, end] = selection ?? [cursor, cursor]
     const next = value.slice(0, start) + clean + value.slice(end)
@@ -167,11 +227,7 @@ export function TextInput({
     // a multi-char chunk is a paste — submit right away when it completes the field;
     // if the paste carries whitespace-separated tokens, check each token so a mixed
     // valid+invalid paste still triggers the validated submit path (H-3)
-    if (clean.length > 1 && value === '') {
-      const trimmed = next.trim()
-      const shouldSubmit = submitOnPaste?.(trimmed) || trimmed.split(/\s+/).some(t => submitOnPaste?.(t))
-      if (shouldSubmit) onSubmit?.(next)
-    }
+    if (shouldAutoSubmit(value, clean, next, submitOnPaste ?? (() => false))) onSubmit?.(next)
   })
 
   // scroll the window so the cursor stays visible (it can sit one past the end)
