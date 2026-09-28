@@ -838,6 +838,33 @@ test('REQ-035: the chosen format for a height is the highest-bitrate one', () =>
   }
 })
 
+test('REQ-037: an mp4 merge prefers AAC, because Opus inside mp4 is a compatibility trap', () => {
+  const info = (vcodec: string, ext: string): VideoInfo => ({
+    title: 'v',
+    duration: 100,
+    formats: [{format_id: vcodec, ext, vcodec, acodec: 'none', height: 1080, tbr: 3000}],
+  })
+  const sortOf = (choices: DownloadChoice[]) => choices[0]!.args[choices[0]!.args.indexOf('-S') + 1]
+
+  // yt-dlp's own mp4 preset pairs --merge-output-format mp4 with acodec:aac
+  // (yt_dlp/options.py:156). herlink merged to mp4 without it, so a real 1080p
+  // download came out as H.264 + Opus inside an MP4 container, which plenty of
+  // players, phones, browsers and editors refuse to decode.
+  assert.equal(
+    sortOf(buildChoices(info('avc1', 'mp4'), {available: true})),
+    'vcodec:avc,acodec:aac',
+    'an mp4 target must prefer an mp4-compatible audio codec',
+  )
+
+  // mkv carries Opus perfectly well, so forcing aac there would throw away a
+  // better codec for nothing — the preference is conditional on the container
+  assert.equal(
+    sortOf(buildChoices(info('vp9', 'webm'), {available: true})),
+    'vcodec:avc',
+    'an mkv target must not downgrade the audio codec',
+  )
+})
+
 test('buildDownloadArgs() sends SponsorBlock only for a video, and only with ffmpeg (REQ-029)', () => {
   const restoreTermux = termuxEnv(false)
   try {

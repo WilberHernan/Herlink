@@ -579,7 +579,17 @@ export function buildChoices(info: VideoInfo, ffmpeg?: FfmpegStatus): DownloadCh
         '-f',
         formatSpec,
         '-S',
-        'vcodec:avc',
+        // REQ-037: yt-dlp's own `mp4` preset pairs --merge-output-format mp4
+        // with acodec:aac (yt_dlp/options.py:156), because Opus inside an MP4
+        // container is a compatibility trap: plenty of players, phones,
+        // browsers and editors will not decode it, and the file is then
+        // reported as broken rather than as exotic. herlink merged to mp4
+        // without that preference, so a 1080p download came out as
+        // H.264 + Opus in MP4 — verified on a real download. mkv carries Opus
+        // fine, so the preference is only added when the target is mp4, and the
+        // bitrate is identical either way: no re-encode, just a codec the
+        // container and the player can both handle.
+        mergeFormat === 'mp4' ? 'vcodec:avc,acodec:aac' : 'vcodec:avc',
         '--merge-output-format',
         mergeFormat,
         // Facebook serves VP9 in MP4 which breaks playback — a Firefox UA
