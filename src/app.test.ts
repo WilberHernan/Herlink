@@ -6,6 +6,7 @@ import {
   createCachedInit,
   dedupeUrls,
   doneSummary,
+  isCancellableStatus,
   itemStateTransition,
   pickerOptions,
   pickerWheelStep,
@@ -264,6 +265,27 @@ test('itemStateTransition: cancel resolves the running states to a terminal canc
   assert.equal(itemStateTransition(itemState('picking'), 'cancelled').status, 'cancelled')
   assert.equal(itemStateTransition(itemState('probing'), 'cancelled').status, 'cancelled')
   assert.throws(() => itemStateTransition(itemState('cancelled'), 'done'), /invalid itemStateTransition/)
+})
+
+test('isCancellableStatus: everything short of a terminal state can still be cancelled (REQ-par-028)', () => {
+  // 'queued' counts on purpose — a queued item holds a live AbortController and
+  // cancelItem splices it out of the FIFO before it ever starts
+  for (const status of [
+    'queued',
+    'probing',
+    'picking',
+    'downloading',
+    'processing',
+    'refreshing',
+    'audio-fallback',
+  ] satisfies ItemStateStatus[]) {
+    assert.equal(isCancellableStatus(status), true, `${status} must be cancellable`)
+  }
+  // the three terminal states are done — a second cancel would be an invalid
+  // edge, since VALID_TRANSITIONS ends in [] for all of them
+  for (const status of ['done', 'error', 'cancelled'] satisfies ItemStateStatus[]) {
+    assert.equal(isCancellableStatus(status), false, `${status} is terminal and must not be cancellable`)
+  }
 })
 
 test('screenAfterPickerClose: resolving the last open picker returns to the run (REQ-par-005)', () => {
