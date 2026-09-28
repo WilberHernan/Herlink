@@ -194,6 +194,147 @@ test('isBotCheckError() flags a YouTube bot-check and leaves ordinary failures a
   assert.equal(isBotCheckError("Private video. Sign in if you've been granted access to this video"), false)
 })
 
+test('cookies reach BOTH probe() and download() when passed (REQ-028)', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-dl-'))
+  const real = path.join(outDir, 'v.mp4')
+  const log = path.join(outDir, 'argv.log')
+  const cookieFile = path.join(outDir, 'cookies.txt')
+  try {
+    fs.writeFileSync(cookieFile, '# Netscape HTTP Cookie File\n')
+    fs.writeFileSync(real, 'x')
+    // the fake appends a marker then its own argv, so the log holds one block
+    // per spawn — that is the real wire format, not a re-implementation of the
+    // builder, which is the whole point of the assertion
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      [
+        '#!/bin/sh',
+        `printf -- '=== call\\n' >> ${log}`,
+        `printf '%s\\n' "$@" >> ${log}`,
+        `if printf '%s\\n' "$@" | grep -qx -- '-J'; then printf '{"title":"v"}'; else printf '%s\\n' '${real}'; fi`,
+      ].join('\n'),
+      {mode: 0o755},
+    )
+    const fake = path.join(bin, 'fake-ytdlp')
+
+    const probeResult = await probe(
+      fake,
+      'https://example.com/v',
+      undefined,
+      cookieFile,
+      true,
+      undefined,
+      'firefox',
+    )
+    assert.equal(probeResult.info.title, 'v', 'the probe resolved')
+    await download(
+      {ytdlp: fake, url: 'https://example.com/v', choice, outDir, ffmpeg: {available: false}, cookies: cookieFile, cookiesFromBrowser: 'firefox'},
+      {onProgress: noop, onProcessing: noop},
+    )
+
+    const blocks = fs
+      .readFileSync(log, 'utf8')
+      .split('=== call\n')
+      .map(block => block.split('\n').filter(Boolean))
+      .filter(block => block.length > 0)
+    assert.equal(blocks.length, 2, `expected one argv block per spawn, got ${blocks.length}`)
+
+    for (const [index, argv] of blocks.entries()) {
+      const which = index === 0 ? 'probe' : 'download'
+      assert.equal(argv.includes('--cookies'), true, `${which} must pass --cookies`)
+      assert.equal(argv[argv.indexOf('--cookies') + 1], cookieFile, `${which} must pass the cookies path`)
+      assert.equal(argv.includes('--cookies-from-browser'), true, `${which} must pass --cookies-from-browser`)
+      assert.equal(argv[argv.indexOf('--cookies-from-browser') + 1], 'firefox', `${which} must pass the browser`)
+    }
+    assert.ok(blocks[0]!.includes('-J'), 'the first call is the probe')
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+    fs.rmSync(outDir, {recursive: true, force: true})
+  }
+})
+
+test('a bot check tells the user what to run, and says more when cookies are already set (REQ-028)', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  const message =
+    "ERROR: [youtube] sec162JMp7s: Sign in to confirm you're not a bot. Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies."
+  const fake = (extra: string) => {
+    fs.writeFileSync(path.join(bin, 'fake-ytdlp'), `#!/bin/sh\nprintf '%s\\n' '${message.replace(/'/g, "'\\''")}' >&2\nexit 1\n`, {
+      mode: 0o755,
+    })
+    return path.join(bin, 'fake-ytdlp') + extra
+  }
+  try {
+    // no cookies supplied yet — the message must name the working route first
+    await assert.rejects(
+      download(
+        {ytdlp: fake(''), url: 'https://youtu.be/x', choice, outDir: '/tmp/Downloads', ffmpeg: {available: false}},
+        {onProgress: noop, onProcessing: noop},
+      ),
+      (error: Error) => {
+        assert.match(error.message, /no sos un bot/)
+        assert.match(error.message, /--cookies-from-browser firefox/, 'Firefox must be the first suggestion')
+        assert.match(error.message, /--cookies cookies\.txt/, 'the file route must be offered too')
+        // yt-dlp's own wall of FAQ links is noise once we have an instruction
+        assert.equal(error.message.includes('wiki/FAQ'), false, `FAQ links leaked: ${error.message}`)
+        assert.equal(error.message.includes('ERROR:'), false, `raw prefix leaked: ${error.message}`)
+        return true
+      },
+    )
+
+    // cookies already supplied — "pass cookies" would be useless advice
+    const cookieFile = path.join(bin, 'cookies.txt')
+    fs.writeFileSync(cookieFile, '# Netscape HTTP Cookie File\n')
+    await assert.rejects(
+      download(
+        {
+          ytdlp: fake(''),
+          url: 'https://youtu.be/x',
+          choice,
+          outDir: '/tmp/Downloads',
+          ffmpeg: {available: false},
+          cookiesFromBrowser: 'chrome',
+        },
+        {onProgress: noop, onProcessing: noop},
+      ),
+      (error: Error) => {
+        assert.match(error.message, /ya le pasaste cookies/, 'must acknowledge the cookies are already set')
+        assert.match(error.message, /firefox/, 'the advice must be to switch browser')
+        return true
+      },
+    )
+    assert.ok(fs.existsSync(cookieFile))
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+  }
+})
+
+test('buildDownloadArgs() passes both --cookies and --cookies-from-browser through (REQ-028)', () => {
+  const restoreTermux = termuxEnv(false)
+  try {
+    const args = buildDownloadArgs({
+      url: 'https://example.com/v',
+      choice,
+      outDir: '/tmp/Downloads',
+      ffmpeg: {available: false},
+      cookies: '/tmp/cookies.txt',
+      cookiesFromBrowser: 'firefox',
+    })
+    const flagIndex = (flag: string) => args.indexOf(flag)
+    assert.notEqual(flagIndex('--cookies'), -1, '--cookies must be present')
+    assert.notEqual(flagIndex('--cookies-from-browser'), -1, '--cookies-from-browser must be present')
+    assert.equal(args[flagIndex('--cookies') + 1], '/tmp/cookies.txt')
+    assert.equal(args[flagIndex('--cookies-from-browser') + 1], 'firefox')
+    // the url is the positional FIRST element by design; the cookie options must
+    // arrive as real flags after it, never as bare positionals that yt-dlp
+    // would read as extra urls
+    assert.equal(args[0], 'https://example.com/v')
+    assert.ok(flagIndex('--cookies') > 0)
+  } finally {
+    restoreTermux()
+  }
+})
+
 test('findFfmpeg() on Termux without ffmpeg reports unavailable and hints pkg install ffmpeg (D4)', async () => {
   const restoreTermux = termuxEnv(true)
   const restorePath = withPath('/nonexistent')

@@ -393,7 +393,9 @@ export async function probe(
         // already get (C10) — no bare extractor id, and the url named so a
         // ten-link queue says WHICH link died
         reject(
-          new Error(describeFailure(code, stderr, url, `yt-dlp terminó con el código ${code}`)),
+          new Error(
+            describeFailure(code, stderr, url, `yt-dlp terminó con el código ${code}`, cookiesFromBrowser !== undefined || cookies !== undefined),
+          ),
         )
       } else {
         resolve(out)
@@ -895,7 +897,15 @@ export function download(
         // sentence plus the url, so the done screen names the link that failed
         // instead of showing a bare "id: message"
         reject(
-          new Error(describeFailure(code, stderr, opts.url, `Falló la descarga (código de salida de yt-dlp ${code}).`)),
+          new Error(
+            describeFailure(
+              code,
+              stderr,
+              opts.url,
+              `Falló la descarga (código de salida de yt-dlp ${code}).`,
+              Boolean(opts.cookies || opts.cookiesFromBrowser),
+            ),
+          ),
         )
       }
     })
@@ -943,6 +953,29 @@ export function isBotCheckError(message: string): boolean {
   return BOT_CHECK_RE.test(message)
 }
 
+// Two facts shape this text, and both cost research to learn:
+//
+// 1. Cookies answer "who are you". The bot check asks "where did this request
+//    come from" — a proof-of-origin token yt-dlp cannot produce. That is why
+//    supplying cookies frequently does NOT clear the check, so the message
+//    offers routes instead of promising a fix.
+// 2. Firefox is the one that works without a fight. Since Chrome 127 its
+//    cookies are encrypted with a key bound to the running browser process, so
+//    even a clean copy decrypts to nothing, and it holds an exclusive lock on
+//    the database while open. yt-dlp #15392 is exactly this: a user whose
+//    hand-exported cookies.txt kept failing was fixed by switching to
+//    --cookies-from-browser firefox.
+//
+// The second case matters most: when cookies are ALREADY supplied, "pass
+// cookies" is useless advice and the real move is to change browser or refresh
+// the file.
+const BOT_CHECK_HINT =
+  'YouTube pide iniciar sesión para confirmar que no sos un bot — probá: --cookies-from-browser firefox' +
+  '  ·  o exportá cookies.txt (extensión "Get cookies.txt LOCALLY") y usá --cookies cookies.txt'
+const BOT_CHECK_HINT_WITH_COOKIES =
+  'YouTube pide iniciar sesión para confirmar que no sos un bot y ya le pasaste cookies —' +
+  ' probá con otro navegador (--cookies-from-browser firefox) o exportá un cookies.txt nuevo'
+
 // F12: ENOSPC arrives in half a dozen shapes depending on which layer failed —
 // the HTTP write, ffmpeg's merge, or yt-dlp's own resume bookkeeping. The raw
 // errno is useless to someone standing in front of a phone with a full disk.
@@ -958,14 +991,14 @@ function stripExtractorId(message: string): string {
   return message.replace(EXTRACTOR_ID_PREFIX_RE, '')
 }
 
-function cleanYtDlpError(stderr: string): string {
+function cleanYtDlpError(stderr: string, cookiesProvided = false): string {
   const raw = errorLines(stderr).at(-1) ?? ''
   if (!raw) return raw
   // before the bot check: a full disk is the more urgent instruction, and the
   // two never co-occur in a way that would make the other advice wrong
   if (NO_SPACE_RE.test(raw)) return NO_SPACE_MESSAGE
-  if (isBotCheckError(raw) && !raw.includes('YouTube pide login')) {
-    return `${raw} — YouTube pide login — usa --cookies-from-browser chrome o --cookies cookies.txt`
+  if (isBotCheckError(raw)) {
+    return cookiesProvided ? BOT_CHECK_HINT_WITH_COOKIES : BOT_CHECK_HINT
   }
   return raw
 }
@@ -985,8 +1018,14 @@ const CONFIG_ERROR_MESSAGE =
  * the playlist skip paths are deliberately NOT routed through here because they
  * need the extractor id to tell entries apart (C10).
  */
-function describeFailure(code: number | null, stderr: string, url: string, fallback: string): string {
-  const cleaned = cleanYtDlpError(stderr)
+function describeFailure(
+  code: number | null,
+  stderr: string,
+  url: string,
+  fallback: string,
+  cookiesProvided = false,
+): string {
+  const cleaned = cleanYtDlpError(stderr, cookiesProvided)
   if (code === 2) return cleaned || CONFIG_ERROR_MESSAGE
   if (!cleaned) return fallback
   if (cleaned === NO_SPACE_MESSAGE) return cleaned
