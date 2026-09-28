@@ -506,6 +506,37 @@ type SizeEstimate = {bytes: number; exact: boolean}
  * tbr is in kbps (1000 bits/sec), which is why the factor is 1000/8 and not
  * 1024/8 — copying that detail is the difference between a close estimate and
  * a 2.4% one, and it is why this reads tbr and not tbr/1000 first.
+ *
+ * UPSTREAM LIMITATION — steps 2 and 3 can be badly inflated, and it is not ours
+ * to fix. Measured on https://youtu.be/nUiWXGA8pAI (721 s, 2026-09-28):
+ *
+ *   itag 603  144p  protocol m3u8_native  filesize_approx 61.6 MB  tbr 716 kbps
+ *   itag 160  144p  protocol https         filesize        5.4 MB  tbr  63 kbps
+ *
+ * Same height, same video, one 11.4x apart. Downloading 603 produced 7.9 MB of
+ * real bytes (92 kbps actual), so the picker overstated it by 7.8x. The cause
+ * is in yt-dlp, not here — extractor/youtube/_video.py:3430 reads
+ *
+ *     tbr = float_or_none(fmt_stream.get('averageBitrate') or fmt_stream.get('bitrate'), 1000)
+ *
+ * and when YouTube omits `averageBitrate` the fallback `bitrate` is the HLS
+ * variant's BANDWIDTH, which RFC 8216 §4.3.4.2 defines as the PEAK segment bit
+ * rate. The manifest proves it: it declares BANDWIDTH=388880 for 240p and
+ * BANDWIDTH=707016 for 360p, and yt-dlp reports tbr=388.88 and tbr=707.016
+ * respectively — the same digits. _video.py:3470 then multiplies that peak by
+ * the duration.
+ *
+ * Why step 1 is the trustworthy one: _video.py:3423 sets filesize from the
+ * stream's contentLength, which only progressive `https` deliveries carry. A
+ * manifest has no per-file length, so it falls through to the peak-derived
+ * estimate. That is the split this video shows — all 38 exact-filesize formats
+ * are protocol https, all 21 m3u8_native ones lack filesize.
+ *
+ * The peak/average gap is content-dependent, not a fixed factor: this is a
+ * static lecture, so its quiet passages run far below peak. A 13x overestimate
+ * is the same defect on a flatter video. Do NOT "correct" the formula here —
+ * there is no better field to read, and scaling by a fudge factor would just
+ * move the error somewhere less visible.
  */
 function estimateSize(f: RawFormat, duration?: number): SizeEstimate {
   if (f.filesize !== undefined && f.filesize > 0) return {bytes: f.filesize, exact: true}
@@ -529,11 +560,10 @@ function estimateSize(f: RawFormat, duration?: number): SizeEstimate {
  * ffmpeg with args = ['-c', 'copy'] (yt_dlp/postprocessor/ffmpeg.py:829), a
  * stream copy, so a merged file really is about the sum of its two streams. But
  * the video's own figure is the unreliable half: for HLS/DASH, tbr and
- * filesize_approx are derived from the MAXIMUM bitrate, not the average
- * (yt-dlp's own comment, YoutubeDL.py:2978), so on 1080p+ YouTube the video
- * alone can be inflated several-fold. Adding an audio figure on top of that
- * compounds the overcount for a stream that is only a few percent of the weight,
- * and the reported total drifts away from what lands on disk.
+ * filesize_approx come from the PEAK bitrate, not the average, and adding an
+ * audio figure on top compounds the overcount for a stream that is only a few
+ * percent of the weight. See the UPSTREAM LIMITATION note on estimateSize for
+ * the measured numbers and the exact line in yt-dlp responsible.
  *
  * There is no better field to reach for: yt-dlp exposes no post-merge size —
  * the merger never reports one and nothing recomputes it afterwards. Between the

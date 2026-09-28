@@ -123,6 +123,30 @@ The main loop:
    cancels the whole run.
 5. <kbd>^t</kbd> cycles the theme at any time.
 
+#### Reading the size column
+
+Sizes in the picker carry a `≈` when they are an estimate. Treat an `≈` on a
+YouTube format as **an upper bound, not an expected download size**.
+
+yt-dlp derives the estimate from the HLS manifest's `BANDWIDTH` value, which the
+HLS spec (RFC 8216 §4.3.4.2) defines as the *peak* segment bit rate rather than
+the average. On a quiet video — a lecture, a screencast, anything that holds one
+static frame — the average runs far below that peak, and the two diverge without
+bound. Measured on a 12-minute lecture (`youtu.be/nUiWXGA8pAI`): the 144p AV1
+format advertised ≈61.6 MB and delivered 7.9 MB, a 7.8x overstatement, and the
+same height in AVC advertised 5.4 MB, which is where it actually landed.
+
+A format shown **without** `≈` has a real `Content-Length` behind it and is exact.
+That is why a 144p row can read larger than a 240p row beside it: the inflated
+figure belongs to the manifest-served rendition, while the plain number belongs to
+the progressively-delivered one. Pick the row you want on resolution and codec;
+read its size as a ceiling.
+
+This is an upstream reporting limitation, not a herlink calculation — see the
+`UPSTREAM LIMITATION` note in `src/lib/ytdlp.ts` for the measurements and the
+exact line in yt-dlp responsible. Herlink deliberately does not paper over it
+with a fudge factor.
+
 ### Scriptable mode
 
 No UI, no picker, machine-readable output on stdout — for scripts and cron:
