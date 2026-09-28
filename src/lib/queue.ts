@@ -81,6 +81,9 @@ export type QueueRunOptions = {
   socketTimeout?: number
   downloadArchive?: string
   breakOnExisting?: boolean
+  /** REQ-029: SponsorBlock categories, expanded by parseSponsorBlockCategories. */
+  sponsorblockRemove?: string
+  sponsorblockMark?: string
   /** Base wait (ms) before each fresh-extraction retry, doubled per attempt (aria2 retry-wait). */
   retryBackoffMs?: number
   /** Max fresh-extraction retries after the first download attempt fails. */
@@ -229,6 +232,8 @@ export async function runItem(
       socketTimeout: opts.socketTimeout,
       downloadArchive: opts.downloadArchive,
       breakOnExisting: opts.breakOnExisting,
+      sponsorblockRemove: opts.sponsorblockRemove,
+      sponsorblockMark: opts.sponsorblockMark,
     }
     if (typeof count === 'number' && count > 0 && count <= PLAYLIST_ENTRY_WINDOW_LIMIT) {
       for (let i = 1; i <= count; i++) {
@@ -303,6 +308,8 @@ export async function runItem(
     socketTimeout: opts.socketTimeout,
     downloadArchive: opts.downloadArchive,
     breakOnExisting: opts.breakOnExisting,
+    sponsorblockRemove: opts.sponsorblockRemove,
+    sponsorblockMark: opts.sponsorblockMark,
   }
   try {
     // always re-extract — probe's infoJsonPath URLs expire before download starts
@@ -490,6 +497,9 @@ export type ParallelQueueOptions = {
   socketTimeout?: number
   downloadArchive?: string
   breakOnExisting?: boolean
+  /** REQ-029: SponsorBlock categories, expanded by parseSponsorBlockCategories. */
+  sponsorblockRemove?: string
+  sponsorblockMark?: string
   /** Base wait (ms) before each fresh-extraction retry, doubled per attempt (aria2 retry-wait). */
   retryBackoffMs?: number
   /** Max fresh-extraction retries after the first download attempt fails. */
@@ -564,6 +574,8 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
     socketTimeout: opts.socketTimeout,
     downloadArchive: opts.downloadArchive,
     breakOnExisting: opts.breakOnExisting,
+    sponsorblockRemove: opts.sponsorblockRemove,
+    sponsorblockMark: opts.sponsorblockMark,
     retryBackoffMs: opts.retryBackoffMs,
     maxRetryAttempts: opts.maxRetryAttempts,
   }
@@ -748,6 +760,8 @@ export type ScriptableOptions = {
   socketTimeout?: number
   downloadArchive?: string
   breakOnExisting?: boolean
+  sponsorblockRemove?: string
+  sponsorblockMark?: string
   retryBackoffMs?: number
   maxRetryAttempts?: number
   signal?: AbortSignal
@@ -786,6 +800,8 @@ export async function runScriptable(
       socketTimeout: opts.socketTimeout,
       downloadArchive: opts.downloadArchive,
       breakOnExisting: opts.breakOnExisting,
+      sponsorblockRemove: opts.sponsorblockRemove,
+      sponsorblockMark: opts.sponsorblockMark,
       retryBackoffMs: opts.retryBackoffMs,
       maxRetryAttempts: opts.maxRetryAttempts,
       signal: opts.signal,

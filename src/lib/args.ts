@@ -8,6 +8,7 @@ import {
   defaultArchivePath,
 } from './constants.js'
 import {isProbablyUrl} from './platforms.js'
+import {parseSponsorBlockCategories} from './sponsorblock.js'
 
 export type CliArgs = {
   help: boolean
@@ -32,6 +33,9 @@ export type CliArgs = {
   // P0-2: yt-dlp --download-archive passthrough — avoids re-downloading playlist entries
   downloadArchive?: string
   breakOnExisting: boolean
+  /** REQ-029: SponsorBlock category list already expanded and validated, or absent. */
+  sponsorblockRemove?: string
+  sponsorblockMark?: string
 }
 
 // async on purpose: --file/--cookies need file reads at parse time (D1)
@@ -173,6 +177,29 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
       result.downloadArchive = value
     } else if (arg === '--break-on-existing') {
       result.breakOnExisting = true
+    } else if (arg === '--sponsorblock-remove' || arg === '--sponsorblock-mark') {
+      // optional value, the same shape as --subs: consume the next token only
+      // when it is not a flag and not a url, so a bare `--sponsorblock-remove`
+      // before a link means "the default set" and never eats the url
+      const mode = arg === '--sponsorblock-remove' ? 'remove' : 'mark'
+      const next = args[index + 1]
+      let raw: string | undefined
+      if (next && !next.startsWith('-') && !isProbablyUrl(next)) {
+        raw = next
+        index++
+      }
+      const parsed = parseSponsorBlockCategories(raw, mode)
+      if ('error' in parsed) return {...result, error: parsed.error}
+      if (mode === 'remove') result.sponsorblockRemove = parsed.value
+      else result.sponsorblockMark = parsed.value
+    } else if (arg.startsWith('--sponsorblock-remove=')) {
+      const parsed = parseSponsorBlockCategories(arg.slice('--sponsorblock-remove='.length), 'remove')
+      if ('error' in parsed) return {...result, error: parsed.error}
+      result.sponsorblockRemove = parsed.value
+    } else if (arg.startsWith('--sponsorblock-mark=')) {
+      const parsed = parseSponsorBlockCategories(arg.slice('--sponsorblock-mark='.length), 'mark')
+      if ('error' in parsed) return {...result, error: parsed.error}
+      result.sponsorblockMark = parsed.value
     } else if (arg.startsWith('-')) {
       return {...result, error: `Opción desconocida “${arg}”`}
     } else if (isProbablyUrl(arg)) {

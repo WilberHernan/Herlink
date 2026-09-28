@@ -205,10 +205,20 @@ export async function findFfmpeg(): Promise<FfmpegStatus> {
 
 // warn-skip, never fail (REQ-011): the Termux hint tells the user how to get
 // ffmpeg, the desktop message explains why their flags were dropped
-function warnFfmpegMissing(): void {
+function warnFfmpegMissing(feature = 'las opciones de incrustado'): void {
   process.stderr.write(
-    (isTermux() ? FFMPEG_TERMUX_HINT : 'Ffmpeg no está disponible — se omiten las opciones de incrustado') + '\n',
+    (isTermux() ? FFMPEG_TERMUX_HINT : `Ffmpeg no está disponible — se omiten ${feature}`) + '\n',
   )
+}
+
+/**
+ * REQ-029: SponsorBlock only reaches yt-dlp for a video when ffmpeg is present.
+ * The postprocessor has to cut the file (remove) or rewrite its chapters (mark),
+ * so without ffmpeg the flags are dropped with a warning rather than failing —
+ * the link is fine, the tool is not, and the user should keep the download.
+ */
+function sponsorblockActive(opts: DownloadArgs): boolean {
+  return Boolean(opts.sponsorblockRemove || opts.sponsorblockMark) && opts.choice.kind === 'video' && opts.ffmpeg.available
 }
 
 export type VideoInfo = {
@@ -624,6 +634,10 @@ export type DownloadArgs = {
   /** P0-2: yt-dlp archive — prevents re-downloading playlist entries already fetched */
   downloadArchive?: string
   breakOnExisting?: boolean
+  /** REQ-029: SponsorBlock category lists, already expanded and validated by
+   * parseSponsorBlockCategories. Both are YouTube-only and ffmpeg-gated. */
+  sponsorblockRemove?: string
+  sponsorblockMark?: string
 }
 
 // pure aside from a call-time env read, so the Termux/desktop argument sets
@@ -661,6 +675,16 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
     // P0-2: archive — skip already-downloaded entries; break-on-existing fast-path
     ...(opts.downloadArchive ? ['--download-archive', opts.downloadArchive] : []),
     ...(opts.breakOnExisting && opts.downloadArchive ? ['--break-on-existing'] : []),
+    // REQ-029: SponsorBlock. Only meaningful for a YouTube video, and the
+    // postprocessor needs ffmpeg to cut the file or write the chapters.
+    // yt-dlp: "If a category is present in both mark and remove, remove takes
+    // precedence", so both may be sent and yt-dlp resolves the overlap.
+    ...(sponsorblockActive(opts)
+      ? [
+          ...(opts.sponsorblockRemove ? ['--sponsorblock-remove', opts.sponsorblockRemove] : []),
+          ...(opts.sponsorblockMark ? ['--sponsorblock-mark', opts.sponsorblockMark] : []),
+        ]
+      : []),
     // playlist: per-entry window replaces --no-playlist (D8); the unknown-count
     // single run drops --no-playlist so one removed entry never aborts the
     // whole playlist (D13, yt-dlp #9614).
@@ -730,6 +754,10 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
   // warn-skip instead of failing: embed flags requested but ffmpeg absent
   if (opts.embedMetadata && !opts.ffmpeg.available) warnFfmpegMissing()
   if (opts.subs !== undefined && opts.choice.kind === 'video' && !opts.ffmpeg.available) warnFfmpegMissing()
+  // REQ-029: asked for, but dropped for the same reason — say which feature
+  if ((opts.sponsorblockRemove || opts.sponsorblockMark) && !sponsorblockActive(opts)) {
+    warnFfmpegMissing(opts.sponsorblockRemove ? 'SponsorBlock' : 'el marcado de SponsorBlock')
+  }
   // FAT-forbidden chars in titles (": ? * " < > |") break downloads into
   // shared storage — restrict-filenames makes yt-dlp sanitize them away
   if (isTermux() && isSharedStorageDir(opts.outDir)) args.push('--restrict-filenames')

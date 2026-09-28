@@ -309,6 +309,44 @@ test('a bot check tells the user what to run, and says more when cookies are alr
   }
 })
 
+test('buildDownloadArgs() sends SponsorBlock only for a video, and only with ffmpeg (REQ-029)', () => {
+  const restoreTermux = termuxEnv(false)
+  try {
+    const base = {
+      url: 'https://www.youtube.com/watch?v=abc',
+      choice,
+      outDir: path.join(os.tmpdir(), 'Download'),
+      ffmpeg: {available: true},
+      sponsorblockRemove: 'sponsor,intro',
+    }
+    // happy path: video + ffmpeg → both the value and the flag are present
+    const withFfmpeg = buildDownloadArgs(base)
+    assert.equal(withFfmpeg[withFfmpeg.indexOf('--sponsorblock-remove') + 1], 'sponsor,intro')
+    assert.equal(withFfmpeg.includes('--sponsorblock-mark'), false, 'mark was not asked for')
+
+    // mark can be sent alongside remove; yt-dlp resolves the overlap
+    const both = buildDownloadArgs({...base, sponsorblockMark: 'all'})
+    assert.equal(both[both.indexOf('--sponsorblock-remove') + 1], 'sponsor,intro')
+    assert.equal(both[both.indexOf('--sponsorblock-mark') + 1], 'all')
+
+    // no ffmpeg → dropped with a warning, never a failed download
+    const noFfmpeg = buildDownloadArgs({...base, ffmpeg: {available: false}})
+    assert.equal(noFfmpeg.includes('--sponsorblock-remove'), false, 'SponsorBlock needs ffmpeg to cut')
+    assert.equal(noFfmpeg.includes('--sponsorblock-mark'), false)
+
+    // audio kind → never relevant, even with ffmpeg present
+    const audio = buildDownloadArgs({...base, choice: audioChoice({title: 'v'})})
+    assert.equal(audio.includes('--sponsorblock-remove'), false, 'SponsorBlock is a YouTube video feature')
+
+    // not requested → nothing emitted
+    const off = buildDownloadArgs({url: base.url, choice, outDir: base.outDir, ffmpeg: {available: true}})
+    assert.equal(off.includes('--sponsorblock-remove'), false)
+    assert.equal(off.includes('--sponsorblock-mark'), false)
+  } finally {
+    restoreTermux()
+  }
+})
+
 test('buildDownloadArgs() passes both --cookies and --cookies-from-browser through (REQ-028)', () => {
   const restoreTermux = termuxEnv(false)
   try {

@@ -8,6 +8,11 @@ import {isProbablyUrl} from './lib/platforms.js'
 import {runScriptable} from './lib/queue.js'
 import {acquireWakeLock, isTermux, releaseWakeLock, resolveOutDir} from './lib/termux.js'
 import {effectiveNoUpdate, ensureYtDlp, isBundledBinary, maybeSelfUpdate} from './lib/ytdlp.js'
+import {
+  SPONSORBLOCK_CATEGORIES,
+  SPONSORBLOCK_MARK_DEFAULT as SB_MARK_DEFAULT,
+  SPONSORBLOCK_REMOVE_DEFAULT as SB_REMOVE_DEFAULT,
+} from './lib/sponsorblock.js'
 
 // read at runtime from the shipped package.json so npm version bumps
 // can't drift from a hardcoded constant
@@ -44,12 +49,23 @@ const HELP = `
     --socket-timeout <n>    timeout de socket en segundos (def. 30)
     --download-archive <archivo>  archivo de registro para evitar re-descargas (def. ~/.herlink/archive.txt)
     --break-on-existing     detiene la cola si el archivo ya existe en el archive (requiere --download-archive)
+    --sponsorblock-remove [categorías] SponsorBlock: corta tramos del video (def. ${SB_REMOVE_DEFAULT})
+    --sponsorblock-mark [categorías]   SponsorBlock: marca los tramos como capítulos (def. ${SB_MARK_DEFAULT})
     --file <archivo>  lee urls desde un archivo (una por línea)
     -h, --help        muestra esta ayuda
     -v, --version     muestra la versión
 
   Las descargas se guardan en ~/Downloads (~/storage/shared/Download/Downlink en Termux).
   Impulsado por yt-dlp — YouTube, X, Instagram, TikTok y más de 1600 sitios.
+
+  SponsorBlock (solo YouTube, requiere ffmpeg)
+    categorías: ${Object.entries(SPONSORBLOCK_CATEGORIES)
+      .map(([key, label]) => `${key} (${label})`)
+      .join(', ')}
+    Ejemplos
+    $ herlink <url> --sponsorblock-remove sponsor,intro
+    $ herlink <url> --sponsorblock-remove                 #SponsorBlock: todo menos "ramble"
+    $ herlink <url> --sponsorblock-mark all               #solo capítulos, sin cortar
 `
 
 const args = await parseArgs(process.argv.slice(2))
@@ -106,6 +122,8 @@ if (args.scriptable) {
         socketTimeout: args.socketTimeout,
         downloadArchive: args.downloadArchive,
         breakOnExisting: args.breakOnExisting,
+        sponsorblockRemove: args.sponsorblockRemove,
+        sponsorblockMark: args.sponsorblockMark,
       },
     )
     if (wakelock) releaseWakeLock()
@@ -168,6 +186,8 @@ const {waitUntilExit, rerender} = render(
     socketTimeout={args.socketTimeout}
     downloadArchive={args.downloadArchive}
     breakOnExisting={args.breakOnExisting}
+    sponsorblockRemove={args.sponsorblockRemove}
+    sponsorblockMark={args.sponsorblockMark}
     onOutcome={result => (outcome = result)}
   />,
   // keep a copy of every frame so clicks can be hit-tested against it
@@ -204,6 +224,8 @@ setTimeout(() => {
           socketTimeout={args.socketTimeout}
           downloadArchive={args.downloadArchive}
           breakOnExisting={args.breakOnExisting}
+          sponsorblockRemove={args.sponsorblockRemove}
+          sponsorblockMark={args.sponsorblockMark}
           onOutcome={result => (outcome = result)}
         />,
       )
