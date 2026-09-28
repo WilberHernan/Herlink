@@ -1309,7 +1309,17 @@ function AppContent({
                           {truncate(item.title.replace(/_/g, ' '), downloadTitleMax)}
                         </Text>
                         <Text>
-                          {item.progress?.totalBytes ? (
+                          {item.progress?.playlist ? (
+                            /* REQ-033: a playlist bar tracks the whole run, not
+                               the entry that happens to be in flight — otherwise
+                               a 300-video playlist showed 3% for 297 of its
+                               videos. The byte text below still reports the real
+                               current entry. */
+                            <ProgressBar
+                              percent={(item.progress.playlist.done + item.progress.playlist.fraction) / item.progress.playlist.total}
+                              width={progressBarWidth}
+                            />
+                          ) : item.progress?.totalBytes ? (
                             <ProgressBar percent={item.progress.downloadedBytes / item.progress.totalBytes} width={progressBarWidth} />
                           ) : (
                             /* no bytes yet (or estimate only): pulse in the same

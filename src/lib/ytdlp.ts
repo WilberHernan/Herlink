@@ -603,6 +603,14 @@ export type DownloadProgress = {
   part: number
   /** How many files this download resolves to (video+audio merges are 2). */
   totalParts: number
+  /**
+   * REQ-033: overall playlist position, set only while a playlist downloads.
+   *
+   * The byte counters stay the current entry's so the "x of y" text remains
+   * truthful; this is what lets the bar show the advance across all N entries
+   * instead of the one happening to be in flight.
+   */
+  playlist?: {done: number; total: number; fraction: number}
 }
 
 export type DownloadHandlers = {

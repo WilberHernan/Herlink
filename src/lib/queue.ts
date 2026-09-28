@@ -249,14 +249,37 @@ export async function runItem(
       extraArgs: opts.extraArgs,
     }
     if (typeof count === 'number' && count > 0 && count <= PLAYLIST_ENTRY_WINDOW_LIMIT) {
+      // REQ-033: a playlist is ONE download unit. Every per-entry merge happens
+      // inside that entry's own yt-dlp run, so those [Merger] lines are part of
+      // the download, not a separate phase. Letting them reach onProcessing put
+      // the row into 'processing' after the FIRST entry and left it there for
+      // the rest of the playlist — which is why "procesando" used to sit there
+      // for minutes while it was plainly still downloading.
+      let done = 0
+      const aggregateHandlers: DownloadHandlers = {
+        ...handlers,
+        onProcessing: () => {},
+        onProgress: p => {
+          const fraction = p.totalBytes ? Math.min(1, p.downloadedBytes / p.totalBytes) : 0
+          handlers.onProgress({
+            ...p,
+            // reuse the existing part/totalParts path so the row's existing
+            // "parte X/Y" label reads "3/300" with no UI change
+            part: done,
+            totalParts: count,
+            playlist: {done, total: count, fraction},
+          })
+        },
+      }
       for (let i = 1; i <= count; i++) {
         if (signal?.aborted) {
           cancelled = true
           break
         }
         try {
-          const filepath = await doDownload({...entryBase, url: item.url, playlist: true, playlistIndex: i}, handlers, signal)
+          const filepath = await doDownload({...entryBase, url: item.url, playlist: true, playlistIndex: i}, aggregateHandlers, signal)
           if (filepath) filepaths.push(filepath)
+          done++
         } catch (error) {
           if (signal?.aborted) {
             cancelled = true
@@ -264,6 +287,7 @@ export async function runItem(
           }
           // per-entry error isolation — remaining entries continue (REQ-019)
           errors.push(error instanceof Error ? error.message : String(error))
+          done++
         }
       }
     } else {
@@ -277,6 +301,10 @@ export async function runItem(
         ...handlers,
         onFile: filepathLine => allFiles.push(filepathLine),
         onSkip: message => skipped.push(message),
+        // REQ-033: same rule as the per-entry branch — yt-dlp merges each entry
+        // inline while it downloads it, so none of those lines is the end of the
+        // playlist
+        onProcessing: () => {},
       }
       try {
         await doDownload({...entryBase, url: item.url, playlist: true}, playlistHandlers, signal)
@@ -299,6 +327,12 @@ export async function runItem(
         if (!errors.includes(message)) errors.push(message)
       }
     }
+    // REQ-033: the ONE processing tick for the whole playlist, after every entry
+    // has finished downloading. Both strategies converge here, so the short
+    // final phase — collecting N results, any trailing embed, the done screen —
+    // is all that is left under that label. The per-entry merges above are part
+    // of the download, because that is when those bytes actually arrive.
+    handlers.onProcessing()
     return {filepaths, errors, cancelled}
   }
   const base = {

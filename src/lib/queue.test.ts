@@ -404,6 +404,89 @@ test('runQueue expands a playlist probe into per-entry downloads when the playli
   assert.equal(outcome.errors.length, 0)
 })
 
+test('REQ-033: a playlist stays "downloading" until every entry is in, then ticks processing once', async () => {
+  // The bug this pins: each entry's yt-dlp run merged its own streams and those
+  // [Merger] lines reached onProcessing, so the row flipped to "procesando" after
+  // the FIRST entry and stayed there for the rest of the playlist — while it was
+  // plainly still downloading.
+  const processingAt: number[] = []
+  let entriesDone = 0
+
+  const outcome = await runQueue(
+    [{url: 'https://example.com/pl'}],
+    {
+      ytdlp: 'yt-dlp',
+      outDir: '/tmp/Downloads',
+      ffmpeg: {available: false},
+      choiceFor: () => playlistChoice,
+      // record how many entries were already in at each processing tick
+      onProcessing: () => processingAt.push(entriesDone),
+    },
+    {
+      probe: async () => ({
+        info: {title: 'pl', playlist_id: 'PL123', playlist_count: 5},
+        infoJsonPath: '/tmp/info.json',
+      }),
+      download: async (opts: DownloadArgs & {ytdlp: string}, handlers) => {
+        // every entry merges its video+audio like a real download does
+        handlers.onProcessing()
+        entriesDone++
+        return `/tmp/Downloads/entry-${opts.playlistIndex}.mp4`
+      },
+    },
+  )
+
+  assert.equal(entriesDone, 5, 'all five entries downloaded')
+  assert.equal(outcome.filepaths.length, 5, 'and all five files were kept')
+  // the only processing tick allowed is the one after the last entry landed
+  assert.deepEqual(processingAt, [5], `no processing tick may fire before the last entry, saw ${JSON.stringify(processingAt)}`)
+})
+
+test('REQ-033: playlist progress reports the whole run, not the entry in flight', async () => {
+  const seen: Array<{done: number; total: number; fraction: number}> = []
+  let completed = 0
+
+  await runQueue(
+    [{url: 'https://example.com/pl'}],
+    {
+      ytdlp: 'yt-dlp',
+      outDir: '/tmp/Downloads',
+      ffmpeg: {available: false},
+      choiceFor: () => playlistChoice,
+      onProgress: p => {
+        if (p.playlist) seen.push(p.playlist)
+      },
+    },
+    {
+      probe: async () => ({
+        info: {title: 'pl', playlist_id: 'PL123', playlist_count: 4},
+        infoJsonPath: '/tmp/info.json',
+      }),
+      download: async (opts: DownloadArgs & {ytdlp: string}, handlers) => {
+        // two ticks per entry: halfway, then done
+        handlers.onProgress({downloadedBytes: 50, totalBytes: 100, part: 0, totalParts: 2})
+        handlers.onProgress({downloadedBytes: 100, totalBytes: 100, part: 1, totalParts: 2})
+        completed++
+        return `/tmp/Downloads/entry-${opts.playlistIndex}.mp4`
+      },
+    },
+  )
+
+  assert.equal(completed, 4)
+  assert.equal(seen.length, 8, 'every tick carries the playlist position')
+  // entry 1 → done 0, entry 3 → done 2: the bar can actually advance
+  assert.equal(seen[0]!.done, 0)
+  assert.equal(seen[0]!.total, 4)
+  assert.equal(seen[0]!.fraction, 0.5, 'half of the first entry')
+  assert.equal(seen[2]!.done, 1, 'the third tick belongs to the second entry')
+  assert.equal(seen[6]!.done, 3, 'the last entry reports three already in')
+  // monotonic, so the bar never jumps backwards
+  const advances = seen.map(p => p.done + p.fraction)
+  for (let i = 1; i < advances.length; i++) {
+    assert.ok(advances[i]! >= advances[i - 1]!, `advance must not go backwards at ${i}`)
+  }
+})
+
 test('runQueue surfaces a clear error and downloads nothing for a 0-entry playlist (REQ-019)', async () => {
   let downloads = 0
   const outcome = await runQueue(
