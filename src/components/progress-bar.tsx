@@ -58,8 +58,12 @@ export function ProgressBar({percent, width = 14}: {percent: number; width?: num
       <Text color={theme.muted}>{'─'.repeat(empty)}</Text>
       {/* the percent reads as smaller & more sedate than the bar — muted colour
           plus dim (SGR faint) keeps it understated; terminals have no true
-          smaller font, so restraint is how we get the quieter look */}
-      <Text color={theme.muted} dimColor>
+          smaller font, so restraint is how we get the quieter look.
+          F11: SGR faint REDUCES contrast, which is the point on the dark
+          palettes and the opposite of it on light — muted grey on #f5f3ef
+          already sits low, and dimming it washed the number out. Held back
+          there, and light keeps the quieter look through muted alone. */}
+      <Text color={theme.muted} dimColor={theme.mode !== 'light'}>
         {` ${Math.round(shown * 100)}%`.padStart(5)}
       </Text>
     </Text>
