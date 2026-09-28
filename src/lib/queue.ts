@@ -8,6 +8,7 @@ import {
   findFfmpeg,
   isPlaylistInfo,
   probe,
+  type Aria2cStatus,
   type DownloadChoice,
   type DownloadHandlers,
   type DownloadProgress,
@@ -87,6 +88,7 @@ export type QueueRunOptions = {
   /** REQ-031 */
   embedThumbnail?: boolean
   embedSubs?: boolean
+  aria2c?: Aria2cStatus
   filenameTemplate?: string
   /** REQ-030: raw yt-dlp args from --arg/--template. */
   extraArgs?: string[]
@@ -242,6 +244,7 @@ export async function runItem(
       sponsorblockMark: opts.sponsorblockMark,
       embedThumbnail: opts.embedThumbnail,
       embedSubs: opts.embedSubs,
+      aria2c: opts.aria2c,
       filenameTemplate: opts.filenameTemplate,
       extraArgs: opts.extraArgs,
     }
@@ -514,6 +517,7 @@ export type ParallelQueueOptions = {
   /** REQ-031 */
   embedThumbnail?: boolean
   embedSubs?: boolean
+  aria2c?: Aria2cStatus
   filenameTemplate?: string
   /** REQ-030: raw yt-dlp args from --arg/--template. */
   extraArgs?: string[]
@@ -783,6 +787,7 @@ export type ScriptableOptions = {
   /** REQ-031 */
   embedThumbnail?: boolean
   embedSubs?: boolean
+  aria2c?: Aria2cStatus
   filenameTemplate?: string
   /** REQ-030: raw yt-dlp args from --arg/--template. */
   extraArgs?: string[]

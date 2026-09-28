@@ -181,6 +181,21 @@ export async function maybeSelfUpdate(
  */
 export type FfmpegStatus = {available: boolean; location?: string}
 
+/** REQ-032: aria2c, the optional external downloader. */
+export type Aria2cStatus = {available: boolean}
+
+const ARIA2C_TERMUX_HINT = 'aria2 no encontrado. Instálalo con: pkg install aria2'
+
+/**
+ * Is aria2c usable? (REQ-032)
+ *
+ * `-v` is the probe yt-dlp itself uses — Aria2cFD.AVAILABLE_OPT is '-v' — so
+ * this answers exactly the question yt-dlp will ask, no more.
+ */
+export async function findAria2c(): Promise<Aria2cStatus> {
+  return {available: await commandWorks('aria2c', ['-v'])}
+}
+
 /**
  * Find ffmpeg for stream merging / mp3 extraction: system install first,
  * ffmpeg-static as fallback. yt-dlp still works for single-file formats
@@ -663,6 +678,8 @@ export type DownloadArgs = {
    * appended last so a template or --arg can override an earlier value without
    * ever displacing herlink's own flags. */
   extraArgs?: string[]
+  /** REQ-032: --aria2c requested; `available` says whether it can be honoured. */
+  aria2c?: Aria2cStatus
 }
 
 // pure aside from a call-time env read, so the Termux/desktop argument sets
@@ -675,6 +692,15 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
     ...(opts.cookiesFromBrowser ? ['--cookies-from-browser', opts.cookiesFromBrowser] : []),
     ...opts.choice.args,
     ...(opts.resume === false ? [] : ['--continue']),
+    // REQ-032: external downloader. Deliberately JUST --downloader aria2c and
+    // nothing else: yt-dlp's own Aria2cFD already builds a tuned command line
+    // (yt_dlp/downloader/external.py) — "-x16 -j16 -s16 --min-split-size 1M
+    // --file-allocation=none --no-conf --console-log-level=warn
+    // --summary-interval=0 --download-result=hide --http-accept-gzip=true
+    // --auto-save-interval=10". Repeating those here would only let them drift
+    // from the version of yt-dlp the user actually runs, and the user can still
+    // override any of them through --arg.
+    ...(opts.aria2c?.available ? ['--downloader', 'aria2c'] : []),
     // subs block (REQ-014, REQ-031)
     //
     // The rule this block implements, for both formats:
@@ -818,6 +844,25 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
   if (opts.subs !== undefined && opts.choice.kind === 'audio' && opts.embedSubs !== false) {
     process.stderr.write(
       'En MP3 los subtítulos van como archivo aparte, no incrustados — no hay pista de subtítulos dentro de un audio\n',
+    )
+  }
+  // REQ-032: two things the user must be told about --aria2c, both verified in
+  // yt-dlp's source rather than assumed.
+  if (opts.aria2c && !opts.aria2c.available) {
+    // missing binary → nothing is used, say what to install and how
+    process.stderr.write(
+      (isTermux() ? ARIA2C_TERMUX_HINT : 'aria2c no está disponible — se usa el downloader nativo de yt-dlp') +
+        (isTermux() ? '' : ' — instalalo con: apt install aria2 (o sudo dnf install aria2)') +
+        '\n',
+    )
+  } else if (opts.aria2c?.available) {
+    // available → the cost. ExternalFD calls _hook_progress ONCE, at the end
+    // (yt_dlp/downloader/external.py:63-75, status 'finished'), and Aria2cFD adds
+    // no incremental hook of its own, so --progress-template fires once at the
+    // end rather than continuously. The bar will sit still and then jump. Saying
+    // so up front is the difference between a known trade and a broken-looking UI.
+    process.stderr.write(
+      'Con aria2c no hay barra de progreso en vivo: va más rápido, pero el avance solo aparece al final\n',
     )
   }
   // REQ-029: asked for, but dropped — name the real reason (P3)

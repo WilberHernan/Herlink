@@ -12,6 +12,7 @@ import {
   buildDownloadArgs,
   download,
   ensureYtDlp,
+  findAria2c,
   findFfmpeg,
   isBundledBinary,
   isBotCheckError,
@@ -416,6 +417,117 @@ test('P4: the bot-check hint names the working client, not only the cookies (REQ
         return true
       },
     )
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+  }
+})
+
+test('REQ-032: --aria2c hands the download to aria2c, and does not duplicate yt-dlp tuning', () => {
+  const restoreTermux = termuxEnv(false)
+  const writeMock = mock.method(process.stderr, 'write', () => true)
+  try {
+    const args = buildDownloadArgs({
+      url: 'https://example.com/v',
+      choice,
+      outDir: path.join(os.tmpdir(), 'Downloads'),
+      ffmpeg: {available: true},
+      aria2c: {available: true},
+    })
+    const index = args.indexOf('--downloader')
+    assert.notEqual(index, -1, '--downloader must be present')
+    assert.equal(args[index + 1], 'aria2c')
+    // yt-dlp's Aria2cFD already builds -x16 -j16 -s16 --min-split-size 1M
+    // --file-allocation=none --no-conf --summary-interval=0 etc. Repeating them
+    // here would only let them drift from the yt-dlp the user actually runs.
+    assert.equal(args.includes('--downloader-args'), false, 'yt-dlp applies its own tuning')
+    // and the progress contract is stated, because ExternalFD only hooks
+    // progress once at the end
+    const said = writeMock.mock.calls.map(call => String(call.arguments[0])).join('')
+    assert.match(said, /no hay barra de progreso en vivo/, 'the frozen bar must be announced, not discovered')
+  } finally {
+    writeMock.mock.restore()
+    restoreTermux()
+  }
+})
+
+test('REQ-032: without --aria2c the argv is byte-identical to before', () => {
+  const restoreTermux = termuxEnv(false)
+  const writeMock = mock.method(process.stderr, 'write', () => true)
+  try {
+    const base = {
+      url: 'https://example.com/v',
+      choice,
+      outDir: path.join(os.tmpdir(), 'Downloads'),
+      ffmpeg: {available: true},
+    }
+    assert.deepEqual(buildDownloadArgs(base), buildDownloadArgs({...base, aria2c: {available: false}}))
+    const args = buildDownloadArgs({...base, aria2c: {available: false}})
+    assert.equal(args.includes('--downloader'), false, 'not requested → native downloader')
+  } finally {
+    writeMock.mock.restore()
+    restoreTermux()
+  }
+})
+
+test('REQ-032: --aria2c without aria2c installed says what is missing and how to get it', () => {
+  const restoreTermux = termuxEnv(false)
+  const writeMock = mock.method(process.stderr, 'write', () => true)
+  try {
+    const args = buildDownloadArgs({
+      url: 'https://example.com/v',
+      choice,
+      outDir: path.join(os.tmpdir(), 'Downloads'),
+      ffmpeg: {available: true},
+      aria2c: {available: false},
+    })
+    // the request is honoured by degrading, never by failing the download
+    assert.equal(args.includes('--downloader'), false, 'nothing to hand over to')
+    const said = writeMock.mock.calls.map(call => String(call.arguments[0])).join('')
+    assert.match(said, /aria2c no está disponible/)
+    assert.match(said, /apt install aria2/, 'and how to install it')
+    assert.equal(/barra de progreso en vivo/.test(said), false, 'no progress notice when nothing changed')
+  } finally {
+    writeMock.mock.restore()
+    restoreTermux()
+  }
+})
+
+test('REQ-032: on Termux the missing-aria2c hint names pkg, not apt', () => {
+  const restoreTermux = termuxEnv(true)
+  const writeMock = mock.method(process.stderr, 'write', () => true)
+  try {
+    buildDownloadArgs({
+      url: 'https://example.com/v',
+      choice,
+      outDir: path.join(os.tmpdir(), 'Downloads'),
+      ffmpeg: {available: true},
+      aria2c: {available: false},
+    })
+    const said = writeMock.mock.calls.map(call => String(call.arguments[0])).join('')
+    assert.match(said, /pkg install aria2/, 'Termux installs with pkg')
+    assert.equal(/apt install/.test(said), false, 'apt is wrong on Termux')
+  } finally {
+    writeMock.mock.restore()
+    restoreTermux()
+  }
+})
+
+test('findAria2c() reports availability by probing the binary with the flag yt-dlp uses', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  try {
+    const restoreTermux = termuxEnv(false)
+    const prevPath = process.env.PATH
+    try {
+      process.env.PATH = bin
+      assert.deepEqual(await findAria2c(), {available: false}, 'absent binary → unavailable')
+      fs.writeFileSync(path.join(bin, 'aria2c'), '#!/bin/sh\nexit 0\n', {mode: 0o755})
+      // Aria2cFD.AVAILABLE_OPT is '-v', so that is the probe herlink must use
+      assert.deepEqual(await findAria2c(), {available: true})
+    } finally {
+      if (prevPath === undefined) delete process.env.PATH
+      else process.env.PATH = prevPath
+      restoreTermux()
+    }
   } finally {
     fs.rmSync(bin, {recursive: true, force: true})
   }

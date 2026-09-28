@@ -19,6 +19,7 @@ test('parses a url and a spaced theme option without confusing the value for the
     fragmentRetries: 10,
     retrySleep: '1',
     socketTimeout: 30,
+    aria2c: false,
     breakOnExisting: false,
     extraArgs: [],
   })
@@ -37,6 +38,7 @@ test('parses an equals-style theme option after the url', async () => {
     fragmentRetries: 10,
     retrySleep: '1',
     socketTimeout: 30,
+    aria2c: false,
     breakOnExisting: false,
     extraArgs: [],
   })
@@ -54,6 +56,7 @@ test('collects multiple positional urls in order', async () => {
     fragmentRetries: 10,
     retrySleep: '1',
     socketTimeout: 30,
+    aria2c: false,
     breakOnExisting: false,
     extraArgs: [],
   })

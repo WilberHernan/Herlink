@@ -7,7 +7,7 @@ import {readClipboard} from './lib/clipboard.js'
 import {isProbablyUrl} from './lib/platforms.js'
 import {runScriptable} from './lib/queue.js'
 import {acquireWakeLock, isTermux, releaseWakeLock, resolveOutDir} from './lib/termux.js'
-import {effectiveNoUpdate, ensureYtDlp, isBundledBinary, maybeSelfUpdate} from './lib/ytdlp.js'
+import {effectiveNoUpdate, ensureYtDlp, findAria2c, isBundledBinary, maybeSelfUpdate} from './lib/ytdlp.js'
 import {configFilePath} from './lib/config.js'
 import {
   SPONSORBLOCK_CATEGORIES,
@@ -62,6 +62,8 @@ const HELP = `
     --embed-subs / --no-embed-subs          subtítulos dentro del archivo.
                         Solo video: un mp3 no tiene pista de subtítulos, así que
                         en audio se guardan como archivo aparte y se te avisa
+    --aria2c         descarga con aria2c (más rápido en archivos grandes).
+                        OJO: sin barra de progreso en vivo, el avance aparece al final
     --arg <opción>     pasa una opción extra a yt-dlp (repetible)
     --template <nombre> aplica un template de ~/.config/herlink/templates.json
     --list-templates   lista los templates disponibles y sale
@@ -170,6 +172,7 @@ if (args.scriptable) {
         embedThumbnail: args.embedThumbnail,
         embedSubs: args.embedSubs,
         filenameTemplate: args.filenameTemplate,
+        aria2c: args.aria2c ? await findAria2c() : {available: false},
       },
     )
     if (wakelock) releaseWakeLock()
@@ -238,6 +241,7 @@ const {waitUntilExit, rerender} = render(
     embedThumbnail={args.embedThumbnail}
     embedSubs={args.embedSubs}
     filenameTemplate={args.filenameTemplate}
+    aria2c={args.aria2c}
     onOutcome={result => (outcome = result)}
   />,
   // keep a copy of every frame so clicks can be hit-tested against it
@@ -280,6 +284,7 @@ setTimeout(() => {
           embedThumbnail={args.embedThumbnail}
           embedSubs={args.embedSubs}
           filenameTemplate={args.filenameTemplate}
+          aria2c={args.aria2c}
           onOutcome={result => (outcome = result)}
         />,
       )

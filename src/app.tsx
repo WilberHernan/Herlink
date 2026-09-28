@@ -30,10 +30,12 @@ import {
   buildChoices,
   effectiveNoUpdate,
   ensureYtDlp,
+  findAria2c,
   findFfmpeg,
   isBundledBinary,
   maybeSelfUpdate,
   playlistOptions,
+  type Aria2cStatus,
   type DownloadChoice,
   type DownloadProgress,
   type FfmpegStatus,
@@ -416,7 +418,7 @@ const HINTS: Record<Screen, Array<[string, string]>> = {
 // everything the first submit needs before a queue can exist (D9)
 // outDir is resolved here too (Termux shared-storage is async) so the queue
 // is created with the FINAL destination, not a stale ~/Downloads (race fix)
-type InitContext = {ytdlp: string; ffmpeg: FfmpegStatus; noUpdate: boolean; outDir: string}
+type InitContext = {ytdlp: string; ffmpeg: FfmpegStatus; noUpdate: boolean; outDir: string; aria2c: Aria2cStatus}
 type CachedInit<T> = ReturnType<typeof createCachedInit<T>>
 
 type AppProps = {
@@ -430,6 +432,7 @@ type AppProps = {
   embedMetadata?: boolean
   embedThumbnail?: boolean
   embedSubs?: boolean
+  aria2c?: boolean
   filenameTemplate?: string
   subs?: string
   noUpdate?: boolean
@@ -528,6 +531,7 @@ function AppContent({
   embedMetadata,
   embedThumbnail,
   embedSubs,
+  aria2c,
   filenameTemplate,
   subs,
   noUpdate,
@@ -552,6 +556,7 @@ function AppContent({
   embedMetadata?: boolean
   embedThumbnail?: boolean
   embedSubs?: boolean
+  aria2c?: boolean
   filenameTemplate?: string
   subs?: string
   noUpdate?: boolean
@@ -661,6 +666,10 @@ function AppContent({
         }
         const ffmpeg = await findFfmpeg()
         checkAborted()
+        // REQ-032: only probe for aria2c when it was asked for — the check is a
+        // spawn, and the flag is opt-in
+        const aria2cStatus: Aria2cStatus = aria2c ? await findAria2c() : {available: false}
+        checkAborted()
         // resolve the Termux download dir INSIDE init, before the queue exists:
         // the old async effect raced queue creation, leaving the queue bound to
         // stale ~/Downloads even after shared-storage resolved (initialSubmittedRef
@@ -674,7 +683,7 @@ function AppContent({
         }
         ffmpegRef.current = ffmpeg
         setOutDir(outDir_)
-        return {ytdlp, ffmpeg, noUpdate: noUpdate_, outDir: outDir_}
+        return {ytdlp, ffmpeg, noUpdate: noUpdate_, outDir: outDir_, aria2c: aria2cStatus}
       })
     }
     return initRef.current
@@ -718,6 +727,7 @@ function AppContent({
           ytdlp: init.ytdlp,
           outDir: init.outDir,
           ffmpeg: init.ffmpeg,
+          aria2c: init.aria2c,
           resume,
           cookies,
           cookiesFromBrowser,
@@ -828,7 +838,7 @@ function AppContent({
         startingRef.current = false
       }
     },
-    [outDir, resume, cookies, cookiesFromBrowser, embedMetadata, subs, retries, fragmentRetries, retrySleep, socketTimeout, downloadArchive, breakOnExisting, sponsorblockRemove, sponsorblockMark, extraArgs, embedThumbnail, embedSubs, filenameTemplate, getInit, onOutcome],
+    [outDir, resume, cookies, cookiesFromBrowser, embedMetadata, subs, retries, fragmentRetries, retrySleep, socketTimeout, downloadArchive, breakOnExisting, sponsorblockRemove, sponsorblockMark, extraArgs, embedThumbnail, embedSubs, filenameTemplate, aria2c, getInit, onOutcome],
   )
 
   // one url per queue.start(); the driver's synchronous events create the rows

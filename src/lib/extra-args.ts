@@ -93,6 +93,14 @@ const DANGEROUS_EXTRA = new Map<string, string>([
   ['--print', 'herlink lee el filepath con su propio --print after_move:filepath'],
   ['--progress-template', 'herlink parsea su propio template de progreso'],
   ['--no-quiet', 'herlink necesita la salida humana para detectar merges y formatos'],
+  // REQ-032: herlink owns the downloader choice now that --aria2c exists, and
+  // an override would skip the availability check AND the "no live progress"
+  // notice that comes with an external downloader — the user would get neither
+  // the hint about installing aria2c nor the warning that the bar freezes.
+  ['--downloader', 'herlink elige el downloader con --aria2c; pasarlo por acá saltaría el aviso de progreso'],
+  ['--external-downloader', 'herlink elige el downloader con --aria2c; pasarlo por acá saltaría el aviso de progreso'],
+  ['--downloader-args', 'los args del downloader van con --aria2c; usá --arg para pasar flags simples'],
+  ['--external-downloader-args', 'los args del downloader van con --aria2c; usá --arg para pasar flags simples'],
 ])
 
 export function validateExtraArg(value: string): {value: string} | {error: string} {

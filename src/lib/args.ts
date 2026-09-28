@@ -39,6 +39,8 @@ export type CliArgs = {
   filenameTemplate?: string
   /** Where a --filename-template/default came from, for the help text. */
   filenameTemplateSource?: string
+  /** REQ-032: --aria2c requested; availability is resolved in init. */
+  aria2c: boolean
   resume: boolean // --continue default ON (yt-dlp man), --no-continue disables
   noUpdate: boolean
   file?: string
@@ -93,6 +95,7 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
     socketTimeout: DEFAULT_SOCKET_TIMEOUT,
     breakOnExisting: false,
     extraArgs: [],
+    aria2c: false,
   }
   let noEmbed = false // --no-embed-metadata wins regardless of order (D3)
   // REQ-030: collected during the scan, resolved after it
@@ -156,6 +159,10 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
     } else if (arg === '--no-embed-metadata') {
       noEmbed = true
       result.embedMetadata = false
+    } else if (arg === '--aria2c') {
+      result.aria2c = true
+    } else if (arg === '--no-aria2c') {
+      result.aria2c = false
     } else if (arg === '--embed-thumbnail') {
       result.embedThumbnail = true
     } else if (arg === '--no-embed-thumbnail') {

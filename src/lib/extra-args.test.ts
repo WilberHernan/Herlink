@@ -176,6 +176,24 @@ test('P1: a template is held to the same blocklist as --arg (REQ-030)', () => {
   }
 })
 
+test('REQ-032: --arg cannot override the downloader herlink owns', () => {
+  // an override would skip the availability check AND the "no live progress"
+  // notice — the user would get neither the install hint nor the warning
+  for (const [flag, reason] of [
+    ['--downloader=ffmpeg', /herlink elige el downloader/],
+    ['--external-downloader=curl', /herlink elige el downloader/],
+    ['--downloader-args=-x4', /--aria2c/],
+    ['--external-downloader-args=-x4', /--aria2c/],
+  ] as const) {
+    const result = validateExtraArg(flag)
+    assert.ok('error' in result, `${flag} must be blocked`)
+    assert.match((result as {error: string}).error, reason)
+  }
+  // and a template cannot either
+  const viaTemplate = validateTemplateArgs('malo', ['--downloader=aria2c'])
+  assert.ok('error' in viaTemplate)
+})
+
 test('the template resolves first and --arg after, so a later --arg wins (REQ-030)', () => {
   assert.deepEqual(resolveExtraArgs(['-f', 'bestaudio'], ['--user-agent', 'X']), [
     '-f',
