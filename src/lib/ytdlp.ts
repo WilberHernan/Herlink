@@ -204,11 +204,25 @@ export async function findFfmpeg(): Promise<FfmpegStatus> {
 }
 
 // warn-skip, never fail (REQ-011): the Termux hint tells the user how to get
-// ffmpeg, the desktop message explains why their flags were dropped
+// ffmpeg, the desktop message explains why their flags were dropped.
+// P3: this may only be called when ffmpeg is ACTUALLY missing — reaching it with
+// ffmpeg present is what produced a message claiming "ffmpeg no encontrado" for
+// a download that had it.
 function warnFfmpegMissing(feature = 'las opciones de incrustado'): void {
   process.stderr.write(
     (isTermux() ? FFMPEG_TERMUX_HINT : `Ffmpeg no está disponible — se omiten ${feature}`) + '\n',
   )
+}
+
+/** SponsorBlock is dropped for a reason; name which one, never assume ffmpeg. */
+function warnSponsorBlockDropped(opts: DownloadArgs): void {
+  const feature = opts.sponsorblockRemove ? 'SponsorBlock' : 'el marcado de SponsorBlock'
+  if (opts.choice.kind !== 'video') {
+    // the honest case: ffmpeg is fine, the download just is not a video
+    process.stderr.write(`${feature} solo aplica a videos de YouTube — se omite en descargas de solo audio\n`)
+    return
+  }
+  warnFfmpegMissing(feature)
 }
 
 /**
@@ -758,9 +772,9 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
   // warn-skip instead of failing: embed flags requested but ffmpeg absent
   if (opts.embedMetadata && !opts.ffmpeg.available) warnFfmpegMissing()
   if (opts.subs !== undefined && opts.choice.kind === 'video' && !opts.ffmpeg.available) warnFfmpegMissing()
-  // REQ-029: asked for, but dropped for the same reason — say which feature
+  // REQ-029: asked for, but dropped — name the real reason (P3)
   if ((opts.sponsorblockRemove || opts.sponsorblockMark) && !sponsorblockActive(opts)) {
-    warnFfmpegMissing(opts.sponsorblockRemove ? 'SponsorBlock' : 'el marcado de SponsorBlock')
+    warnSponsorBlockDropped(opts)
   }
   // FAT-forbidden chars in titles (": ? * " < > |") break downloads into
   // shared storage — restrict-filenames makes yt-dlp sanitize them away
@@ -1009,12 +1023,18 @@ export function isBotCheckError(message: string): boolean {
 // The second case matters most: when cookies are ALREADY supplied, "pass
 // cookies" is useless advice and the real move is to change browser or refresh
 // the file.
+// 3. Cookies often clear the check only in combination. The 2026 bot check
+//    wants a client that is not separately challenged, and web_safari is the
+//    pairing that comes up. Not baked in silently: that changes extraction
+//    behaviour, so it is offered as a next step instead.
 const BOT_CHECK_HINT =
   'YouTube pide iniciar sesión para confirmar que no sos un bot — probá: --cookies-from-browser firefox' +
-  '  ·  o exportá cookies.txt (extensión "Get cookies.txt LOCALLY") y usá --cookies cookies.txt'
+  '  ·  o exportá cookies.txt (extensión "Get cookies.txt LOCALLY") y usá --cookies cookies.txt' +
+  '  ·  si sigue fallando: --arg --extractor-args=youtube:player_client=web_safari'
 const BOT_CHECK_HINT_WITH_COOKIES =
   'YouTube pide iniciar sesión para confirmar que no sos un bot y ya le pasaste cookies —' +
-  ' probá con otro navegador (--cookies-from-browser firefox) o exportá un cookies.txt nuevo'
+  ' probá con otro navegador (--cookies-from-browser firefox) o exportá un cookies.txt nuevo' +
+  '  ·  si sigue fallando: --arg --extractor-args=youtube:player_client=web_safari'
 
 // F12: ENOSPC arrives in half a dozen shapes depending on which layer failed —
 // the HTTP write, ffmpeg's merge, or yt-dlp's own resume bookkeeping. The raw

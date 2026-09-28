@@ -361,6 +361,66 @@ test('no extra args means the argv is byte-identical to before (REQ-030)', () =>
   }
 })
 
+test('P3: dropping SponsorBlock says the real reason, not a missing ffmpeg (REQ-029)', () => {
+  const restoreTermux = termuxEnv(false)
+  const prevWrite = process.stderr.write
+  const lines: string[] = []
+  // capture the warning instead of polluting the test output
+  process.stderr.write = ((chunk: string | Uint8Array) => {
+    lines.push(String(chunk))
+    return true
+  }) as typeof process.stderr.write
+  try {
+    const base = {
+      url: 'https://www.youtube.com/watch?v=abc',
+      outDir: path.join(os.tmpdir(), 'Download'),
+      sponsorblockRemove: 'sponsor',
+    }
+    // audio kind WITH ffmpeg available: the old message claimed ffmpeg was not
+    // installed, which was simply false
+    const args = buildDownloadArgs({...base, choice: audioChoice({title: 'v'}), ffmpeg: {available: true}})
+    assert.equal(args.includes('--sponsorblock-remove'), false, 'still dropped for audio')
+    const said = lines.join('')
+    assert.match(said, /solo aplica a videos/, 'must name the real reason')
+    assert.equal(/no está disponible|no encontrado/.test(said), false, `must NOT blame ffmpeg: ${said}`)
+
+    // video kind WITHOUT ffmpeg: here the ffmpeg message is the right one
+    lines.length = 0
+    buildDownloadArgs({...base, choice, ffmpeg: {available: false}})
+    assert.match(lines.join(''), /no está disponible/, 'a genuinely missing ffmpeg must still say so')
+  } finally {
+    process.stderr.write = prevWrite
+    restoreTermux()
+  }
+})
+
+test('P4: the bot-check hint names the working client, not only the cookies (REQ-028)', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  try {
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      `#!/bin/sh\nprintf 'ERROR: [youtube] x: Sign in to confirm you are not a bot\\n' >&2\nexit 1\n`,
+      {mode: 0o755},
+    )
+    await assert.rejects(
+      download(
+        {ytdlp: path.join(bin, 'fake-ytdlp'), url: 'https://youtu.be/x', choice, outDir: '/tmp/Downloads', ffmpeg: {available: false}},
+        {onProgress: noop, onProcessing: noop},
+      ),
+      (error: Error) => {
+        // cookies alone often do not clear the check; the client pairing is the
+        // part that was missing
+        assert.match(error.message, /firefox/, 'Firefox stays the first suggestion')
+        assert.match(error.message, /web_safari/, 'the alternate player client must be offered')
+        assert.match(error.message, /--arg --extractor-args=youtube:player_client=web_safari/, 'and be copy-pasteable')
+        return true
+      },
+    )
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+  }
+})
+
 test('buildDownloadArgs() sends SponsorBlock only for a video, and only with ffmpeg (REQ-029)', () => {
   const restoreTermux = termuxEnv(false)
   try {
