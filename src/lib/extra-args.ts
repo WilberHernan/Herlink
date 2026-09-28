@@ -70,6 +70,20 @@ export async function loadTemplates(): Promise<{templates: Templates} | {error: 
 const DANGEROUS_EXTRA = new Map<string, string>([
   ['-o', 'herlink ya define la carpeta de destino con -o'],
   ['--output', 'herlink ya define la carpeta de destino con -o'],
+  // P1: the four entries below were NOT blocked at first and each one is a
+  // bypass of a rule above or beside it. Audited by passing each one through
+  // validateExtraArg, not by reading this list.
+  ['-P', 'herlink ya define la carpeta de destino con -o; --paths la cambiaría igual'],
+  ['--paths', 'herlink ya define la carpeta de destino con -o; --paths la cambiaría igual'],
+  // outtmpl and -o write the SAME dest, and the later occurrence wins, so
+  // --output-template silently replaces herlink's naming too
+  [
+    '--output-template',
+    'herlink ya define el nombre de archivo con -o; --output-template escribiría en el mismo destino',
+  ],
+  // the widest bypass of all: a different config file can set any option at all
+  ['--config-location', 'apuntaría a otra configuración de yt-dlp, que puede setear cualquier opción'],
+  ['--config-locations', 'apuntaría a otra configuración de yt-dlp, que puede setear cualquier opción'],
   ['-i', 'usa --sponsorblock-remove para quitar tramos, no -i'],
   ['--ignore-errors', 'rompería la señal de error que herlink usa para reportar fallas'],
   ['--abort-on-error', 'haría abortar toda la playlist por un video caído'],
@@ -98,6 +112,29 @@ export function validateExtraArg(value: string): {value: string} | {error: strin
   const conflict = DANGEROUS_EXTRA.get(flag)
   if (conflict) return {error: `--arg "${flag}" no se puede usar: ${conflict}`}
   return {value}
+}
+
+/**
+ * Validate the argument list of a selected template.
+ *
+ * Templates are lists, not single elements, so a bare token is legal there
+ * ("-f", "bestaudio" is the normal shape) and validateExtraArg does not apply.
+ * The blocklist check does: a template is a file the user can edit by hand and
+ * come back to, and a blocked option sitting in it is exactly the silent
+ * surprise this feature must not have. Only dash-prefixed elements are checked.
+ */
+export function validateTemplateArgs(name: string, args: string[]): {args: string[]} | {error: string} {
+  for (const element of args) {
+    if (!element.startsWith('-')) continue // a value, not an option
+    const flag = element.split('=')[0]!
+    const conflict = DANGEROUS_EXTRA.get(flag)
+    if (conflict) {
+      return {
+        error: `el template "${name}" usa "${flag}", que no se puede usar: ${conflict}`,
+      }
+    }
+  }
+  return {args}
 }
 
 /**

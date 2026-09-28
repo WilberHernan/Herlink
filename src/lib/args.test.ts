@@ -200,6 +200,24 @@ test('--sponsorblock-remove with no value means the default set, and a bad categ
   assert.match(typo.error ?? '', /desconocida/)
 })
 
+test('P1: a template carrying a blocked option fails at parse, naming the file to edit (REQ-030)', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
+  const prevHome = process.env.HOME
+  try {
+    const dir = path.join(home, '.config', 'herlink')
+    fs.mkdirSync(dir, {recursive: true})
+    fs.writeFileSync(path.join(dir, 'templates.json'), JSON.stringify({malo: ['-f', 'bestaudio', '--paths=/otro']}))
+    process.env.HOME = home
+    const result = await parseArgs(['--template', 'malo', 'https://a.example/v'])
+    assert.match(result.error ?? '', /malo/, 'the error must name the template')
+    assert.match(result.error ?? '', /carpeta de destino/, 'and say what is wrong')
+  } finally {
+    if (prevHome === undefined) delete process.env.HOME
+    else process.env.HOME = prevHome
+    fs.rmSync(home, {recursive: true, force: true})
+  }
+})
+
 test('-o, --cookies and --file require a value', async () => {
   assert.match((await parseArgs(['-o'])).error ?? '', /necesita un valor/)
   assert.match((await parseArgs(['--cookies'])).error ?? '', /necesita un valor/)

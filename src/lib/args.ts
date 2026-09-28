@@ -14,6 +14,7 @@ import {
   resolveExtraArgs,
   templatesFilePath,
   validateExtraArg,
+  validateTemplateArgs,
   type Templates,
 } from './extra-args.js'
 
@@ -288,7 +289,12 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
         }`,
       }
     }
-    templateArgs = found
+    // P1: a template is a hand-editable file, so it needs the same blocklist
+    // check as --arg. A bare value in the list stays legal — that is the normal
+    // ["-f", "bestaudio"] shape — only dash-prefixed elements are inspected.
+    const checked = validateTemplateArgs(templateName, found)
+    if ('error' in checked) return {...result, error: checked.error}
+    templateArgs = checked.args
   }
   result.extraArgs = resolveExtraArgs(templateArgs, result.extraArgs)
 
