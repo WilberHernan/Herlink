@@ -202,27 +202,6 @@ const VALID_TRANSITIONS: Record<ItemStateStatus, readonly ItemStateStatus[]> = {
 // statuses that may receive a progress tick
 const PROGRESS_STATUSES: readonly ItemStateStatus[] = ['downloading', 'processing', 'refreshing', 'audio-fallback']
 
-// REQ-par-028: the states an item can still be cancelled from. 'queued' counts —
-// it holds a live AbortController and cancelItem splices it out of the FIFO
-// before it ever starts.
-//
-// 'picking' is deliberately NOT here (P2). runTask's choiceFor awaits the
-// picker with no race against the abort signal, and pendingPicks only drops in
-// its finally — so cancelling one only aborts a controller whose picker is still
-// open: nothing visible happens and onAllDone stays blocked until the user acts.
-// Esc on the picker already owns that case, via cancelPendingPick.
-const CANCELLABLE_STATUSES: readonly ItemStateStatus[] = [
-  'queued',
-  'probing',
-  'downloading',
-  'processing',
-  'refreshing',
-  'audio-fallback',
-]
-
-export const isCancellableStatus = (status: ItemStateStatus): boolean =>
-  CANCELLABLE_STATUSES.includes(status)
-
 /**
  * Pure reducer for one downloads-screen row (D5). Applies the driver's status
  * events (onItemState) and progress ticks (onProgress) to the item's ItemState,
@@ -402,14 +381,9 @@ export const HINTS: Record<Screen, Array<[string, string]>> = {
   ],
   downloads: [
     ['↵', 'volver al input'],
-    // REQ-par-028: cancelItem — the oldest item still running, not the whole
-    // run. Press it again to drop the next oldest. Documented in the order it
-    // acts (newest first, oldest last) because the queue is FIFO.
-    ['x', 'cancelar el más viejo'],
-    // REQ-par-023: this is cancelAll — it aborts EVERY item. The picker says a
-    // plain "cancelar" because it is item-scoped (cancelPendingPick), so the
-    // two labels must not read alike or a user dropping one bad link loses the
-    // whole queue. cancelItem(itemId) is the per-item escape hatch.
+    // REQ-par-023: cancelAll aborts EVERY item. The picker says a plain
+    // "cancelar" because it is item-scoped (cancelPendingPick), so the two labels
+    // must not read alike or a user dropping one bad link loses the whole queue.
     ['esc', 'cancelar todo'],
     ['^c', 'salir'],
   ],
@@ -937,34 +911,10 @@ function AppContent({
     releaseWakeLock()
   }, [])
 
-  // REQ-par-028: cancel the oldest item still running. The downloads screen has
-  // no selection cursor, so "the item the user means" has to be derived from
-  // something deterministic: items map in insertion order and the queue is FIFO,
-  // so the oldest survivor is both reproducible and the one a user watching a
-  // stuck list reaches for first. Press again to drop the next oldest.
-  // P2: an item sitting on an open picker is skipped — see CANCELLABLE_STATUSES.
-  const cancelOldestActive = useCallback(() => {
-    const queue = queueRef.current
-    if (!queue) return
-    // Array.from on the Map preserves insertion order, which is the order
-    // start() handed the ids out — so the first still-active row is the oldest
-    for (const [itemId, item] of items) {
-      if (!isCancellableStatus(item.status)) continue
-      queue.cancelItem(itemId)
-      return
-    }
-  }, [items])
-
   useInput(
     (input, key) => {
       if (key.ctrl && input === 't') {
         cycleTheme()
-        return
-      }
-      // REQ-par-028: the per-item escape hatch. Declared before the escape and
-      // return branches so a bare 'x' can never be swallowed as a screen switch
-      if (!key.ctrl && !key.meta && input === 'x' && screen === 'downloads') {
-        cancelOldestActive()
         return
       }
       if (key.escape) {
@@ -1079,11 +1029,6 @@ function AppContent({
   if (screen === 'input' && queueRef.current) {
     hints = [...hints.slice(0, -1), ['esc', 'cancelar corrida'], hints.at(-1)!]
   }
-  // REQ-par-028: the per-item hint disappears once nothing is left to cancel,
-  // so it never invites a keypress that would do nothing
-  if (screen === 'downloads' && !Array.from(items.values()).some(i => isCancellableStatus(i.status))) {
-    hints = hints.filter(([key]) => key !== 'x')
-  }
   // B7: while a probe is active ↵ does nothing — say so instead of promising a
   // return to input that can't happen yet
   if (screen === 'downloads' && hasActiveProbe) {
@@ -1113,9 +1058,6 @@ function AppContent({
       }
       if (screen === 'done') return resetToInput
     }
-    // REQ-par-028: the hint is clickable, so the mouse path and the key path
-    // can never disagree about what 'x' does
-    if (key === 'x' && screen === 'downloads') return cancelOldestActive
     // ↑↓ / ↑ / jk / 1-9 stay keyboard-only: a click already lands on the exact
     // choice row the user aimed at, so a second "choose the highlighted one"
     // affordance would only be a way to pick the wrong format by accident

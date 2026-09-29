@@ -578,8 +578,6 @@ export type ParallelQueue = {
   start: (item: QueueItem) => string
   /** Abort every running item; queued items never start; outcome marked cancelled (REQ-par-010/011). */
   cancelAll: () => void
-  /** Abort one item by id, leaving siblings running; the outcome is NOT marked cancelled (REQ-par-023). */
-  cancelItem: (itemId: string) => void
   /** Partial aggregation of settled items, for early-exit reporting (REQ-par-019). */
   currentOutcome: () => DoneInfo
   /** True while any item is running or queued. */
@@ -746,29 +744,6 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
     return itemId
   }
 
-  /**
-   * Abort one item, leaving its siblings running (REQ-par-023).
-   *
-   * cancelAll is the pool's only cancel, so a user with ten links who wants to
-   * drop the one broken download has no way to express it. The split mirrors
-   * cancelAll exactly: a never-started item is removed from the FIFO so pump()
-   * can never reach it, while a running one is only signalled and settles
-   * through runTask's own terminal emit — emitting 'cancelled' here as well
-   * would be cancelled → cancelled, which itemStateTransition rejects
-   * (VALID_TRANSITIONS[cancelled] is empty).
-   */
-  function cancelItem(itemId: string): void {
-    if (outcome.cancelled) return
-    const index = queue.findIndex(entry => entry.itemId === itemId)
-    if (index !== -1) {
-      queue.splice(index, 1)
-      opts.onItemState(itemId, 'cancelled')
-    }
-    controllers.get(itemId)?.abort()
-    // dropping the last queued item can empty the pool without pump() running
-    checkDrained()
-  }
-
   function cancelAll(): void {
     if (outcome.cancelled) return
     outcome.cancelled = true
@@ -797,7 +772,7 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
     return pendingPicks
   }
 
-  return {start, cancelAll, cancelItem, currentOutcome, hasActive, pendingPicks: pendingPicksCount}
+  return {start, cancelAll, currentOutcome, hasActive, pendingPicks: pendingPicksCount}
 }
 
 export type ScriptableOptions = {

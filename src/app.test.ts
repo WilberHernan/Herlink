@@ -6,7 +6,6 @@ import {
   createCachedInit,
   dedupeUrls,
   doneSummary,
-  isCancellableStatus,
   itemStateTransition,
   HINTS,
   pickerOptions,
@@ -268,36 +267,6 @@ test('itemStateTransition: cancel resolves the running states to a terminal canc
   assert.throws(() => itemStateTransition(itemState('cancelled'), 'done'), /invalid itemStateTransition/)
 })
 
-test('isCancellableStatus: cancellable states, and picking deliberately excluded (REQ-par-028, P2)', () => {
-  // 'queued' counts on purpose — a queued item holds a live AbortController and
-  // cancelItem splices it out of the FIFO before it ever starts
-  for (const status of [
-    'queued',
-    'probing',
-    'downloading',
-    'processing',
-    'refreshing',
-    'audio-fallback',
-  ] satisfies ItemStateStatus[]) {
-    assert.equal(isCancellableStatus(status), true, `${status} must be cancellable`)
-  }
-  // P2: an open picker is NOT cancellable from here. runTask's choiceFor awaits
-  // the picker with no race against the signal, and pendingPicks only drops in
-  // its finally — so cancelling one aborts a controller whose picker is still
-  // open, nothing visible happens, and onAllDone stays blocked. Esc owns that
-  // case through cancelPendingPick.
-  assert.equal(
-    isCancellableStatus('picking'),
-    false,
-    'x must not touch an item whose picker is open (P2)',
-  )
-  // the three terminal states are done — a second cancel would be an invalid
-  // edge, since VALID_TRANSITIONS ends in [] for all of them
-  for (const status of ['done', 'error', 'cancelled'] satisfies ItemStateStatus[]) {
-    assert.equal(isCancellableStatus(status), false, `${status} is terminal and must not be cancellable`)
-  }
-})
-
 test('screenAfterPickerClose: resolving the last open picker returns to the run (REQ-par-005)', () => {
   assert.equal(screenAfterPickerClose(0, 'picker'), 'downloads')
 })
@@ -538,4 +507,31 @@ test('REQ-042: ^t is advertised on the input screen only', () => {
       `${screen} must not carry ^t in its table`,
     )
   }
+})
+
+test('REQ-043: x is gone from the downloads hint, esc still cancels the run', () => {
+  // REQ-043: x never made it into real use, and Esc already owns cancellation
+  // everywhere. The per-item path is removed outright rather than left as an
+  // undocumented escape hatch, so the hint must not mention it either.
+  const downloads = HINTS.downloads
+  assert.equal(
+    downloads.some(([key]) => key === 'x'),
+    false,
+    `x must not be advertised, got ${JSON.stringify(downloads)}`,
+  )
+  assert.equal(
+    downloads.some(([, label]) => label.includes('viejo')),
+    false,
+    `no per-item cancel label may survive, got ${JSON.stringify(downloads)}`,
+  )
+  // esc is the only cancel now, so it has to be the one on screen
+  assert.ok(
+    downloads.some(([key, label]) => key === 'esc' && label.includes('todo')),
+    `esc must still offer the whole-run cancel, got ${JSON.stringify(downloads)}`,
+  )
+  assert.deepEqual(downloads, [
+    ['↵', 'volver al input'],
+    ['esc', 'cancelar todo'],
+    ['^c', 'salir'],
+  ])
 })
