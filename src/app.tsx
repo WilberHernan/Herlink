@@ -473,6 +473,13 @@ export function DoneBlock({doneInfo, termRows}: {doneInfo: DoneInfo; termRows: n
         <Text color={theme.muted}>{doneSummaryInfo.sub}</Text>
       </Text>
       <Box flexGrow={1} />
+      {/* REQ-044: a real blank line between the summary and what follows. The
+          flexGrow spacer alone cannot do this — it is handed only the space
+          that is LEFT OVER, so whenever the content fills the terminal (or
+          renderToString's natural height) it collapses to zero and the sub
+          line ends up glued to the filepath. Gap carries flexShrink={0}, so
+          this line survives the overflow that crushes a bare spacer. */}
+      <Gap />
       {/* B6: errors come FIRST — they are the signal; filepaths are context */}
       {doneSummaryInfo.errors.map((error, index) => (
         <Text key={index} color={theme.error}>

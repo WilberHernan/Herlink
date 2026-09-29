@@ -80,3 +80,44 @@ test('DoneBlock caps a long filepath list instead of overflowing the screen (REQ
   assert.ok(lines.length < many.length, 'the list must be shorter than the input')
   assert.ok(lines.length <= Math.max(5, 24 - 34) + 1, 'visible count must respect the cap')
 })
+
+test('DoneBlock puts a blank line between the summary and the filepath (REQ-044)', async () => {
+  const frame = (await renderBlock(doneInfo())).replace(/\[[0-9;]*m/g, '')
+  const lines = frame.split('\n')
+
+  const subAt = lines.findIndex(line => line.includes('Tu archivo está en:'))
+  const pathAt = lines.findIndex(line => line.includes('video.mp4'))
+  assert.notEqual(subAt, -1, 'the sub line must be rendered')
+  assert.notEqual(pathAt, -1, 'the filepath must be rendered')
+
+  // REQ-044: the gap is what was missing. A flexGrow spacer only receives the
+  // space left over, so it collapses to zero whenever the content fills the
+  // screen and the sub line ends up glued to the path — which is exactly what
+  // renderToString produces, since it reports the content's natural height.
+  const between = lines.slice(subAt + 1, pathAt)
+  assert.deepEqual(
+    between,
+    [''],
+    `expected exactly one blank line between the sub and the path, got ${JSON.stringify(between)}`,
+  )
+
+  // and the rest of the screen is unchanged: the tick, the heading, the path
+  assert.match(lines[subAt]!, /✓ Descargado/, `the tick and heading stay, got ${lines[subAt]}`)
+  assert.match(lines[pathAt]!, /\/home\/user\/Downloads\/video\.mp4/, `the path stays intact`)
+})
+
+test('DoneBlock keeps the blank line on a failed run, errors first (REQ-044, B6)', async () => {
+  const frame = (await renderBlock(doneInfo({errors: ['ERROR: [youtube] abc: Video unavailable']}))).replace(
+    /\[[0-9;]*m/g,
+    '',
+  )
+  const lines = frame.split('\n')
+  const errorAt = lines.findIndex(line => line.includes('Video unavailable'))
+  assert.notEqual(errorAt, -1, 'the error must be rendered')
+  // the gap sits between the summary and whatever follows it, errors included
+  const after = lines.slice(0, errorAt)
+  assert.equal(after[after.length - 1], '', `a blank line must precede the errors, got ${JSON.stringify(after.slice(-3))}`)
+  // B6 is unchanged: the error still leads, the saved file still listed after
+  const fileAt = lines.findIndex(line => line.includes('ok.mp4'))
+  assert.ok(fileAt === -1 || fileAt > errorAt, 'B6: the filepath still follows the error')
+})
