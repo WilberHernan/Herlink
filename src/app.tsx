@@ -96,13 +96,24 @@ function ChoiceItem({isSelected, label}: ItemProps) {
 // explicit blank lines — empty <Box height={1}/> spacers can collapse, and
 // ink boxes default to flexShrink=1, so spacers are the first thing yoga
 // crushes when content overflows the terminal
-const Gap = ({lines = 1}: {lines?: number}) => (
+export const Gap = ({lines = 1}: {lines?: number}) => (
   <Box flexDirection="column" flexShrink={0}>
     {Array.from({length: lines}, (_, i) => (
       <Text key={i}> </Text>
     ))}
   </Box>
 )
+
+/**
+ * Blank lines between the screen content and the footer shortcuts (REQ-044).
+ *
+ * Extracted because the done screen cannot be rendered in a test: App's init
+ * runs in effects that never flush outside a real terminal, so every
+ * renderToString starts back on input. The decision itself is still worth
+ * pinning — REQ-029 set this to zero on done, and the reason it gave
+ * ("the block already grows into the air") turned out to be false.
+ */
+export const footerGapLines = (screen: Screen): number => (screen === 'done' ? 1 : 4)
 
 // fixed-width slots — the centered line must not change width as values tick,
 // otherwise the whole layout shifts on every progress update
@@ -1349,13 +1360,13 @@ function AppContent({
 
       {hints.length > 0 ? (
         <>
-          {/* REQ-par-029: on done the block already grows to fill the air, so a
-              fixed footer gap would double it and break the symmetric look.
-              Still safe once cappedFilepaths kicks in: the list is bounded by
-              the terminal height, and the two spacers collapse to nothing as
-              the block grows — the layout degrades to "content fills the
-              screen" instead of overflowing. */}
-          {screen === 'done' ? null : <Gap lines={4} />}
+          {/* REQ-par-029 put this at 0 on done, reasoning that the block already
+              grows into the air. It does not: flexGrow only hands a child what
+              is left over, so with the content filling the terminal both
+              spacers collapse and the path sat flush against the footer keys —
+              the same collapse REQ-044 fixed above the filepath. One real line
+              is enough; the other screens keep the four. */}
+          <Gap lines={footerGapLines(screen)} />
           <Shortcuts items={hints} />
         </>
       ) : null}

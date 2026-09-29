@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type {DoneInfo} from './lib/queue.js'
+import {footerGapLines} from './app.js'
 
 // REQ-par-029: the done screen is unreachable through renderToString when it
 // lives inside AppContent — App's init runs in effects that never flush outside
@@ -120,4 +121,71 @@ test('DoneBlock keeps the blank line on a failed run, errors first (REQ-044, B6)
   // B6 is unchanged: the error still leads, the saved file still listed after
   const fileAt = lines.findIndex(line => line.includes('ok.mp4'))
   assert.ok(fileAt === -1 || fileAt > errorAt, 'B6: the filepath still follows the error')
+})
+
+test('the done screen keeps a blank line above the footer keys (REQ-044)', async () => {
+  // REQ-029 set this to zero on done, on the reasoning that the block already
+  // grows into the air. flexGrow hands a child only what is left over, so with
+  // the content filling the terminal the spacers collapse to nothing and the
+  // filepath sits flush against the shortcuts — the same collapse REQ-044
+  // fixed above the path, just on the other side of the block.
+  assert.equal(footerGapLines('done'), 1, 'done needs a real line above the footer')
+  // the other screens are unchanged: they were never the bug
+  for (const screen of ['input', 'picker', 'downloads'] as const) {
+    assert.equal(footerGapLines(screen), 4, `${screen} keeps its four lines`)
+  }
+})
+
+test('DoneBlock plus its footer gap leaves a blank line after the last filepath (REQ-044)', async () => {
+  // Composes the REAL block with the REAL gap and the REAL footer, so what is
+  // asserted is the seam the user sees rather than a hand-rolled stand-in.
+  const previousForceColor = process.env.FORCE_COLOR
+  const previousNoColor = process.env.NO_COLOR
+  process.env.FORCE_COLOR = '3'
+  delete process.env.NO_COLOR
+  try {
+    const [{default: React}, {renderToString}, {DoneBlock, Gap}, {ThemeProvider}, {Shortcuts}] = await Promise.all([
+      import('react'),
+      import('ink'),
+      import('./app.js'),
+      import('./theme.js'),
+      import('./components/shortcuts.js'),
+    ])
+    const info: DoneInfo = {
+      filepaths: ['/home/user/Downloads/video.mp4'],
+      errors: [],
+      cancelled: false,
+      aborted: false,
+    }
+    const frame = renderToString(
+      React.createElement(
+        ThemeProvider,
+        {
+          mode: 'auto',
+          children: React.createElement(
+            React.Fragment,
+            null,
+            React.createElement(DoneBlock, {doneInfo: info, termRows: 40}),
+            React.createElement(Gap, {lines: footerGapLines('done')}),
+            React.createElement(Shortcuts, {items: [['↵', 'volver al input']]}),
+          ),
+        },
+      ),
+    ).replace(/\[[0-9;]*m/g, '')
+
+    const lines = frame.split('\n')
+    const pathAt = lines.findIndex(line => line.includes('video.mp4'))
+    assert.notEqual(pathAt, -1, 'the filepath must be rendered')
+    assert.equal(lines[pathAt + 1], '', `a blank line must follow the path, got ${JSON.stringify(lines.slice(pathAt))}`)
+    assert.match(
+      lines[pathAt + 2] ?? '',
+      /volver al input/,
+      `the footer keys must follow the gap, got ${JSON.stringify(lines.slice(pathAt))}`,
+    )
+  } finally {
+    if (previousForceColor === undefined) delete process.env.FORCE_COLOR
+    else process.env.FORCE_COLOR = previousForceColor
+    if (previousNoColor === undefined) delete process.env.NO_COLOR
+    else process.env.NO_COLOR = previousNoColor
+  }
 })
