@@ -8,6 +8,7 @@ import {
   doneSummary,
   isCancellableStatus,
   itemStateTransition,
+  HINTS,
   pickerOptions,
   pickerWheelStep,
   resolveInitialOutDir,
@@ -445,4 +446,96 @@ test('cappedFilepaths: short lists stay untouched and the empty list is safe (B6
   const empty = cappedFilepaths([], 24)
   assert.deepEqual(empty.shown, [])
   assert.equal(empty.hidden, 0)
+})
+
+test('REQ-042: the rendered input hint calls ↵ descargar and still offers ^t', async () => {
+  const previousForceColor = process.env.FORCE_COLOR
+  const previousNoColor = process.env.NO_COLOR
+  process.env.FORCE_COLOR = '3'
+  delete process.env.NO_COLOR
+  try {
+    const [{default: React}, {renderToString}, {App}] = await Promise.all([
+      import('react'),
+      import('ink'),
+      import('./app.js'),
+    ])
+
+    // The input screen is the one state reachable without spawning anything:
+    // initialUrls opens the downloads screen, so this also pins that the input
+    // hint is what a first-run user actually sees.
+    const output = renderToString(
+      React.createElement(App, {
+        initialUrls: [],
+        onOutcome: () => {},
+      }),
+    )
+    const flat = output.replace(/\[[0-9;]*m/g, '')
+
+    // REQ-042: "bajar" is dated slang; the user thinks in "descargar"
+    assert.match(flat, /↵ descargar/, `the input hint must say descargar, got ${flat}`)
+    assert.equal(flat.includes('bajar'), false, `no "bajar" may survive, got ${flat}`)
+
+    // REQ-042: ^t belongs to the start screen, where the user is looking for
+    // it while deciding what to do next
+    assert.match(flat, /tema:/, `the input screen must still offer ^t, got ${flat}`)
+  } finally {
+    if (previousForceColor === undefined) delete process.env.FORCE_COLOR
+    else process.env.FORCE_COLOR = previousForceColor
+    if (previousNoColor === undefined) delete process.env.NO_COLOR
+    else process.env.NO_COLOR = previousNoColor
+  }
+})
+
+test('REQ-042: the picker hint lists only the arrows, and no advertised 1-9 range', () => {
+  const picker = HINTS.picker
+  const keys = picker.map(([key]) => key)
+
+  // The arrows alone. jk moves the cursor identically, and printing both made a
+  // two-key alias look like the primary control.
+  assert.ok(keys.includes('↑↓'), `the arrows must be advertised, got ${JSON.stringify(picker)}`)
+  assert.equal(
+    picker.some(([key]) => key.includes('jk')),
+    false,
+    `jk must not be advertised, got ${JSON.stringify(picker)}`,
+  )
+
+  // REQ-042: 1-9 is mapped onto the VISIBLE window, so the range also lies
+  // whenever fewer than nine rows exist. The digits keep working; they are
+  // simply not announced, because a user who tries one finds out at once.
+  assert.equal(
+    picker.some(([key]) => /\d/.test(key)),
+    false,
+    `no digit range may be advertised, got ${JSON.stringify(picker)}`,
+  )
+
+  // "bajar" is dated slang; the whole app now says descargar
+  assert.equal(
+    picker.some(([, label]) => label.includes('bajar')),
+    false,
+    `no "bajar" may survive, got ${JSON.stringify(picker)}`,
+  )
+  assert.deepEqual(picker, [
+    ['↑↓', 'elegir'],
+    ['↵', 'descargar'],
+    ['esc', 'cancelar'],
+    ['^c', 'salir'],
+  ])
+})
+
+test('REQ-042: ^t is advertised on the input screen only', () => {
+  // The key still works everywhere — a user who learns it on the start screen
+  // should not relearn it per module. What changed is the footer, which is
+  // where a shortcut is discovered, repeating a line on every screen.
+  assert.equal(
+    HINTS.input.some(([key]) => key === '^t'),
+    false,
+    'the theme shortcut is appended at render time, not listed in the input table',
+  )
+  for (const screen of ['picker', 'downloads', 'done'] as const) {
+    assert.equal(
+      HINTS[screen].some(([key]) => key === '^t'),
+      false,
+      `${screen} must not carry ^t in its table`,
+    )
+  }
 })

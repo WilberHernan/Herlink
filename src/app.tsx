@@ -42,7 +42,7 @@ import {
   type VideoInfo,
 } from './lib/ytdlp.js'
 
-const ACTION_LABEL = 'bajar'
+const ACTION_LABEL = 'descargar'
 
 // SelectInput sentinel values for the playlist options (REQ-018): multiple
 // playlist choices map to negative values -(i + 1) for index i (so -1, -2, ...),
@@ -378,19 +378,25 @@ const STATUS_LABEL: Record<ItemStateStatus, string> = {
   cancelled: '✗ Cancelado',
 }
 
-const HINTS: Record<Screen, Array<[string, string]>> = {
+// Exported for its test: the hint rows are user-facing copy, and they drifted
+// once already (REQ-042). A render test cannot reach the picker without a full
+// yt-dlp init, and copy that no test can see is copy that rots again.
+export const HINTS: Record<Screen, Array<[string, string]>> = {
   // F5: esc on input is not unconditional — it only cancels a run that is
   // still going (A1), so it is injected at render time, not listed here.
   input: [
-    ['↵', 'bajar'],
+    ['↵', 'descargar'],
     ['^c', 'salir'],
   ],
   picker: [
-    ['↑↓ jk', 'elegir'],
-    // ScrollableList maps 1-9 onto the VISIBLE window, so the label has to
-    // say which rows count or the user mis-targets after the list scrolls
-    ['1-9', 'elegir de la lista'],
-    ['↵', 'bajar'],
+    // REQ-042: the arrows alone. jk does the same thing, and listing both made
+    // a two-key shortcut look like the primary one.
+    ['↑↓', 'elegir'],
+    // REQ-042: no 1-9 entry. ScrollableList maps those digits onto the visible
+    // window, so the range also lies whenever fewer than nine rows exist. The
+    // keys keep working — they are simply not advertised, and a user who tries
+    // one finds out immediately.
+    ['↵', 'descargar'],
     ['esc', 'cancelar'],
     ['^c', 'salir'],
   ],
@@ -1058,7 +1064,12 @@ function AppContent({
     item => item.status === 'probing' || item.status === 'picking' || item.status === 'queued',
   )
 
-  let hints: Array<[string, string]> = [...HINTS[screen], ['^t', `tema:${theme.mode}`]]
+  // REQ-042: ^t is advertised on the input screen only. The key still works
+  // everywhere — a user who learns it on the start screen should not have to
+  // relearn it per module — but the footer is where a shortcut is discovered,
+  // and repeating it on every screen spends a line saying nothing new.
+  let hints: Array<[string, string]> =
+    screen === 'input' ? [...HINTS[screen], ['^t', `tema:${theme.mode}`]] : [...HINTS[screen]]
   if (screen === 'input' && history.length > 0) {
     hints = [hints[0]!, ['↑', 'historial'], ...hints.slice(1)]
   }
@@ -1225,7 +1236,7 @@ function AppContent({
           ) : clipboardOffered ? (
             <Text color={theme.muted}>Hay un enlace en tu portapapeles — ⇥ para pegarlo</Text>
           ) : clipboardAccepted ? (
-            <Text color={theme.muted}>desde tu portapapeles — ↵ para bajarlo</Text>
+            <Text color={theme.muted}>desde tu portapapeles — ↵ para descargarlo</Text>
           ) : null}
           {/* REQ-par-025: cancelPendingPick sets stayOnInputRef so onAllDone never
               yanks the user to a done screen — but the run KEEPS GOING, and when

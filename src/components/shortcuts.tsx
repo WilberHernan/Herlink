@@ -6,7 +6,7 @@ import {useTheme} from '../theme.js'
  * Discreet footer: one line of shortcuts.
  * Keys render in plain `text` (no chips), labels in `muted`, joined by
  * `  ·  ` in `border`. The `${key} ${label}` substring is kept intact so the
- * click-map keeps matching (e.g. `↵ bajar`, `^c salir`). `leading` renders
+ * click-map keeps matching (e.g. `↵ descargar`, `^c salir`). `leading` renders
  * before the items, joined by the same separator.
  */
 export function Shortcuts({
