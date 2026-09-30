@@ -496,15 +496,21 @@ export function DoneBlock({doneInfo, termRows}: {doneInfo: DoneInfo; termRows: n
   const theme = useTheme()
   const doneSummaryInfo = doneSummary(doneInfo)
   return (
-    // REQ-046: flexBasis={0} is deliberately NOT here. REQ-045 added it to
-    // match the picker's box and it collapsed the whole block: a zero basis
-    // inside a wrapper that has no free space to hand out leaves the box with
-    // no height at all, so the summary line vanished and the filepath landed
-    // flush against the footer. Without flexBasis the box keeps its content
-    // height as its base and the spacers below only take what is genuinely
-    // spare. Do not "standardise" this container on the picker's without a
-    // real terminal to check it in — renderToString cannot see this.
-    <Box flexDirection="column" alignItems="center" flexGrow={1}>
+    // REQ-047: the SAME plain container the input screen uses, so FullScreen
+    // centres this block the way it centres the start screen.
+    //
+    // This box used to carry flexGrow={1} and bracket its content with two more
+    // flexGrow spacers, centring itself on top of the centering FullScreen
+    // already does. The two fought: the block landed high in the terminal
+    // instead of on the input screen's line, which is what made the summary
+    // read as cramped and out of step with the screen before it. One
+    // centring, owned by one component.
+    //
+    // The blank lines the user asked for are CONTENT, not spacers, so they
+    // travel with the block: the REQ-044 Gap after the summary, and the
+    // REQ-046 gap before the footer. They hold at any terminal height because
+    // Gap is flexShrink={0}. Nothing here needs to know the terminal size.
+    <Box flexDirection="column" alignItems="center">
       <Text>
         <Text bold color={doneInfo.cancelled || doneSummaryInfo.errors.length > 0 ? theme.error : theme.success}>
           {doneInfo.cancelled || doneSummaryInfo.errors.length > 0 ? '✗ ' : '✓ '}
@@ -512,7 +518,6 @@ export function DoneBlock({doneInfo, termRows}: {doneInfo: DoneInfo; termRows: n
         <Text bold color={theme.accent}>{doneSummaryInfo.heading.replace(/^[✓✗]\s*/, '')}{' '}</Text>
         <Text color={theme.muted}>{doneSummaryInfo.sub}</Text>
       </Text>
-      <Box flexGrow={1} />
       {/* REQ-044: a real blank line between the summary and what follows. The
           Gap is the whole reason a spacer is not enough — flexShrink={0} keeps
           this line alive through the overflow that crushes a bare spacer. */}
@@ -540,11 +545,6 @@ export function DoneBlock({doneInfo, termRows}: {doneInfo: DoneInfo; termRows: n
           </>
         )
       })()}
-      {/* REQ-046: the bottom spacer is back. REQ-045 removed it while swapping
-          the container, and with the block collapsed the filepath sat flush
-          against the footer keys. The two spacers bracket the content so it
-          lands centred; this is the trailing half. */}
-      <Box flexGrow={1} />
     </Box>
   )
 }
