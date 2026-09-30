@@ -129,7 +129,7 @@ test('the done screen keeps a blank line above the footer keys (REQ-044)', async
   // the content filling the terminal the spacers collapse to nothing and the
   // filepath sits flush against the shortcuts — the same collapse REQ-044
   // fixed above the path, just on the other side of the block.
-  assert.equal(footerGapLines('done'), 1, 'done needs a real line above the footer')
+  assert.equal(footerGapLines('done'), 2, 'done needs two lines above the footer')
   // the other screens are unchanged: they were never the bug
   for (const screen of ['input', 'picker', 'downloads'] as const) {
     assert.equal(footerGapLines(screen), 4, `${screen} keeps its four lines`)
@@ -176,9 +176,13 @@ test('DoneBlock plus its footer gap leaves a blank line after the last filepath 
     const lines = frame.split('\n')
     const pathAt = lines.findIndex(line => line.includes('video.mp4'))
     assert.notEqual(pathAt, -1, 'the filepath must be rendered')
-    assert.equal(lines[pathAt + 1], '', `a blank line must follow the path, got ${JSON.stringify(lines.slice(pathAt))}`)
+    // derived from footerGapLines rather than hardcoded, so widening or
+    // narrowing the gap can never leave this test asserting a stale count
+    const gap = footerGapLines('done')
+    const between = lines.slice(pathAt + 1, pathAt + 1 + gap)
+    assert.deepEqual(between, Array.from({length: gap}, () => ''), `expected ${gap} blank lines after the path`)
     assert.match(
-      lines[pathAt + 2] ?? '',
+      lines[pathAt + 1 + gap] ?? '',
       /volver al input/,
       `the footer keys must follow the gap, got ${JSON.stringify(lines.slice(pathAt))}`,
     )

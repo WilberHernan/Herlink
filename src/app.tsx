@@ -113,7 +113,7 @@ export const Gap = ({lines = 1}: {lines?: number}) => (
  * pinning — REQ-029 set this to zero on done, and the reason it gave
  * ("the block already grows into the air") turned out to be false.
  */
-export const footerGapLines = (screen: Screen): number => (screen === 'done' ? 1 : 4)
+export const footerGapLines = (screen: Screen): number => (screen === 'done' ? 2 : 4)
 
 // fixed-width slots — the centered line must not change width as values tick,
 // otherwise the whole layout shifts on every progress update
