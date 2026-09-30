@@ -581,7 +581,7 @@ test('REQ-045: the separators hold their columns while speed and ETA tick in', (
   assert.equal(slow, fast, `the separator must not move as values change, ${slow} vs ${fast}`)
 })
 
-test('REQ-051: the part label is gone and the percentage leads the line', () => {
+test('REQ-052: the line is bytes and speed, and nothing else', () => {
   const line = downloadMeta({
     downloadedBytes: 7_000_000,
     totalBytes: 7_000_000,
@@ -589,33 +589,36 @@ test('REQ-051: the part label is gone and the percentage leads the line', () => 
     part: 0,
     totalParts: 2,
   } as DownloadProgress)
-  // "parte 1/2" is yt-dlp's internal shape — a video arrives as two files and
-  // gets muxed — and the user could not say what a viewer is meant to do with
-  // it. The percentage is the readable fact, and it leads the line.
-  assert.equal(line.includes('parte'), false, `the part label must be gone, got ${JSON.stringify(line)}`)
-  assert.match(line, /^100% {8}· {2}6\.7 MB de 6\.7 MB {2}· {2}833 KB\/s$/, `got ${JSON.stringify(line)}`)
-  assert.equal(line.split('  ·  ').length, 3, `expected 3 separated segments, got ${JSON.stringify(line)}`)
+  // "parte 1/2" was yt-dlp's internal shape; REQ-051 replaced it with a
+  // percentage, and that was redundant too — the bar directly above this line
+  // already draws the percentage, so the text was saying it twice
+  assert.equal(line, '6.7 MB de 6.7 MB  ·  833 KB/s', `got ${JSON.stringify(line)}`)
+  assert.equal(line.includes('%'), false, `no percentage, got ${JSON.stringify(line)}`)
+  assert.equal(line.includes('parte'), false, `no part label, got ${JSON.stringify(line)}`)
+  // with nothing known there is only the byte count, and no dangling separator
+  const bare = downloadMeta({downloadedBytes: 0, totalBytes: 7_000_000, speed: 0, eta: 0} as DownloadProgress)
+  assert.equal(bare, '0 B de 6.7 MB', `got ${JSON.stringify(bare)}`)
 })
 
-test('REQ-051: the percentage tracks the bar, playlist or not', () => {
-  const base = {downloadedBytes: 3_400_000, totalBytes: 7_000_000, speed: 853_000, part: 0, totalParts: 2} as DownloadProgress
-  // 3.4/7.0 -> 48%, and it must agree with the bar drawn directly above it
-  assert.match(downloadMeta(base), /^48%/, `got ${JSON.stringify(downloadMeta(base))}`)
-  // REQ-033: a playlist bar tracks the whole run, so the percentage has to use
-  // the same source or it would contradict the bar right above it
-  const playlist = {...base, playlist: {done: 4, total: 10, fraction: 0.5}} as DownloadProgress
-  assert.match(downloadMeta(playlist), /^45%/, `got ${JSON.stringify(downloadMeta(playlist))}`)
-  // nothing known yet: no percentage, rather than a fabricated 0%
-  const unknown = {downloadedBytes: 900, totalBytes: 0, speed: 20_000, eta: 1} as DownloadProgress
-  assert.equal(downloadMeta(unknown).includes('%'), false, `got ${JSON.stringify(downloadMeta(unknown))}`)
-})
+test('REQ-052: the speed slot only pads when something follows it', () => {
+  // With two segments the speed is last, so it is NOT padded — trailing width
+  // is invisible and would push a centered line off-centre. With an ETA after
+  // it, the speed becomes an interior slot and does get its fixed width, which
+  // is what keeps the second separator on one column.
+  const two = downloadMeta({downloadedBytes: 7_000_000, totalBytes: 7_000_000, speed: 853_000} as DownloadProgress)
+  assert.equal(two, '6.7 MB de 6.7 MB  ·  833 KB/s', `got ${JSON.stringify(two)}`)
 
-test('REQ-051: the percentage and the speed hold their columns as values tick', () => {
-  const at = (downloadedBytes: number) =>
-    downloadMeta({downloadedBytes, totalBytes: 7_000_000, speed: 853_000, part: 0, totalParts: 2} as DownloadProgress)
-  // a fixed slot means the separators do not hop as the numbers change
-  const columns = [0, 500_000, 3_000_000, 7_000_000].map(bytes => at(bytes).indexOf('·'))
-  assert.equal(new Set(columns).size, 1, `the first separator must hold its column, got ${JSON.stringify(columns)}`)
+  const three = downloadMeta({
+    downloadedBytes: 7_000_000,
+    totalBytes: 7_000_000,
+    speed: 853_000,
+    eta: 9,
+  } as DownloadProgress)
+  assert.equal(three, '6.7 MB de 6.7 MB  ·  833 KB/s    ·  0:09 restante', `got ${JSON.stringify(three)}`)
+  // and neither form may end in invisible width
+  for (const line of [two, three]) {
+    assert.equal(line, line.trimEnd(), `no trailing width, got ${JSON.stringify(line)}`)
+  }
 })
 
 test('REQ-050: a download that has not moved yet does not render a hole', () => {

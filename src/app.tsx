@@ -144,31 +144,14 @@ const DONE_BLOCK_LIFT_LINES = 2
 // centering, so it is never padded. `bytes.padStart(8)` was a no-op — the
 // formatted byte string is never shorter than 8 — and is gone with the rest.
 //
-// REQ-050, replaced by REQ-051: the "parte 1/2" label is gone. The user asked
-// what a person watching a download is meant to do with it and could not
-// answer — it is yt-dlp's internal structure (a video arrives as two files
-// and gets muxed), not a fact the viewer can act on. The percentage that leads
-// the line now is the thing they can read. The download ROW's own "x de y"
-// indicator is untouched; only this line changed.
+// REQ-050, then REQ-051, then REQ-052: "parte 1/2" is gone, a percentage was
+// put in its place, and now that is gone too — the user wants the line to be
+//
+//   "6.7 MB de 6.7 MB  ·  833 KB/s"
+//
+// and nothing else. The percentage was never missing from the screen: the bar
+// directly above this line already draws it, so the text was saying it twice.
 const META_SLOT_WIDTH = 10
-
-/**
- * How far along this item is, as a whole-number percentage.
- *
- * REQ-033: a playlist bar tracks the whole run rather than the entry in
- * flight, so the percentage has to use the same source or the number would
- * contradict the bar sitting right above it. Same three cases as the bar:
- * a playlist, a known total, and nothing known yet.
- */
-function progressPercent(progress: DownloadProgress): number | null {
-  if (progress.playlist) {
-    return (progress.playlist.done + progress.playlist.fraction) / progress.playlist.total
-  }
-  if (progress.totalBytes && progress.totalBytes > 0) {
-    return progress.downloadedBytes / progress.totalBytes
-  }
-  return null
-}
 
 export function downloadMeta(progress: DownloadProgress): string {
   // REQ-050: formatBytes(0) is '' on purpose — an empty progress cell reads
@@ -180,16 +163,13 @@ export function downloadMeta(progress: DownloadProgress): string {
   const bytes = progress.totalBytes
     ? `${downloaded} de ${formatBytes(progress.totalBytes)}`
     : formatBytes(progress.downloadedBytes)
-  // Which segments get a fixed slot, and why. The percentage and the speed are
-  // short and bounded, so padding them holds their `·` on one column. The byte
-  // count is NOT padded: its width genuinely varies with the download, and
-  // forcing it into a slot would add a wide blank gap before the separator
-  // instead of separating anything. Whatever ends up last is never padded,
-  // since trailing width is invisible and would push a centered line
-  // off-centre.
+  // Which segments get a fixed slot, and why. The speed is short and bounded,
+  // so padding it holds its `·` on one column. The byte count is NOT padded:
+  // its width genuinely varies with the download, and forcing it into a slot
+  // would add a wide blank gap before the separator instead of separating
+  // anything. Whatever ends up last is never padded, since trailing width is
+  // invisible and would push a centered line off-centre.
   const segments: Array<{text: string; slot: boolean}> = []
-  const percent = progressPercent(progress)
-  if (percent !== null) segments.push({text: `${Math.floor(percent * 100)}%`, slot: true})
   segments.push({text: bytes, slot: false})
   if (progress.speed) segments.push({text: formatSpeed(progress.speed), slot: true})
   if (progress.eta) segments.push({text: `${formatEta(progress.eta)} restante`, slot: false})
