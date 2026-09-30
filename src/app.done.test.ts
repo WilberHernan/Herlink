@@ -189,3 +189,37 @@ test('DoneBlock plus its footer gap leaves a blank line after the last filepath 
     else process.env.NO_COLOR = previousNoColor
   }
 })
+
+test('DoneBlock centres every line on one column, short path and long alike (REQ-045)', async () => {
+  // renderToString reports the content's natural width, so an absolute column
+  // in a 80-wide terminal is not measurable here. The property that IS
+  // measurable, and the one the user sees, is that every line shares a centre:
+  // a 10-char path and a 64-char one sit on the same midpoint, which is what
+  // "well centred" means when the block holds text of different lengths.
+  const centreOf = (line: string) => {
+    const lead = line.length - line.trimStart().length
+    return lead + line.trim().length / 2
+  }
+  const render = async (paths: string[]) =>
+    (await renderBlock(doneInfo({filepaths: paths}))).replace(/\[[0-9;]*m/g, '').split('\n').filter(l => l.trim() !== '')
+
+  const short = await render(['/a.mp4'])
+  const long = await render(['/home/user/Downloads/una pelicula con un nombre larguisimo de verdad.mp4'])
+  assert.ok(long.some(l => l.includes('larguis')), 'the long path must be present to compare')
+
+  const centres = new Set([...short, ...long].map(centreOf))
+  const spread = Math.max(...centres) - Math.min(...centres)
+  assert.ok(spread <= 1, `all lines must share a centre column, spread was ${spread}: ${JSON.stringify([...short, ...long])}`)
+})
+
+test('DoneBlock shortens a long path with an ellipsis instead of wrapping it (REQ-045)', async () => {
+  const long = '/home/user/Downloads/una pelicula con un nombre larguisimo de verdad que no entra.mp4'
+  const frame = (await renderBlock(doneInfo({filepaths: [long]}))).replace(/\[[0-9;]*m/g, '')
+  const lines = frame.split('\n').filter(l => l.trim() !== '')
+  // one line for the path, not several: a wrapped path breaks the block's rhythm
+  const pathLines = lines.filter(l => l.includes('Downloads'))
+  assert.equal(pathLines.length, 1, `the path must stay on one line, got ${JSON.stringify(pathLines)}`)
+  assert.match(pathLines[0]!, /…/, `a long path is elided, got ${pathLines[0]}`)
+  // the leading segment survives, so the user can still tell what it is
+  assert.match(pathLines[0]!, /una pelicula/, `got ${pathLines[0]}`)
+})

@@ -124,15 +124,35 @@ function partLabel(progress: DownloadProgress): string {
 
 // C9/C10/C11: the compact per-item progress line — downloaded/total bytes,
 // speed and a live ETA — centered under the title|bar row (the parallel
-// rewrite dropped it, leaving a bare bar). The ETA segment ticks in muted
-// accent-adjacent style: fixed-width slots keep the centered line stable.
-function downloadMeta(progress: DownloadProgress): string {
+// rewrite dropped it, leaving a bare bar).
+//
+// REQ-045: the line is built from its non-empty segments only, and every
+// segment except the last is padded to a fixed width. The old version joined
+// all three unconditionally, which broke in the state every download starts
+// in — before a speed and an ETA exist:
+//
+//   "4.8 MB de 9.5 MB  ·              ·              "
+//
+// Two separators with nothing between them, and `eta.padEnd(12)` leaving 14
+// invisible trailing columns. Because the line is centered, that trailing
+// width pushed the visible text 7 columns LEFT of true center, so the row
+// visibly jumped sideways the moment the ETA appeared.
+//
+// Padding the interior slots keeps each `·` at a fixed column, so the line
+// still does not jitter as values tick; padding the last one is what broke the
+// centering, so it is never padded. `bytes.padStart(8)` was a no-op — the
+// formatted byte string is never shorter than 8 — and is gone with the rest.
+const META_SLOT_WIDTH = 10
+
+export function downloadMeta(progress: DownloadProgress): string {
   const bytes = progress.totalBytes
     ? `${formatBytes(progress.downloadedBytes)} de ${formatBytes(progress.totalBytes)}`
     : formatBytes(progress.downloadedBytes)
-  const speed = progress.speed ? formatSpeed(progress.speed) : ''
-  const eta = progress.eta ? `${formatEta(progress.eta)} restante` : ''
-  return `${partLabel(progress)}${bytes.padStart(8)}  ·  ${speed.padEnd(10)}  ·  ${eta.padEnd(12)}`
+  const tail: string[] = []
+  if (progress.speed) tail.push(formatSpeed(progress.speed))
+  if (progress.eta) tail.push(`${formatEta(progress.eta)} restante`)
+  const padded = tail.map((segment, index) => (index === tail.length - 1 ? segment : segment.padEnd(META_SLOT_WIDTH)))
+  return [`${partLabel(progress)}${bytes}`, ...padded].join('  ·  ')
 }
 
 /** -o wins over the ~/Downloads default (D12); the Termux effect is skipped when an override is set. */
@@ -455,17 +475,18 @@ export function App({initialThemeMode = 'auto', ...props}: AppProps) {
 /**
  * The done screen's content block (REQ-par-029).
  *
- * Two equal flexGrow spacers bracket the content so the block lands
- * dead-centre vertically: the container grows into the air between the header
- * and the footer shortcuts, and the spacers split what is left evenly above
- * and below. It replaces a single top Gap, which left more room below than
- * above. Adapted from the 2026-08-30 "wip done-screen centering" stash — the
- * spacers bracket errors AND filepaths together, because B6 moved the errors
- * first, so the whole block is what gets centred.
+ * REQ-045: the picker's container, so the block centres inside the height it
+ * is given. It replaces the pair of equal flexGrow spacers this used to be
+ * bracketed by (REQ-par-029), which split the leftover space above and below
+ * the content — so the block's y-position moved as the content grew, and both
+ * spacers collapsed to nothing once the terminal filled up, gluing the summary
+ * to the filepath. Adapted from the 2026-08-30 "wip done-screen centering"
+ * stash. The spacers bracketed errors AND filepaths together, because B6 moved
+ * the errors first, so the whole block is what gets centred.
  *
- * With a capped list the spacers simply collapse as the block grows: the layout
- * degrades to "content fills the screen" rather than overflowing, which is why
- * the footer can also drop its fixed gap on this screen.
+ * With a capped list the layout degrades to "content fills the screen" rather
+ * than overflowing, which is why the footer can also drop its fixed gap on this
+ * screen.
  *
  * Extracted from AppContent so it can actually be rendered in a test. The done
  * screen is unreachable through renderToString: App's init runs in effects that
@@ -475,7 +496,7 @@ export function DoneBlock({doneInfo, termRows}: {doneInfo: DoneInfo; termRows: n
   const theme = useTheme()
   const doneSummaryInfo = doneSummary(doneInfo)
   return (
-    <Box flexDirection="column" alignItems="center" flexGrow={1}>
+    <Box flexDirection="column" alignItems="center" flexGrow={1} flexBasis={0} justifyContent="center">
       <Text>
         <Text bold color={doneInfo.cancelled || doneSummaryInfo.errors.length > 0 ? theme.error : theme.success}>
           {doneInfo.cancelled || doneSummaryInfo.errors.length > 0 ? '✗ ' : '✓ '}
@@ -483,13 +504,9 @@ export function DoneBlock({doneInfo, termRows}: {doneInfo: DoneInfo; termRows: n
         <Text bold color={theme.accent}>{doneSummaryInfo.heading.replace(/^[✓✗]\s*/, '')}{' '}</Text>
         <Text color={theme.muted}>{doneSummaryInfo.sub}</Text>
       </Text>
-      <Box flexGrow={1} />
       {/* REQ-044: a real blank line between the summary and what follows. The
-          flexGrow spacer alone cannot do this — it is handed only the space
-          that is LEFT OVER, so whenever the content fills the terminal (or
-          renderToString's natural height) it collapses to zero and the sub
-          line ends up glued to the filepath. Gap carries flexShrink={0}, so
-          this line survives the overflow that crushes a bare spacer. */}
+          Gap is the whole reason a spacer is not enough — flexShrink={0} keeps
+          this line alive through the overflow that crushes a bare spacer. */}
       <Gap />
       {/* B6: errors come FIRST — they are the signal; filepaths are context */}
       {doneSummaryInfo.errors.map((error, index) => (
@@ -514,7 +531,6 @@ export function DoneBlock({doneInfo, termRows}: {doneInfo: DoneInfo; termRows: n
           </>
         )
       })()}
-      <Box flexGrow={1} />
     </Box>
   )
 }

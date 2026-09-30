@@ -6,6 +6,7 @@ import {
   createCachedInit,
   dedupeUrls,
   doneSummary,
+  downloadMeta,
   itemStateTransition,
   HINTS,
   pickerOptions,
@@ -534,4 +535,48 @@ test('REQ-043: x is gone from the downloads hint, esc still cancels the run', ()
     ['esc', 'cancelar todo'],
     ['^c', 'salir'],
   ])
+})
+
+test('REQ-045: the progress line carries no invisible width, so it centres truly', () => {
+  // REQ-045: this line is centered under the bar, so any invisible trailing
+  // column moves the visible text off-centre by that many columns.
+  const progress = (o: Partial<DownloadProgress>) => ({downloadedBytes: 0, totalBytes: 0, ...o}) as DownloadProgress
+  const cases: [string, DownloadProgress][] = [
+    // the state every download starts in, before a speed or an ETA exists
+    ['nothing yet', progress({downloadedBytes: 5_000_000, totalBytes: 10_000_000, speed: 0, eta: 0})],
+    ['speed only', progress({downloadedBytes: 5_000_000, totalBytes: 10_000_000, speed: 900_000, eta: 0})],
+    ['eta only', progress({downloadedBytes: 5_000_000, totalBytes: 10_000_000, speed: 0, eta: 30})],
+    ['both', progress({downloadedBytes: 5_000_000, totalBytes: 10_000_000, speed: 1_500_000, eta: 12})],
+    ['unknown total', progress({downloadedBytes: 900, totalBytes: 0, speed: 20_000, eta: 1})],
+    ['multi part', progress({downloadedBytes: 1, totalBytes: 2, speed: 5, eta: 9, part: 1, totalParts: 2})],
+  ]
+  for (const [name, prog] of cases) {
+    const line = downloadMeta(prog)
+    assert.equal(line, line.trimEnd(), `${name}: the line must not end in spaces, got ${JSON.stringify(line)}`)
+    assert.equal(
+      /\s·\s*$/.test(line),
+      false,
+      `${name}: a separator must never be the last thing on the line, got ${JSON.stringify(line)}`,
+    )
+    // no empty slot between two separators either — the old build rendered
+    // "4.8 MB de 9.5 MB  ·              ·              "
+    assert.equal(/\s·\s+·/.test(line), false, `${name}: no dangling separator, got ${JSON.stringify(line)}`)
+  }
+})
+
+test('REQ-045: the separators hold their columns while speed and ETA tick in', () => {
+  // Interior slots stay a fixed width so the line does not re-flow as values
+  // change; the last slot is never padded, which is what keeps the centering.
+  const at = (speed: number, eta: number) => {
+    const line = downloadMeta({
+      downloadedBytes: 5_000_000,
+      totalBytes: 10_000_000,
+      speed,
+      eta,
+    } as DownloadProgress)
+    return line.indexOf('·')
+  }
+  const slow = at(20_000, 900)
+  const fast = at(9_000_000, 5)
+  assert.equal(slow, fast, `the separator must not move as values change, ${slow} vs ${fast}`)
 })
