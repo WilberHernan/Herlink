@@ -112,8 +112,17 @@ export const Gap = ({lines = 1}: {lines?: number}) => (
  * renderToString starts back on input. The decision itself is still worth
  * pinning — REQ-029 set this to zero on done, and the reason it gave
  * ("the block already grows into the air") turned out to be false.
+ *
+ * REQ-049: done is now 0, because the done block supplies the space itself at
+ * its own bottom (DONE_BLOCK_LIFT_LINES). Together they leave the same two
+ * blank lines between the filepath and the shortcuts that the user asked for,
+ * while the block's top edge sits one line higher.
  */
-export const footerGapLines = (screen: Screen): number => (screen === 'done' ? 2 : 4)
+export const footerGapLines = (screen: Screen): number => (screen === 'done' ? 0 : 4)
+
+/** REQ-049: trailing lines inside the done block. Centred content rises by
+ *  half of this, so 2 lifts the block by one line. */
+const DONE_BLOCK_LIFT_LINES = 2
 
 // fixed-width slots — the centered line must not change width as values tick,
 // otherwise the whole layout shifts on every progress update
@@ -545,6 +554,14 @@ export function DoneBlock({doneInfo, termRows}: {doneInfo: DoneInfo; termRows: n
           </>
         )
       })()}
+      {/* REQ-049: the user asked for the whole block to sit one line higher.
+          A centred block moves up by HALF the height it gains, so two trailing
+          blank lines lift the visible content by exactly one. The footer's own
+          gap drops by the same two — footerGapLines('done') is now 0 — so the
+          space between the filepath and the shortcuts is exactly what it was.
+          The lines are added below and taken from below; the top edge is what
+          rises. */}
+      <Gap lines={DONE_BLOCK_LIFT_LINES} />
     </Box>
   )
 }

@@ -129,7 +129,7 @@ test('the done screen keeps a blank line above the footer keys (REQ-044)', async
   // the content filling the terminal the spacers collapse to nothing and the
   // filepath sits flush against the shortcuts — the same collapse REQ-044
   // fixed above the path, just on the other side of the block.
-  assert.equal(footerGapLines('done'), 2, 'done needs two lines above the footer')
+  assert.equal(footerGapLines('done'), 0, 'the done block supplies its own bottom space (REQ-049)')
   // the other screens are unchanged: they were never the bug
   for (const screen of ['input', 'picker', 'downloads'] as const) {
     assert.equal(footerGapLines(screen), 4, `${screen} keeps its four lines`)
@@ -176,16 +176,14 @@ test('DoneBlock plus its footer gap leaves a blank line after the last filepath 
     const lines = frame.split('\n')
     const pathAt = lines.findIndex(line => line.includes('video.mp4'))
     assert.notEqual(pathAt, -1, 'the filepath must be rendered')
-    // derived from footerGapLines rather than hardcoded, so widening or
-    // narrowing the gap can never leave this test asserting a stale count
-    const gap = footerGapLines('done')
-    const between = lines.slice(pathAt + 1, pathAt + 1 + gap)
-    assert.deepEqual(between, Array.from({length: gap}, () => ''), `expected ${gap} blank lines after the path`)
-    assert.match(
-      lines[pathAt + 1 + gap] ?? '',
-      /volver al input/,
-      `the footer keys must follow the gap, got ${JSON.stringify(lines.slice(pathAt))}`,
-    )
+    // The NET space between the filepath and the shortcuts, not where it comes
+    // from: REQ-049 moved those two lines from the footer's gap into the
+    // block's own bottom, and the user-visible result must be identical either
+    // way. Asserting the source would break on every future refactor of it.
+    const footerAt = lines.findIndex(line => line.includes('volver al input'))
+    assert.notEqual(footerAt, -1, 'the footer keys must be rendered')
+    const blanks = lines.slice(pathAt + 1, footerAt)
+    assert.deepEqual(blanks, ['', ''], `expected 2 blank lines between path and footer, got ${JSON.stringify(blanks)}`)
   } finally {
     if (previousForceColor === undefined) delete process.env.FORCE_COLOR
     else process.env.FORCE_COLOR = previousForceColor
