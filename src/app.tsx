@@ -128,7 +128,7 @@ const DONE_BLOCK_LIFT_LINES = 2
 // otherwise the whole layout shifts on every progress update
 function partLabel(progress: DownloadProgress): string {
   // explains the bar resetting between files (video, then audio)
-  return progress.totalParts > 1 ? `parte ${progress.part + 1}/${progress.totalParts}  ` : ''
+  return progress.totalParts > 1 ? `parte ${progress.part + 1}/${progress.totalParts}` : ''
 }
 
 // C9/C10/C11: the compact per-item progress line — downloaded/total bytes,
@@ -151,17 +151,46 @@ function partLabel(progress: DownloadProgress): string {
 // still does not jitter as values tick; padding the last one is what broke the
 // centering, so it is never padded. `bytes.padStart(8)` was a no-op — the
 // formatted byte string is never shorter than 8 — and is gone with the rest.
+//
+// REQ-050: the part label used to glue itself to the byte count with two bare
+// spaces while every other boundary in the line was marked with a separator:
+//
+//   "parte 1/2  6.7 MB de 6.7 MB  ·  834 KB/s"
+//
+// It is now a segment like the others, joined with the same separator and
+// padded to a fixed width, so the byte count starts on the same column no
+// matter which part is in flight. One rule for every boundary on the line,
+// which is what the eye was asking for when it called the spacing inharmonic.
 const META_SLOT_WIDTH = 10
 
 export function downloadMeta(progress: DownloadProgress): string {
+  // REQ-050: formatBytes(0) is '' on purpose — an empty progress cell reads
+  // better than "0 B" when there is no total to compare against. Inside this
+  // line the total IS known, so the pair would render as " de 6.7 MB" with a
+  // hole where the amount should be. Fall back to 0 B here only; formatBytes
+  // keeps its own contract for the cell that wants the blank.
+  const downloaded = formatBytes(progress.downloadedBytes) || '0 B'
   const bytes = progress.totalBytes
-    ? `${formatBytes(progress.downloadedBytes)} de ${formatBytes(progress.totalBytes)}`
+    ? `${downloaded} de ${formatBytes(progress.totalBytes)}`
     : formatBytes(progress.downloadedBytes)
-  const tail: string[] = []
-  if (progress.speed) tail.push(formatSpeed(progress.speed))
-  if (progress.eta) tail.push(`${formatEta(progress.eta)} restante`)
-  const padded = tail.map((segment, index) => (index === tail.length - 1 ? segment : segment.padEnd(META_SLOT_WIDTH)))
-  return [`${partLabel(progress)}${bytes}`, ...padded].join('  ·  ')
+  // REQ-050: which segments get a fixed slot, and why. The part label and the
+  // speed are short and bounded, so padding them keeps their `·` on one column.
+  // The byte count is NOT padded: its width genuinely varies with the download,
+  // and forcing it into a slot would add a wide blank gap before the separator
+  // instead of separating anything. Whatever ends up last is never padded, since
+  // trailing width is invisible and would push a centered line off-centre.
+  const segments: Array<{text: string; slot: boolean}> = []
+  const part = partLabel(progress)
+  if (part) segments.push({text: part, slot: true})
+  segments.push({text: bytes, slot: false})
+  if (progress.speed) segments.push({text: formatSpeed(progress.speed), slot: true})
+  if (progress.eta) segments.push({text: `${formatEta(progress.eta)} restante`, slot: false})
+  return segments
+    .map((segment, index) => {
+      const isLast = index === segments.length - 1
+      return segment.slot && !isLast ? segment.text.padEnd(META_SLOT_WIDTH) : segment.text
+    })
+    .join('  ·  ')
 }
 
 /** -o wins over the ~/Downloads default (D12); the Termux effect is skipped when an override is set. */

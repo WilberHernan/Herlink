@@ -580,3 +580,46 @@ test('REQ-045: the separators hold their columns while speed and ETA tick in', (
   const fast = at(9_000_000, 5)
   assert.equal(slow, fast, `the separator must not move as values change, ${slow} vs ${fast}`)
 })
+
+test('REQ-050: the part label is its own separated segment, not glued to the bytes', () => {
+  const line = downloadMeta({
+    downloadedBytes: 7_000_000,
+    totalBytes: 7_000_000,
+    speed: 853_000,
+    part: 0,
+    totalParts: 2,
+  } as DownloadProgress)
+  // every boundary on the line is marked the same way — that consistency is
+  // what "inharmonic spacing" was: "parte 1/2" ran straight into the bytes
+  // with two bare spaces while every other gap carried a separator
+  assert.equal(line.split('  ·  ').length, 3, `expected 3 separated segments, got ${JSON.stringify(line)}`)
+  assert.match(line, /^parte 1\/2 {3}· {2}6\.7 MB de 6\.7 MB {2}· {2}833 KB\/s$/, `got ${JSON.stringify(line)}`)
+})
+
+test('REQ-050: the part label and the byte count keep the same columns across parts', () => {
+  const at = (part: number) =>
+    downloadMeta({downloadedBytes: 1_000_000, totalBytes: 7_000_000, speed: 853_000, part, totalParts: 3} as DownloadProgress)
+  // a fixed slot means the first separator does not hop as the part counter
+  // ticks between 1/3, 2/3 and 3/3
+  const columns = [0, 1, 2].map(part => at(part).indexOf('·'))
+  assert.equal(new Set(columns).size, 1, `the first separator must hold its column, got ${JSON.stringify(columns)}`)
+  // and a single-part download simply has no label to show
+  const single = downloadMeta({downloadedBytes: 1_000_000, totalBytes: 7_000_000, speed: 853_000} as DownloadProgress)
+  assert.equal(single.includes('parte'), false, `got ${JSON.stringify(single)}`)
+})
+
+test('REQ-050: a download that has not moved yet does not render a hole', () => {
+  // formatBytes(0) is '' on purpose, for the progress cell. Here the total is
+  // known, so the old build produced "parte 1/2   ·   de 6.7 MB" with nothing
+  // where the amount belonged.
+  const line = downloadMeta({
+    downloadedBytes: 0,
+    totalBytes: 7_000_000,
+    speed: 0,
+    eta: 0,
+    part: 0,
+    totalParts: 2,
+  } as DownloadProgress)
+  assert.match(line, /0 B de 6\.7 MB/, `the amount must be present, got ${JSON.stringify(line)}`)
+  assert.equal(/·\s+de /.test(line), false, `no hole before "de", got ${JSON.stringify(line)}`)
+})
