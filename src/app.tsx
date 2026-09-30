@@ -12,7 +12,7 @@ import {Shortcuts} from './components/shortcuts.js'
 import {TextInput} from './components/text-input.js'
 import {UnderlineInput, underlineButtonWidth} from './components/underline-input.js'
 import {clickTargetAt, findFrameRow, frameRowSpan, type ClickTarget} from './lib/click-map.js'
-import {formatBytes, formatDuration, formatEta, formatSpeed, shortenPath, truncate, wrapText} from './lib/format.js'
+import {formatBytes, formatDuration, formatSpeed, shortenPath, truncate, wrapText} from './lib/format.js'
 import {addToHistory, loadHistory} from './lib/history.js'
 import {detectPlatform, isProbablyUrl} from './lib/platforms.js'
 import {sanitizeAnsi} from './lib/sanitize.js'
@@ -169,10 +169,16 @@ export function downloadMeta(progress: DownloadProgress): string {
   // would add a wide blank gap before the separator instead of separating
   // anything. Whatever ends up last is never padded, since trailing width is
   // invisible and would push a centered line off-centre.
+  //
+  // REQ-053: the ETA segment is gone. The user saw it flicker — "restante"
+  // appearing on one tick and vanishing on the next, so the centred line
+  // changed width and the row jumped sideways. yt-dlp reports the ETA as NA on
+  // the ticks it cannot compute, so the field was genuinely absent half the
+  // time. Latching the value in the progress parser (lib/ytdlp.ts) fixes the
+  // class of bug; the user asked for the two-segment line, so the ETA leaves.
   const segments: Array<{text: string; slot: boolean}> = []
   segments.push({text: bytes, slot: false})
   if (progress.speed) segments.push({text: formatSpeed(progress.speed), slot: true})
-  if (progress.eta) segments.push({text: `${formatEta(progress.eta)} restante`, slot: false})
   return segments
     .map((segment, index) => {
       const isLast = index === segments.length - 1

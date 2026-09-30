@@ -24,6 +24,7 @@ import {
   playlistOptions,
   probe,
   type DownloadChoice,
+  type DownloadProgress,
   type VideoInfo,
 } from './ytdlp.js'
 import {formatBytes} from './format.js'
@@ -2791,3 +2792,60 @@ test('probe() falls back to ~/.cache/herlink when the tmpdir is unwritable (B1)'
   }
 })
 
+
+test('REQ-053: a progress value reported as NA on a later tick is not dropped (REQ-053)', async () => {
+  // yt-dlp emits %(progress.speed)s and %(progress.eta)s as NA on the ticks
+  // where it cannot compute them. Passing that through verbatim made the field
+  // undefined for that tick only, and since the line is centred, a segment
+  // appearing and vanishing changed its width and the row jumped sideways.
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-na-bin-'))
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-na-out-'))
+  const real = path.join(outDir, 'v.mp4')
+  try {
+    fs.writeFileSync(real, 'x')
+    // three ticks: a real speed, then NA, then NA again — the flicker, exactly
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      [
+        '#!/bin/sh',
+        'echo "HERLINK|1000000|12000000|NA|100|NA"',
+        'echo "HERLINK|2000000|12000000|NA|200|NA"',
+        'echo "HERLINK|3000000|12000000|NA|NA|NA"',
+        `printf '%s\\n' '${real}'`,
+      ].join('\n'),
+      {mode: 0o755},
+    )
+    const seen: DownloadProgress[] = []
+    await download(
+      {
+        ytdlp: path.join(bin, 'fake-ytdlp'),
+        url: 'https://example.com/v',
+        choice: {label: 'v', kind: 'video', args: []},
+        outDir,
+        ffmpeg: {available: false},
+      },
+      {
+        onProgress: p => seen.push({...p}),
+        onProcessing: () => {},
+      },
+    )
+    // tick 1 reports a real speed, tick 2 a new one, tick 3 reports NA — so the
+    // last tick must still carry tick 2's value. The invariant is that once a
+    // value has been reported it never becomes undefined again.
+    const speeds = seen.map(prog => prog.speed)
+    assert.ok(speeds.length > 0, 'the fake must have produced progress ticks')
+    assert.equal(speeds[0], 100, `the first tick keeps its own value, got ${JSON.stringify(speeds)}`)
+    for (const speed of speeds.slice(1)) {
+      assert.equal(speed, 200, `a reported speed must survive a later NA tick, got ${JSON.stringify(speeds)}`)
+    }
+    // and nothing ever goes back to undefined once known
+    assert.equal(
+      speeds.slice(1).some(speed => speed === undefined),
+      false,
+      `speed must never drop back to undefined, got ${JSON.stringify(speeds)}`,
+    )
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+    fs.rmSync(outDir, {recursive: true, force: true})
+  }
+})

@@ -20,6 +20,7 @@ import {
 } from './app.js'
 import type {DoneInfo, ItemStateStatus} from './lib/queue.js'
 import type {DownloadProgress} from './lib/ytdlp.js'
+import {formatBytes, formatSpeed} from './lib/format.js'
 
 test('-o outDir override wins over the default Downloads dir', () => {
   assert.equal(resolveInitialOutDir('/sdcard/Videos', '/home/user'), '/sdcard/Videos')
@@ -600,25 +601,28 @@ test('REQ-052: the line is bytes and speed, and nothing else', () => {
   assert.equal(bare, '0 B de 6.7 MB', `got ${JSON.stringify(bare)}`)
 })
 
-test('REQ-052: the speed slot only pads when something follows it', () => {
-  // With two segments the speed is last, so it is NOT padded — trailing width
-  // is invisible and would push a centered line off-centre. With an ETA after
-  // it, the speed becomes an interior slot and does get its fixed width, which
-  // is what keeps the second separator on one column.
-  const two = downloadMeta({downloadedBytes: 7_000_000, totalBytes: 7_000_000, speed: 853_000} as DownloadProgress)
-  assert.equal(two, '6.7 MB de 6.7 MB  ·  833 KB/s', `got ${JSON.stringify(two)}`)
-
-  const three = downloadMeta({
-    downloadedBytes: 7_000_000,
-    totalBytes: 7_000_000,
-    speed: 853_000,
-    eta: 9,
-  } as DownloadProgress)
-  assert.equal(three, '6.7 MB de 6.7 MB  ·  833 KB/s    ·  0:09 restante', `got ${JSON.stringify(three)}`)
-  // and neither form may end in invisible width
-  for (const line of [two, three]) {
-    assert.equal(line, line.trimEnd(), `no trailing width, got ${JSON.stringify(line)}`)
-  }
+test('REQ-053: the speed is the only variable segment, so the line is always one shape', () => {
+  // The ETA left because it flickered: yt-dlp reports %(progress.eta)s as NA on
+  // the ticks it cannot compute, and a segment vanishing changed the width of a
+  // centred line, so the row jumped sideways on alternate ticks. The value is
+  // latched in the progress parser now, and the ETA is not shown at all.
+  // the strings come from the app's own formatter, not hand-computed MB
+  const full = downloadMeta({downloadedBytes: 11_000_000, totalBytes: 12_000_000, speed: 3_100_000, eta: 1} as DownloadProgress)
+  assert.equal(
+    full,
+    `${formatBytes(11_000_000)} de ${formatBytes(12_000_000)}  ·  ${formatSpeed(3_100_000)}`,
+    `an ETA must not reappear, got ${JSON.stringify(full)}`,
+  )
+  // the same two shapes every tick, so the row never changes width
+  const shapes = new Set(
+    [0, 9_600_000, 11_000_000, 12_000_000].map(bytes =>
+      downloadMeta({downloadedBytes: bytes, totalBytes: 12_000_000, speed: 3_100_000, eta: bytes % 2} as DownloadProgress).split('  ·  ').length,
+    ),
+  )
+  assert.deepEqual([...shapes], [2], `every tick must render the same segment count, got ${JSON.stringify([...shapes])}`)
+  // and with no speed reported yet, just the byte count
+  const bare = downloadMeta({downloadedBytes: 0, totalBytes: 7_000_000, speed: undefined, eta: 5} as DownloadProgress)
+  assert.equal(bare, `0 B de ${formatBytes(7_000_000)}`, `got ${JSON.stringify(bare)}`)
 })
 
 test('REQ-050: a download that has not moved yet does not render a hole', () => {

@@ -1035,6 +1035,16 @@ export function download(
     let part = 0
     let totalParts = 1
     let lastDownloaded = 0
+    // REQ-053: yt-dlp reports `%(progress.speed)s` and `%(progress.eta)s` as
+    // NA on the ticks where it cannot compute them — the first ones, and again
+    // whenever the estimate is recomputed. toNumber maps NA to undefined, so
+    // passing that straight through made the field vanish for a single tick.
+    // The value was never gone, it just was not repeated, and the UI reads these
+    // as a centred line: a segment appearing and disappearing changes the
+    // line's width, so the whole row jumped sideways on alternate ticks.
+    // Latch the last reported value and only replace it when a new one arrives.
+    let lastSpeed: number | undefined
+    let lastEta: number | undefined
     let completedBytes = 0
     let currentPartTotal = 0
     let buffer = ''
@@ -1067,11 +1077,15 @@ export function download(
           }
           lastDownloaded = downloadedBytes
           currentPartTotal = totalBytes ?? 0
+          const reportedSpeed = toNumber(speed)
+          if (reportedSpeed !== undefined) lastSpeed = reportedSpeed
+          const reportedEta = toNumber(eta)
+          if (reportedEta !== undefined) lastEta = reportedEta
           const prog: DownloadProgress = {
             downloadedBytes: downloadedBytes + completedBytes,
             totalBytes: totalBytes != null ? completedBytes + totalBytes : undefined,
-            speed: toNumber(speed),
-            eta: toNumber(eta),
+            speed: lastSpeed,
+            eta: lastEta,
             part,
             totalParts,
           }
