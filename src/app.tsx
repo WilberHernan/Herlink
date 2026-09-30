@@ -124,16 +124,8 @@ export const footerGapLines = (screen: Screen): number => (screen === 'done' ? 0
  *  half of this, so 2 lifts the block by one line. */
 const DONE_BLOCK_LIFT_LINES = 2
 
-// fixed-width slots — the centered line must not change width as values tick,
-// otherwise the whole layout shifts on every progress update
-function partLabel(progress: DownloadProgress): string {
-  // explains the bar resetting between files (video, then audio)
-  return progress.totalParts > 1 ? `parte ${progress.part + 1}/${progress.totalParts}` : ''
-}
-
-// C9/C10/C11: the compact per-item progress line — downloaded/total bytes,
-// speed and a live ETA — centered under the title|bar row (the parallel
-// rewrite dropped it, leaving a bare bar).
+// C9/C10/C11: the compact per-item progress line — percentage, downloaded/total
+// bytes, speed and a live ETA — centered under the title|bar row.
 //
 // REQ-045: the line is built from its non-empty segments only, and every
 // segment except the last is padded to a fixed width. The old version joined
@@ -152,16 +144,31 @@ function partLabel(progress: DownloadProgress): string {
 // centering, so it is never padded. `bytes.padStart(8)` was a no-op — the
 // formatted byte string is never shorter than 8 — and is gone with the rest.
 //
-// REQ-050: the part label used to glue itself to the byte count with two bare
-// spaces while every other boundary in the line was marked with a separator:
-//
-//   "parte 1/2  6.7 MB de 6.7 MB  ·  834 KB/s"
-//
-// It is now a segment like the others, joined with the same separator and
-// padded to a fixed width, so the byte count starts on the same column no
-// matter which part is in flight. One rule for every boundary on the line,
-// which is what the eye was asking for when it called the spacing inharmonic.
+// REQ-050, replaced by REQ-051: the "parte 1/2" label is gone. The user asked
+// what a person watching a download is meant to do with it and could not
+// answer — it is yt-dlp's internal structure (a video arrives as two files
+// and gets muxed), not a fact the viewer can act on. The percentage that leads
+// the line now is the thing they can read. The download ROW's own "x de y"
+// indicator is untouched; only this line changed.
 const META_SLOT_WIDTH = 10
+
+/**
+ * How far along this item is, as a whole-number percentage.
+ *
+ * REQ-033: a playlist bar tracks the whole run rather than the entry in
+ * flight, so the percentage has to use the same source or the number would
+ * contradict the bar sitting right above it. Same three cases as the bar:
+ * a playlist, a known total, and nothing known yet.
+ */
+function progressPercent(progress: DownloadProgress): number | null {
+  if (progress.playlist) {
+    return (progress.playlist.done + progress.playlist.fraction) / progress.playlist.total
+  }
+  if (progress.totalBytes && progress.totalBytes > 0) {
+    return progress.downloadedBytes / progress.totalBytes
+  }
+  return null
+}
 
 export function downloadMeta(progress: DownloadProgress): string {
   // REQ-050: formatBytes(0) is '' on purpose — an empty progress cell reads
@@ -173,15 +180,16 @@ export function downloadMeta(progress: DownloadProgress): string {
   const bytes = progress.totalBytes
     ? `${downloaded} de ${formatBytes(progress.totalBytes)}`
     : formatBytes(progress.downloadedBytes)
-  // REQ-050: which segments get a fixed slot, and why. The part label and the
-  // speed are short and bounded, so padding them keeps their `·` on one column.
-  // The byte count is NOT padded: its width genuinely varies with the download,
-  // and forcing it into a slot would add a wide blank gap before the separator
-  // instead of separating anything. Whatever ends up last is never padded, since
-  // trailing width is invisible and would push a centered line off-centre.
+  // Which segments get a fixed slot, and why. The percentage and the speed are
+  // short and bounded, so padding them holds their `·` on one column. The byte
+  // count is NOT padded: its width genuinely varies with the download, and
+  // forcing it into a slot would add a wide blank gap before the separator
+  // instead of separating anything. Whatever ends up last is never padded,
+  // since trailing width is invisible and would push a centered line
+  // off-centre.
   const segments: Array<{text: string; slot: boolean}> = []
-  const part = partLabel(progress)
-  if (part) segments.push({text: part, slot: true})
+  const percent = progressPercent(progress)
+  if (percent !== null) segments.push({text: `${Math.floor(percent * 100)}%`, slot: true})
   segments.push({text: bytes, slot: false})
   if (progress.speed) segments.push({text: formatSpeed(progress.speed), slot: true})
   if (progress.eta) segments.push({text: `${formatEta(progress.eta)} restante`, slot: false})
@@ -1376,6 +1384,14 @@ function AppContent({
                           )}
                         </Text>
                       </Box>
+                      {/* REQ-051: a real blank line between the title row and the
+                          numbers under it. They belong to different things — one
+                          is which file this is, the other is how far along it is
+                          — and run together they read as a single caption. The
+                          row is three lines now instead of two, which is the
+                          cost of the separation and is uniform across every
+                          downloading item, so the list still does not jump. */}
+                      {item.progress ? <Gap /> : null}
                       {item.progress ? (
                         <Box justifyContent="center">
                           <Text color={theme.muted}>{downloadMeta(item.progress)}</Text>

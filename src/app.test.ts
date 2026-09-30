@@ -581,7 +581,7 @@ test('REQ-045: the separators hold their columns while speed and ETA tick in', (
   assert.equal(slow, fast, `the separator must not move as values change, ${slow} vs ${fast}`)
 })
 
-test('REQ-050: the part label is its own separated segment, not glued to the bytes', () => {
+test('REQ-051: the part label is gone and the percentage leads the line', () => {
   const line = downloadMeta({
     downloadedBytes: 7_000_000,
     totalBytes: 7_000_000,
@@ -589,23 +589,33 @@ test('REQ-050: the part label is its own separated segment, not glued to the byt
     part: 0,
     totalParts: 2,
   } as DownloadProgress)
-  // every boundary on the line is marked the same way — that consistency is
-  // what "inharmonic spacing" was: "parte 1/2" ran straight into the bytes
-  // with two bare spaces while every other gap carried a separator
+  // "parte 1/2" is yt-dlp's internal shape — a video arrives as two files and
+  // gets muxed — and the user could not say what a viewer is meant to do with
+  // it. The percentage is the readable fact, and it leads the line.
+  assert.equal(line.includes('parte'), false, `the part label must be gone, got ${JSON.stringify(line)}`)
+  assert.match(line, /^100% {8}· {2}6\.7 MB de 6\.7 MB {2}· {2}833 KB\/s$/, `got ${JSON.stringify(line)}`)
   assert.equal(line.split('  ·  ').length, 3, `expected 3 separated segments, got ${JSON.stringify(line)}`)
-  assert.match(line, /^parte 1\/2 {3}· {2}6\.7 MB de 6\.7 MB {2}· {2}833 KB\/s$/, `got ${JSON.stringify(line)}`)
 })
 
-test('REQ-050: the part label and the byte count keep the same columns across parts', () => {
-  const at = (part: number) =>
-    downloadMeta({downloadedBytes: 1_000_000, totalBytes: 7_000_000, speed: 853_000, part, totalParts: 3} as DownloadProgress)
-  // a fixed slot means the first separator does not hop as the part counter
-  // ticks between 1/3, 2/3 and 3/3
-  const columns = [0, 1, 2].map(part => at(part).indexOf('·'))
+test('REQ-051: the percentage tracks the bar, playlist or not', () => {
+  const base = {downloadedBytes: 3_400_000, totalBytes: 7_000_000, speed: 853_000, part: 0, totalParts: 2} as DownloadProgress
+  // 3.4/7.0 -> 48%, and it must agree with the bar drawn directly above it
+  assert.match(downloadMeta(base), /^48%/, `got ${JSON.stringify(downloadMeta(base))}`)
+  // REQ-033: a playlist bar tracks the whole run, so the percentage has to use
+  // the same source or it would contradict the bar right above it
+  const playlist = {...base, playlist: {done: 4, total: 10, fraction: 0.5}} as DownloadProgress
+  assert.match(downloadMeta(playlist), /^45%/, `got ${JSON.stringify(downloadMeta(playlist))}`)
+  // nothing known yet: no percentage, rather than a fabricated 0%
+  const unknown = {downloadedBytes: 900, totalBytes: 0, speed: 20_000, eta: 1} as DownloadProgress
+  assert.equal(downloadMeta(unknown).includes('%'), false, `got ${JSON.stringify(downloadMeta(unknown))}`)
+})
+
+test('REQ-051: the percentage and the speed hold their columns as values tick', () => {
+  const at = (downloadedBytes: number) =>
+    downloadMeta({downloadedBytes, totalBytes: 7_000_000, speed: 853_000, part: 0, totalParts: 2} as DownloadProgress)
+  // a fixed slot means the separators do not hop as the numbers change
+  const columns = [0, 500_000, 3_000_000, 7_000_000].map(bytes => at(bytes).indexOf('·'))
   assert.equal(new Set(columns).size, 1, `the first separator must hold its column, got ${JSON.stringify(columns)}`)
-  // and a single-part download simply has no label to show
-  const single = downloadMeta({downloadedBytes: 1_000_000, totalBytes: 7_000_000, speed: 853_000} as DownloadProgress)
-  assert.equal(single.includes('parte'), false, `got ${JSON.stringify(single)}`)
 })
 
 test('REQ-050: a download that has not moved yet does not render a hole', () => {
