@@ -547,7 +547,7 @@ export function DoneBlock({doneInfo, termRows}: {doneInfo: DoneInfo; termRows: n
         <Text bold color={doneInfo.cancelled || doneSummaryInfo.errors.length > 0 ? theme.error : theme.success}>
           {doneInfo.cancelled || doneSummaryInfo.errors.length > 0 ? '✗ ' : '✓ '}
         </Text>
-        <Text bold color={theme.accent}>{doneSummaryInfo.heading.replace(/^[✓✗]\s*/, '')}{' '}</Text>
+        <Text bold color={theme.accent}>{doneSummaryInfo.heading.replace(/^[✓✗]\s*/, '')}{'. '}</Text>
         <Text color={theme.muted}>{doneSummaryInfo.sub}</Text>
       </Text>
       {/* REQ-044: a real blank line between the summary and what follows. The
