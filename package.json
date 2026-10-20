@@ -13,10 +13,10 @@
     "node": ">=18"
   },
   "scripts": {
-    "build": "tsup",
-    "dev": "tsup --watch",
-    "test": "tsx --test src/**/*.test.ts",
-    "typecheck": "tsc --noEmit",
+    "build": "node node_modules/tsup/dist/cli-default.js",
+    "dev": "node node_modules/tsup/dist/cli-default.js --watch",
+    "test": "node node_modules/tsx/dist/cli.mjs --test \"src/**/*.test.ts\"",
+    "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
     "start": "node dist/cli.js",
     "prepublishOnly": "npm test && npm run typecheck && npm run build"
   },
