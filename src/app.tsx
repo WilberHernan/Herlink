@@ -120,6 +120,18 @@ export const Gap = ({lines = 1}: {lines?: number}) => (
  */
 export const footerGapLines = (screen: Screen): number => (screen === 'done' ? 0 : 4)
 
+/**
+ * Terminal height below which the rose logo (17 rows) is replaced by a single
+ * "Herlink" line. Measured against the tallest screen (done): with the logo the
+ * footer needs 33 rows, so at 32 and below the shortcuts were clipped off. The
+ * compact line keeps the name and the click-to-home target without spending the
+ * rows the footer needs.
+ */
+export const LOGO_MIN_ROWS = 33
+
+/** True when the full logo does not fit and the compact name line is used. */
+export const logoIsCompact = (termRows: number): boolean => termRows < LOGO_MIN_ROWS
+
 /** REQ-049: trailing lines inside the done block. Centred content rises by
  *  half of this, so 2 lifts the block by one line. */
 const DONE_BLOCK_LIFT_LINES = 2
@@ -1237,7 +1249,11 @@ function AppContent({
         </Box>
       ) : (
       <>
-      <Logo />
+      {logoIsCompact(termRows) ? (
+        <Text bold color={theme.accent}>Herlink</Text>
+      ) : (
+        <Logo />
+      )}
       <Gap />
       <Box flexDirection="column" alignItems="center">
         <Text color={theme.muted}>una terminal que no promete nada.</Text>

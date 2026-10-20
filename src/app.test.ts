@@ -9,6 +9,7 @@ import {
   downloadMeta,
   itemStateTransition,
   HINTS,
+  logoIsCompact,
   pickerOptions,
   pickerWheelStep,
   resolveInitialOutDir,
@@ -639,4 +640,10 @@ test('REQ-050: a download that has not moved yet does not render a hole', () => 
   } as DownloadProgress)
   assert.match(line, /0 B de 6\.7 MB/, `the amount must be present, got ${JSON.stringify(line)}`)
   assert.equal(/·\s+de /.test(line), false, `no hole before "de", got ${JSON.stringify(line)}`)
+})
+
+test('logoIsCompact() drops the rose logo below 33 rows', () => {
+  assert.equal(logoIsCompact(24), true)
+  assert.equal(logoIsCompact(32), true)
+  assert.equal(logoIsCompact(33), false)
 })
