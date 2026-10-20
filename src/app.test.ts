@@ -649,9 +649,12 @@ test('logoIsCompact() drops the rose logo below 33 rows', () => {
   assert.equal(logoIsCompact(33), false)
 })
 
-test('list screens use the compact header at any terminal height', () => {
-  assert.equal(usesCompactHeader('history', 60), true)
-  assert.equal(usesCompactHeader('files', 60), true)
+test('list screens keep the rose when it fits and drop it when it does not', () => {
+  assert.equal(usesCompactHeader('history', 60), false)
+  assert.equal(usesCompactHeader('files', 60), false)
+  assert.equal(usesCompactHeader('history', 40), false)
+  assert.equal(usesCompactHeader('history', 36), false)
+  assert.equal(usesCompactHeader('history', 35), true)
   assert.equal(usesCompactHeader('input', 60), false)
   assert.equal(usesCompactHeader('input', 24), true)
   assert.equal(usesCompactHeader('downloads', 60), false)

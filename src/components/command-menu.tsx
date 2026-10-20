@@ -3,8 +3,12 @@ import {truncate} from '../lib/format.js'
 import type {Command} from '../lib/commands.js'
 import {useTheme} from '../theme.js'
 
-/** Fixed slot height: the input keeps its row whether the menu is open or not. */
-export const COMMAND_SLOT_ROWS = 3
+/**
+ * Slot height the menu deploys into: the four blank lines the input already
+ * keeps between itself and the footer. Using them keeps the footer on the
+ * same row whether the menu is open or closed.
+ */
+export const COMMAND_SLOT_ROWS = 4
 
 /** Max command rows the menu shows; the registry has two commands. */
 export const COMMAND_ROWS = 2

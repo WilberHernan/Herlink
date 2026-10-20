@@ -10,6 +10,7 @@ async function renderList(options: {
   selectedIndex?: number
   emptyText?: string
   termRows?: number
+  compactHeader?: boolean
 }): Promise<string> {
   const previousForceColor = process.env.FORCE_COLOR
   const previousNoColor = process.env.NO_COLOR
@@ -37,6 +38,7 @@ async function renderList(options: {
               emptyText: options.emptyText ?? 'Todavía no hay URLs en el historial.',
               termRows: options.termRows ?? 40,
               width: 60,
+              compactHeader: options.compactHeader ?? false,
             }),
           },
         ),
@@ -88,8 +90,11 @@ test('ListScreen renders a long list through its scroll window', async () => {
 
 test('listLimit grows with the terminal and stays within [4, 24]', async () => {
   const {listLimit} = await import('./list-screen.js')
-  assert.equal(listLimit(20), 4)
-  assert.equal(listLimit(24), 8)
-  assert.equal(listLimit(40), 24)
-  assert.equal(listLimit(80), 24)
+  assert.equal(listLimit(20, true), 4)
+  assert.equal(listLimit(24, true), 8)
+  assert.equal(listLimit(40, true), 24)
+  assert.equal(listLimit(80, true), 24)
+  assert.equal(listLimit(36, false), 5)
+  assert.equal(listLimit(40, false), 9)
+  assert.equal(listLimit(60, false), 24)
 })

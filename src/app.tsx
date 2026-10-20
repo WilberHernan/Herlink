@@ -136,14 +136,24 @@ export const LOGO_MIN_ROWS = 33
 /** True when the full logo does not fit and the compact name line is used. */
 export const logoIsCompact = (termRows: number): boolean => termRows < LOGO_MIN_ROWS
 
+/** Screens that browse a list instead of running a download. */
+export const isListScreen = (screen: Screen): boolean => screen === 'history' || screen === 'files'
+
 /**
- * The list screens always use the compact wordmark. The rose costs ~18 rows,
- * and a browse list needs those rows for entries and the footer: on a 40-row
- * terminal the full logo pushed the hints off screen. The rose stays on the
- * home and run screens, where it is the hero rather than a table header.
+ * Below this height a list screen drops the rose. The full layout needs the
+ * 20-row logo plus ~29 rows of chrome, so 36 is the first height where the
+ * rose and at least five entries fit with the footer on screen.
+ */
+export const LIST_FULL_MIN_ROWS = 36
+
+/**
+ * The list screens keep the rose when there is room for it. They drop the
+ * tagline (welcome copy, not a table header) and, below LIST_FULL_MIN_ROWS,
+ * the rose too: on a 40-row terminal the old full layout pushed the hints off
+ * screen, and on 24 rows it cannot fit at all.
  */
 export const usesCompactHeader = (screen: Screen, termRows: number): boolean =>
-  logoIsCompact(termRows) || screen === 'history' || screen === 'files'
+  logoIsCompact(termRows) || (isListScreen(screen) && termRows < LIST_FULL_MIN_ROWS)
 
 /** REQ-049: trailing lines inside the done block. Centred content rises by
  *  half of this, so 2 lifts the block by one line. */
@@ -1378,21 +1388,16 @@ function AppContent({
         <Logo />
       )}
       <Gap />
-      <Box flexDirection="column" alignItems="center">
-        <Text color={theme.muted}>una terminal que no promete nada.</Text>
-        <Text color={theme.muted}>solo ofrece un lugar donde lo fugaz puede quedarse un poco más.</Text>
-      </Box>
-      {/* Fixed three-row slot above the input: the menu opens inside it and the
-          input row keeps the exact same vertical position whether it is open
-          or closed. Non-input screens keep the original three-line gap. */}
-      {screen === 'input' ? (
-        <Box flexDirection="column" height={COMMAND_SLOT_ROWS} flexShrink={0} width={boxWidth} justifyContent="flex-end">
-          {commandMenuOpen ? (
-            <CommandMenu commands={commandMatches} selectedIndex={activeCommandIndex} width={boxWidth} />
-          ) : null}
-        </Box>
-      ) : (
-        <Gap lines={3} />
+      {/* List screens go straight to their title. The tagline is welcome copy,
+          and on a browse screen the rose needs those rows for entries. */}
+      {!isListScreen(screen) && (
+        <>
+          <Box flexDirection="column" alignItems="center">
+            <Text color={theme.muted}>una terminal que no promete nada.</Text>
+            <Text color={theme.muted}>solo ofrece un lugar donde lo fugaz puede quedarse un poco más.</Text>
+          </Box>
+          <Gap lines={3} />
+        </>
       )}
 
       {screen === 'input' && (
@@ -1589,7 +1594,7 @@ function AppContent({
       {screen === 'history' && (
         <ListScreen
           title="Historial"
-          subtitle="tus últimas URLs, de la más nueva a la más vieja"
+          subtitle={truncate('tus últimas URLs, de la más nueva a la más vieja', contentWidth - 2)}
           items={history.map((url, index) => ({key: url, value: index, label: truncate(url, contentWidth - 2)}))}
           selectedIndex={listIndex}
           onActiveIndexChange={setListIndex}
@@ -1600,6 +1605,7 @@ function AppContent({
           emptyText="Todavía no hay URLs en el historial."
           termRows={termRows}
           width={contentWidth}
+          compactHeader={usesCompactHeader(screen, termRows)}
         />
       )}
 
@@ -1617,6 +1623,7 @@ function AppContent({
           emptyText="No hay videos ni audios en esta carpeta."
           termRows={termRows}
           width={contentWidth}
+          compactHeader={usesCompactHeader(screen, termRows)}
         />
       )}
 
@@ -1630,7 +1637,16 @@ function AppContent({
               spacers collapse and the path sat flush against the footer keys —
               the same collapse REQ-044 fixed above the filepath. One real line
               is enough; the other screens keep the four. */}
-          <Gap lines={footerGapLines(screen)} />
+          {/* The menu deploys downward into the four blank lines the input
+              already keeps before the footer, so opening it never moves the
+              input row or the shortcuts. */}
+          {screen === 'input' && commandMenuOpen ? (
+            <Box flexDirection="column" height={COMMAND_SLOT_ROWS} width={columns} alignItems="center" flexShrink={0}>
+              <CommandMenu commands={commandMatches} selectedIndex={activeCommandIndex} width={boxWidth} />
+            </Box>
+          ) : (
+            <Gap lines={footerGapLines(screen)} />
+          )}
           <Shortcuts items={hints} />
         </>
       ) : null}

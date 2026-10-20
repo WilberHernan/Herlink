@@ -5,11 +5,13 @@ import {useTheme} from '../theme.js'
 export type ListItem = {key?: string; label: string; value: number}
 
 /**
- * Visible rows for a list screen. The compact header, tagline, title and
- * footer claim about 16 lines, so the list only takes the rest; 24 is the
- * most a browse list needs before scrolling stops being useful.
+ * Visible rows for a list screen. With the rose the chrome claims ~31 lines;
+ * with the compact wordmark it claims ~16. 24 is the most a browse list needs
+ * before scrolling stops being useful, and 4 keeps a list usable in a short
+ * terminal.
  */
-export const listLimit = (termRows: number): number => Math.max(4, Math.min(24, termRows - 16))
+export const listLimit = (termRows: number, compactHeader: boolean): number =>
+  Math.max(4, Math.min(24, termRows - (compactHeader ? 16 : 31)))
 
 /** Copy of ChoiceIndicator: one blank cell so rows share the picker's rhythm. */
 function ListIndicator() {
@@ -48,6 +50,7 @@ export function ListScreen({
   emptyText,
   termRows,
   width,
+  compactHeader,
 }: {
   title: string
   subtitle: string
@@ -58,6 +61,7 @@ export function ListScreen({
   emptyText: string
   termRows: number
   width: number
+  compactHeader: boolean
 }) {
   const theme = useTheme()
   return (
@@ -73,7 +77,7 @@ export function ListScreen({
         <Box flexDirection="column" width={width}>
           <ScrollableList
             items={items}
-            limit={listLimit(termRows)}
+            limit={listLimit(termRows, compactHeader)}
             selectedIndex={selectedIndex}
             onActiveIndexChange={onActiveIndexChange}
             onSelect={onSelect}
