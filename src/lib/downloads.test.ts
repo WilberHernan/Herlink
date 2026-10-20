@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import {
+  formatDownloadRow,
+  formatFileLabel,
+  isMediaFile,
+  listDownloads,
+  MEDIA_EXTENSIONS,
+} from './downloads.js'
+
+const withTempDir = (run: (dir: string) => void) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-dl-'))
+  try {
+    run(dir)
+  } finally {
+    fs.rmSync(dir, {recursive: true, force: true})
+  }
+}
+
+const write = (dir: string, name: string, body = 'x') => fs.writeFileSync(path.join(dir, name), body)
+
+test('listDownloads: only regular media files, directories excluded', () => {
+  withTempDir(dir => {
+    write(dir, 'video.mp4')
+    write(dir, 'notes.txt')
+    fs.mkdirSync(path.join(dir, 'folder.mp4'))
+    fs.mkdirSync(path.join(dir, 'subdir'))
+    const names = listDownloads(dir).map(file => file.name)
+    assert.deepEqual(names, ['video.mp4'])
+  })
+})
+
+test('listDownloads: newest first', () => {
+  withTempDir(dir => {
+    const older = path.join(dir, 'older.mp4')
+    const middle = path.join(dir, 'middle.mp4')
+    const newest = path.join(dir, 'newest.mp4')
+    for (const filepath of [older, middle, newest]) write(path.dirname(filepath), path.basename(filepath))
+    fs.utimesSync(older, new Date(2020, 0, 1), new Date(2020, 0, 1))
+    fs.utimesSync(middle, new Date(2020, 0, 2), new Date(2020, 0, 2))
+    fs.utimesSync(newest, new Date(2020, 0, 3), new Date(2020, 0, 3))
+
+    assert.deepEqual(
+      listDownloads(dir).map(file => file.name),
+      ['newest.mp4', 'middle.mp4', 'older.mp4'],
+    )
+  })
+})
+
+test('listDownloads: honors the limit after sorting', () => {
+  withTempDir(dir => {
+    for (let index = 0; index < 5; index++) write(dir, `file-${index}.mp3`)
+    assert.equal(listDownloads(dir, 2).length, 2)
+    assert.equal(listDownloads(dir).length, 5)
+  })
+})
+
+test('listDownloads: a missing directory is an empty list, not an error', () => {
+  assert.deepEqual(listDownloads(path.join(os.tmpdir(), 'herlink-missing-dir-does-not-exist')), [])
+})
+
+test('listDownloads: extensions are matched case-insensitively', () => {
+  withTempDir(dir => {
+    write(dir, 'MOVIE.MP4')
+    write(dir, 'Track.Mp3')
+    assert.deepEqual(
+      listDownloads(dir).map(file => file.name).sort(),
+      ['MOVIE.MP4', 'Track.Mp3'],
+    )
+  })
+})
+
+test('isMediaFile and MEDIA_EXTENSIONS: the dotted, lowercase set', () => {
+  assert.equal(MEDIA_EXTENSIONS.has('.mp4'), true)
+  assert.equal(MEDIA_EXTENSIONS.has('.flac'), true)
+  assert.equal(isMediaFile('clip.webm'), true)
+  assert.equal(isMediaFile('CLIP.WEBM'), true)
+  assert.equal(isMediaFile('clip.txt'), false)
+  assert.equal(isMediaFile('no-extension'), false)
+})
+
+test('formatFileLabel: a name that fits is returned untouched', () => {
+  assert.equal(formatFileLabel('video.mp4', 20), 'video.mp4')
+  assert.equal(formatFileLabel('video.mp4', 9), 'video.mp4')
+})
+
+test('formatFileLabel: a long name keeps its extension, only the stem is cut', () => {
+  const label = formatFileLabel('una pelicula larga de verdad.mp4', 15)
+  assert.equal(label, 'una pelicu….mp4')
+  assert.equal(label.length, 15)
+})
+
+test('formatDownloadRow: name left, size right-aligned, exact string', () => {
+  // 20 cells: name padded to 15, two separating spaces, then the 3-cell size
+  assert.equal(
+    formatDownloadRow({name: 'video.mp4', path: '/dl/video.mp4', size: 5, modified: 0}, 20),
+    'video.mp4'.padEnd(15) + '  ' + '5 B',
+  )
+})
+
+test('formatDownloadRow: a long name is shortened but keeps the extension', () => {
+  const row = formatDownloadRow(
+    {name: 'una pelicula larga de verdad.mp4', path: '/dl/una pelicula larga de verdad.mp4', size: 5, modified: 0},
+    20,
+  )
+  assert.equal(row, 'una pelicu….mp4  5 B')
+  assert.equal(row.length, 20)
+})
