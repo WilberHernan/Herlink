@@ -136,6 +136,15 @@ export const LOGO_MIN_ROWS = 33
 /** True when the full logo does not fit and the compact name line is used. */
 export const logoIsCompact = (termRows: number): boolean => termRows < LOGO_MIN_ROWS
 
+/**
+ * The list screens always use the compact wordmark. The rose costs ~18 rows,
+ * and a browse list needs those rows for entries and the footer: on a 40-row
+ * terminal the full logo pushed the hints off screen. The rose stays on the
+ * home and run screens, where it is the hero rather than a table header.
+ */
+export const usesCompactHeader = (screen: Screen, termRows: number): boolean =>
+  logoIsCompact(termRows) || screen === 'history' || screen === 'files'
+
 /** REQ-049: trailing lines inside the done block. Centred content rises by
  *  half of this, so 2 lifts the block by one line. */
 const DONE_BLOCK_LIFT_LINES = 2
@@ -1067,11 +1076,6 @@ function AppContent({
       setCommandIndex(nextCommandIndex(activeCommandIndex, 1, commandMatches.length))
       return true
     }
-    if (key.tab) {
-      const cmd = commandMatches[activeCommandIndex]
-      if (cmd) setUrlInput(cmd.name)
-      return true
-    }
     if (key.return) {
       const cmd = commandMatches[activeCommandIndex]
       if (cmd) runCommand(cmd)
@@ -1267,8 +1271,20 @@ function AppContent({
   }
   const clickTargets: ClickTarget[] = []
   if (screen === 'input') {
-    // the arrow glyph is the whole button: a single `➜` on the input row
-    clickTargets.push({match: '➜', action: () => handleUrlSubmit(urlInput)})
+    // the arrow glyph is the whole button: a single `➜` on the input row.
+    // With the palette open it runs the highlighted command instead of
+    // submitting the query as a URL.
+    clickTargets.push({
+      match: '➜',
+      action: () => {
+        if (commandMenuOpen) {
+          const command = commandMatches[activeCommandIndex]
+          if (command) runCommand(command)
+          return
+        }
+        handleUrlSubmit(urlInput)
+      },
+    })
     if (commandMenuOpen) {
       for (const command of commandMatches) {
         clickTargets.push({match: command.name, action: () => runCommand(command)})
@@ -1356,7 +1372,7 @@ function AppContent({
         </Box>
       ) : (
       <>
-      {logoIsCompact(termRows) ? (
+      {usesCompactHeader(screen, termRows) ? (
         <Text bold color={theme.accent}>Herlink</Text>
       ) : (
         <Logo />
@@ -1391,7 +1407,8 @@ function AppContent({
               history={history}
               submitOnPaste={isProbablyUrl}
               onTab={() => {
-                if (clipboardOffered) setUrlInput(clipboardUrl!)
+                if (commandMenuOpen) return commandMatches[activeCommandIndex]?.name
+                return clipboardOffered ? clipboardUrl : undefined
               }}
               onKey={handleInputKey}
             />

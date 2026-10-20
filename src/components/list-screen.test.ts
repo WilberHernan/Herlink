@@ -85,3 +85,11 @@ test('ListScreen renders a long list through its scroll window', async () => {
   assert.match(frame, /fila 0/)
   assert.equal(frame.includes('fila 29'), false, 'the window only shows the first page')
 })
+
+test('listLimit grows with the terminal and stays within [4, 24]', async () => {
+  const {listLimit} = await import('./list-screen.js')
+  assert.equal(listLimit(20), 4)
+  assert.equal(listLimit(24), 8)
+  assert.equal(listLimit(40), 24)
+  assert.equal(listLimit(80), 24)
+})

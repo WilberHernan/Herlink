@@ -17,6 +17,7 @@ import {
   screenAfterPickerCancel,
   screenAfterPickerClose,
   splitSubmittedUrls,
+  usesCompactHeader,
   type ItemState,
 } from './app.js'
 import type {DoneInfo, ItemStateStatus} from './lib/queue.js'
@@ -646,4 +647,13 @@ test('logoIsCompact() drops the rose logo below 33 rows', () => {
   assert.equal(logoIsCompact(24), true)
   assert.equal(logoIsCompact(32), true)
   assert.equal(logoIsCompact(33), false)
+})
+
+test('list screens use the compact header at any terminal height', () => {
+  assert.equal(usesCompactHeader('history', 60), true)
+  assert.equal(usesCompactHeader('files', 60), true)
+  assert.equal(usesCompactHeader('input', 60), false)
+  assert.equal(usesCompactHeader('input', 24), true)
+  assert.equal(usesCompactHeader('downloads', 60), false)
+  assert.equal(usesCompactHeader('downloads', 24), true)
 })

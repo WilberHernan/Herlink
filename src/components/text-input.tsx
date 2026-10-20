@@ -14,8 +14,8 @@ type Props = {
   history?: string[]
   /** when a paste into an empty field satisfies this, submit immediately */
   submitOnPaste?: (value: string) => boolean
-  /** tab pressed — accept a suggestion, etc. */
-  onTab?: () => void
+  /** tab pressed — return a value to replace the field (cursor moves to its end) */
+  onTab?: () => string | undefined
   /** pre-handler; return true to consume the key */
   onKey?: (input: string, key: Key) => boolean
 }
@@ -163,7 +163,10 @@ export function TextInput({
       return
     }
     if (key.tab) {
-      onTab?.()
+      // the suggestion must replace the text through recall(), not through a
+      // parent setState: only recall knows to move the cursor to the new end
+      const suggestion = onTab?.()
+      if (typeof suggestion === 'string') recall(suggestion)
       return
     }
     if (key.pageUp || key.pageDown) return

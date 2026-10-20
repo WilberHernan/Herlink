@@ -4,6 +4,13 @@ import {useTheme} from '../theme.js'
 
 export type ListItem = {key?: string; label: string; value: number}
 
+/**
+ * Visible rows for a list screen. The compact header, tagline, title and
+ * footer claim about 16 lines, so the list only takes the rest; 24 is the
+ * most a browse list needs before scrolling stops being useful.
+ */
+export const listLimit = (termRows: number): number => Math.max(4, Math.min(24, termRows - 16))
+
 /** Copy of ChoiceIndicator: one blank cell so rows share the picker's rhythm. */
 function ListIndicator() {
   return (
@@ -66,7 +73,7 @@ export function ListScreen({
         <Box flexDirection="column" width={width}>
           <ScrollableList
             items={items}
-            limit={Math.max(4, Math.min(12, termRows - 30))}
+            limit={listLimit(termRows)}
             selectedIndex={selectedIndex}
             onActiveIndexChange={onActiveIndexChange}
             onSelect={onSelect}
