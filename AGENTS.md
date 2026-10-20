@@ -1,49 +1,92 @@
-# Engineering Rules
+# AGENTS.md
 
-These rules apply to every change in this repository.
+Herlink is a terminal video downloader for YouTube, X, Instagram, TikTok and
+1,600+ sites, built on yt-dlp. Node.js, TypeScript, Ink/React, bundled with
+tsup. The interface is Spanish; everything else is English.
+
+## Commands
+
+Run these from the repository root. They are the source of truth.
+
+| Task | Command |
+| --- | --- |
+| Install | `npm ci` |
+| Test | `npm test` |
+| Typecheck | `npm run typecheck` |
+| Build | `npm run build` |
+| Run the build | `npm start` |
+| Watch build | `npm run dev` |
+
+Termux has no `/usr/bin/env`, so the scripts call local tools through `node`.
+Keep the test glob quoted: an unquoted `src/**/*.test.ts` is expanded by `sh`
+and silently skips the root-level test files.
+
+## Definition of done
+
+A change is finished only when all of this is true:
+
+- [ ] `npm test`, `npm run typecheck`, and `npm run build` pass.
+- [ ] The behaviour has a test that would fail without the change.
+- [ ] Layout and vertical positioning were checked in a real terminal
+      (`tmux new-session -d ...`, then `tmux capture-pane -p`), because the
+      test renderer cannot see them.
+- [ ] `git diff` contains only the intended change: no debug output, no
+      temporary files, no unrequested refactors.
+- [ ] The commit message follows the rules below.
 
 ## Research first
 
-- Before changing behaviour, look it up: official documentation, source code, release notes, or upstream issues. Never decide from intuition, memory, or trial and error when a documented answer exists.
-- Use the available MCP tools (Context7, Firecrawl) for library documentation and web research.
-- Record non-obvious findings in Engram before writing code.
-
-## Verify before you commit
-
-- Never commit unverified work. A change is complete only when all of these pass:
-  - `npm test`
-  - `npm run typecheck`
-  - `npm run build`
-- Every behaviour change needs a test that fails without it. Add the test together with the fix.
-- The test renderer cannot see vertical layout. Verify layout and positioning in a real terminal (a tmux session with `capture-pane` works) before claiming they are fixed.
-- Keep temporary files, downloads, and debug output out of the repository.
+- Look it up before deciding: official documentation, source code, release
+  notes, or upstream issues. Use Context7 for library APIs and Firecrawl for
+  web research.
+- Never guess when a documented answer exists. If no source is available, say
+  so and propose how to verify it.
+- Record non-obvious findings in Engram (`mem_save`) before writing code.
 
 ## Commits
 
-- English, Conventional Commits: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`.
-- One logical change per commit.
-- Describe the change and its effect. Do not narrate the process or the session:
-  - Good: `fix: keep the downloaded filename visible in long paths`
-  - Bad: `fix: improve the done screen`, `here we fixed the truncation`, `update files`
-- No AI attribution, no co-authors, no filler.
+- English, Conventional Commits: `feat:`, `fix:`, `refactor:`, `test:`,
+  `docs:`, `chore:`.
+- One logical change per commit. Subject in the imperative mood, no period,
+  no emoji, no "we".
+- Describe the change and its effect, never the session or the process.
 
-## Use the tooling
+Good:
 
-- Load the relevant skills from the registry before starting.
-- Search Engram before work that may have been done before; save decisions, bug fixes, and discoveries after.
-- Prefer documented library APIs through the MCPs over memory.
+- `fix: keep the downloaded filename visible in long paths`
+- `fix: show the shortcuts on terminals shorter than 33 rows`
+- `docs: add the engineering rules`
 
-## Scope
+Bad:
 
-- Change only what the request needs. No drive-by refactors, no unrequested features, no leftover dead code.
-- Act like a senior: read the surrounding code, keep the diff small, and leave the repository cleaner than you found it.
+- `fix: improve the done screen`
+- `update files`
+- `here we fixed the truncation`
 
-## Language
+## Code conventions
 
-- Code, identifiers, comments, tests, commit messages, and documentation are English.
-- User-facing interface copy keeps the product's existing Spanish (rioplatense) voice.
+- TypeScript strict. Follow the patterns already in `src/`; do not introduce a
+  second way to do the same thing.
+- Identifiers, comments, tests, and documentation are English. User-facing
+  interface copy keeps the product's Spanish (rioplatense) voice.
+- Prefer small, named functions over clever expressions. Comments explain why,
+  not what.
+- Do not leave `TODO`, `FIXME`, dead code, or commented-out code.
 
-## Tooling note (Termux)
+## Tools
 
-- npm scripts invoke local tools through `node` because Termux has no `/usr/bin/env`.
-- Keep the test glob quoted so the runner sees every test file, including the root-level ones.
+- Load the relevant skill from the registry before a non-trivial task.
+- Search Engram before work that may already exist; save decisions, bug fixes,
+  and discoveries after.
+- Use the MCPs for documentation and research instead of memory.
+
+## Safety and scope
+
+- Change only what the request needs. No drive-by refactors, no new
+  dependencies without a reason.
+- Never commit secrets, cookies, tokens, or signing material.
+- Do not weaken tests, skip hooks, or use `--no-verify` to make a change pass.
+
+## When in doubt
+
+Ask one precise question and stop. Do not invent product decisions.
