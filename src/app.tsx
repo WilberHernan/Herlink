@@ -1,8 +1,10 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
 import os from 'node:os'
 import path from 'node:path'
-import {Box, Text, useApp, useInput, useWindowSize} from 'ink'
+import {Box, Text, useApp, useInput, useWindowSize, type Key} from 'ink'
+import {CommandMenu, COMMAND_SLOT_ROWS} from './components/command-menu.js'
 import {FullScreen} from './components/fullscreen.js'
+import {ListScreen} from './components/list-screen.js'
 import {PulseDots} from './components/pulse-dots.js'
 import {Logo, ROSE_ROWS} from './components/logo.js'
 import {Panel} from './components/panel.js'
@@ -12,6 +14,8 @@ import {Shortcuts} from './components/shortcuts.js'
 import {TextInput} from './components/text-input.js'
 import {UnderlineInput, underlineButtonWidth} from './components/underline-input.js'
 import {clickTargetAt, findFrameRow, frameRowSpan, type ClickTarget} from './lib/click-map.js'
+import {clampCommandIndex, isCommandQuery, matchCommands, nextCommandIndex, type Command} from './lib/commands.js'
+import {formatDownloadRow, listDownloads, type DownloadFile} from './lib/downloads.js'
 import {formatBytes, formatDuration, formatSpeed, shortenPath, truncate, wrapText} from './lib/format.js'
 import {addToHistory, loadHistory} from './lib/history.js'
 import {detectPlatform, isProbablyUrl} from './lib/platforms.js'
@@ -208,7 +212,7 @@ export function resolveInitialOutDir(outDirOverride: string | undefined, homeDir
 
 /** Screen model replacing the phase enum (D4) — 'error' is gone: failures are
  * per-item rows in done (REQ-par-016). */
-export type Screen = 'input' | 'picker' | 'downloads' | 'done'
+export type Screen = 'input' | 'picker' | 'downloads' | 'done' | 'history' | 'files'
 
 /** One row of the downloads screen, keyed by itemId in insertion order (D5). */
 export type ItemState = {
@@ -468,6 +472,16 @@ export const HINTS: Record<Screen, Array<[string, string]>> = {
     ['esc', 'volver'],
     ['^c', 'salir'],
   ],
+  history: [
+    ['↵', 'usar'],
+    ['esc', 'volver'],
+    ['^c', 'salir'],
+  ],
+  files: [
+    ['↑↓', 'mover'],
+    ['esc', 'volver'],
+    ['^c', 'salir'],
+  ],
 }
 
 // everything the first submit needs before a queue can exist (D9)
@@ -660,6 +674,12 @@ function AppContent({
   const [items, setItems] = useState<Map<string, ItemState>>(new Map())
   const [doneInfo, setDoneInfo] = useState<DoneInfo>()
   const [urlInput, setUrlInput] = useState('')
+  // slash palette: cursor inside the match list, cursor inside a list screen,
+  // and the listing captured when the files screen opened
+  const [commandIndex, setCommandIndex] = useState(0)
+  const [listIndex, setListIndex] = useState(0)
+  const [files, setFiles] = useState<DownloadFile[]>([])
+  const [filesDir, setFilesDir] = useState('')
   // -o override wins; ~/Downloads default, then shared storage on Termux once
   // resolveOutDir lands (effect below is skipped when the override is set)
   const [outDir, setOutDir] = useState(() => resolveInitialOutDir(outDirOverride, os.homedir()))
@@ -716,6 +736,11 @@ function AppContent({
   // download rows: progress bar and title truncation scale with width
   const progressBarWidth = Math.max(10, Math.min(20, Math.round(columns * 0.18)))
   const downloadTitleMax = Math.max(16, boxWidth - progressBarWidth - 6)
+
+  // a leading slash opens the palette over the fixed slot above the input
+  const commandMenuOpen = isCommandQuery(urlInput)
+  const commandMatches = matchCommands(urlInput)
+  const activeCommandIndex = clampCommandIndex(commandIndex, commandMatches.length)
 
   // binary + ffmpeg init happens once per process, cached across runs
   const getInit = useCallback((): CachedInit<InitContext> => {
@@ -1011,6 +1036,55 @@ function AppContent({
     releaseWakeLock()
   }, [])
 
+  // The palette's Enter/Tab/arrows are consumed by TextInput's pre-handler;
+  // only the URL field is mounted on the input screen, so the keys never
+  // reach a list screen by accident.
+  const runCommand = (command: Command) => {
+    setUrlInput('')
+    setCommandIndex(0)
+    setListIndex(0)
+    if (command.screen === 'history') {
+      setScreen('history')
+      return
+    }
+    const openFiles = async () => {
+      // resolved at open time, not at startup: on Termux the shared-storage
+      // directory is only known after resolveOutDir has run
+      const dir = outDirOverride ?? (await resolveOutDir()).dir
+      setFilesDir(dir)
+      setFiles(listDownloads(dir))
+      setScreen('files')
+    }
+    void openFiles()
+  }
+  const handleInputKey = (_input: string, key: Key): boolean => {
+    if (!commandMenuOpen) return false
+    if (key.upArrow) {
+      setCommandIndex(nextCommandIndex(activeCommandIndex, -1, commandMatches.length))
+      return true
+    }
+    if (key.downArrow) {
+      setCommandIndex(nextCommandIndex(activeCommandIndex, 1, commandMatches.length))
+      return true
+    }
+    if (key.tab) {
+      const cmd = commandMatches[activeCommandIndex]
+      if (cmd) setUrlInput(cmd.name)
+      return true
+    }
+    if (key.return) {
+      const cmd = commandMatches[activeCommandIndex]
+      if (cmd) runCommand(cmd)
+      return true
+    }
+    if (key.escape) {
+      setUrlInput('')
+      setCommandIndex(0)
+      return true
+    }
+    return false
+  }
+
   useInput(
     (input, key) => {
       if (key.ctrl && input === 't') {
@@ -1018,11 +1092,16 @@ function AppContent({
         return
       }
       if (key.escape) {
+        if (screen === 'history' || screen === 'files') {
+          setScreen('input')
+          return
+        }
         if (screen === 'picker') cancelPendingPick()
         else if (screen === 'downloads') cancelRun()
         // A1: ESC on input while a run is still active cancels it — every
-        // escape path exits the run, none is swallowed
-        else if (screen === 'input' && queueRef.current) cancelRun()
+        // escape path exits the run, none is swallowed. While the palette is
+        // open Esc only closes it, so a live run is never cancelled by it.
+        else if (screen === 'input' && queueRef.current && !commandMenuOpen) cancelRun()
         else if (screen === 'done') resetToInput()
         return
       }
@@ -1120,14 +1199,26 @@ function AppContent({
   // and repeating it on every screen spends a line saying nothing new.
   let hints: Array<[string, string]> =
     screen === 'input' ? [...HINTS[screen], ['^t', `tema:${theme.mode}`]] : [...HINTS[screen]]
-  if (screen === 'input' && history.length > 0) {
-    hints = [hints[0]!, ['↑', 'historial'], ...hints.slice(1)]
-  }
-  // F5: A1 already made esc on input cancel a live run, but the hint was never
-  // shown — advertising it only while a queue exists keeps the promise honest
-  // (with nothing running, esc does nothing on this screen)
-  if (screen === 'input' && queueRef.current) {
-    hints = [...hints.slice(0, -1), ['esc', 'cancelar corrida'], hints.at(-1)!]
+  // While the palette is open the footer describes the palette only: history
+  // recall and run-cancel cannot be reached from it, so their hints would lie.
+  if (screen === 'input' && commandMenuOpen) {
+    hints = [
+      ['↑↓', 'elegir'],
+      ['↵', 'abrir'],
+      ['esc', 'cerrar'],
+      ['^c', 'salir'],
+      ['^t', `tema:${theme.mode}`],
+    ]
+  } else {
+    if (screen === 'input' && history.length > 0) {
+      hints = [hints[0]!, ['↑', 'historial'], ...hints.slice(1)]
+    }
+    // F5: A1 already made esc on input cancel a live run, but the hint was never
+    // shown — advertising it only while a queue exists keeps the promise honest
+    // (with nothing running, esc does nothing on this screen)
+    if (screen === 'input' && queueRef.current) {
+      hints = [...hints.slice(0, -1), ['esc', 'cancelar corrida'], hints.at(-1)!]
+    }
   }
   // B7: while a probe is active ↵ does nothing — say so instead of promising a
   // return to input that can't happen yet
@@ -1142,16 +1233,27 @@ function AppContent({
     if (key === '^c') return () => exit()
     if (key === '^t') return cycleTheme
     if (key === 'esc') {
+      if (screen === 'history' || screen === 'files') return () => setScreen('input')
       if (screen === 'picker') return cancelPendingPick
       if (screen === 'downloads') return cancelRun
       // A1: ESC on input cancels the active run — the hint/click and the key
-      // path stay in sync
-      if (screen === 'input' && queueRef.current) return cancelRun
+      // path stay in sync (the palette's own Esc only closes it)
+      if (screen === 'input' && queueRef.current && !commandMenuOpen) return cancelRun
       if (screen === 'done') return resetToInput
       return undefined
     }
     if (key === '↵') {
-      if (screen === 'input') return () => handleUrlSubmit(urlInput)
+      if (screen === 'input') {
+        // with the palette open, Enter opens the highlighted command instead
+        // of submitting the query as a url
+        if (commandMenuOpen) {
+          return () => {
+            const command = commandMatches[activeCommandIndex]
+            if (command) runCommand(command)
+          }
+        }
+        return () => handleUrlSubmit(urlInput)
+      }
       if (screen === 'picker') return () => handlePick({value: highlightRef.current})
       if (screen === 'downloads') return () => {
         if (!hasActiveProbe) setScreen('input')
@@ -1167,6 +1269,11 @@ function AppContent({
   if (screen === 'input') {
     // the arrow glyph is the whole button: a single `➜` on the input row
     clickTargets.push({match: '➜', action: () => handleUrlSubmit(urlInput)})
+    if (commandMenuOpen) {
+      for (const command of commandMatches) {
+        clickTargets.push({match: command.name, action: () => runCommand(command)})
+      }
+    }
   }
   if (screen === 'picker') {
     for (const [index, choice] of pickerChoices.entries()) {
@@ -1259,7 +1366,18 @@ function AppContent({
         <Text color={theme.muted}>una terminal que no promete nada.</Text>
         <Text color={theme.muted}>solo ofrece un lugar donde lo fugaz puede quedarse un poco más.</Text>
       </Box>
-      <Gap lines={3} />
+      {/* Fixed three-row slot above the input: the menu opens inside it and the
+          input row keeps the exact same vertical position whether it is open
+          or closed. Non-input screens keep the original three-line gap. */}
+      {screen === 'input' ? (
+        <Box flexDirection="column" height={COMMAND_SLOT_ROWS} flexShrink={0} width={boxWidth} justifyContent="flex-end">
+          {commandMenuOpen ? (
+            <CommandMenu commands={commandMatches} selectedIndex={activeCommandIndex} width={boxWidth} />
+          ) : null}
+        </Box>
+      ) : (
+        <Gap lines={3} />
+      )}
 
       {screen === 'input' && (
         <Box flexDirection="column" alignItems="center">
@@ -1275,6 +1393,7 @@ function AppContent({
               onTab={() => {
                 if (clipboardOffered) setUrlInput(clipboardUrl!)
               }}
+              onKey={handleInputKey}
             />
           </UnderlineInput>
           {warning ? (
@@ -1448,6 +1567,40 @@ function AppContent({
             </>
           )}
         </Box>
+      )}
+
+      {screen === 'history' && (
+        <ListScreen
+          title="Historial"
+          subtitle="tus últimas URLs, de la más nueva a la más vieja"
+          items={history.map((url, index) => ({key: url, value: index, label: truncate(url, contentWidth - 2)}))}
+          selectedIndex={listIndex}
+          onActiveIndexChange={setListIndex}
+          onSelect={item => {
+            setUrlInput(history[item.value] ?? '')
+            setScreen('input')
+          }}
+          emptyText="Todavía no hay URLs en el historial."
+          termRows={termRows}
+          width={contentWidth}
+        />
+      )}
+
+      {screen === 'files' && (
+        <ListScreen
+          title="Descargas"
+          subtitle={shortenPath(filesDir, os.homedir(), contentWidth - 2)}
+          items={files.map((file, index) => ({
+            key: file.path,
+            value: index,
+            label: formatDownloadRow(file, contentWidth - 2),
+          }))}
+          selectedIndex={listIndex}
+          onActiveIndexChange={setListIndex}
+          emptyText="No hay videos ni audios en esta carpeta."
+          termRows={termRows}
+          width={contentWidth}
+        />
       )}
 
       {screen === 'done' && doneInfo ? <DoneBlock doneInfo={doneInfo} termRows={termRows} /> : null}

@@ -1,0 +1,80 @@
+import {Box, Text} from 'ink'
+import {ScrollableList, type ItemProps} from './scrollable-list.js'
+import {useTheme} from '../theme.js'
+
+export type ListItem = {key?: string; label: string; value: number}
+
+/** Copy of ChoiceIndicator: one blank cell so rows share the picker's rhythm. */
+function ListIndicator() {
+  return (
+    <Box marginRight={1}>
+      <Text> </Text>
+    </Box>
+  )
+}
+
+function ListRow({isSelected, label}: ItemProps) {
+  const theme = useTheme()
+  return (
+    <Text
+      bold={isSelected}
+      color={isSelected ? theme.text : theme.muted}
+      backgroundColor={isSelected ? theme.selection : undefined}
+    >
+      {label}
+    </Text>
+  )
+}
+
+/**
+ * A titled list that fills the space between the logo and the footer. The
+ * keys belong to ScrollableList (arrows, j/k, 1-9, Enter); Esc goes back to
+ * the input through App, which also owns the screen switch.
+ */
+export function ListScreen({
+  title,
+  subtitle,
+  items,
+  selectedIndex,
+  onActiveIndexChange,
+  onSelect,
+  emptyText,
+  termRows,
+  width,
+}: {
+  title: string
+  subtitle: string
+  items: ListItem[]
+  selectedIndex: number
+  onActiveIndexChange: (index: number) => void
+  onSelect?: (item: ListItem) => void
+  emptyText: string
+  termRows: number
+  width: number
+}) {
+  const theme = useTheme()
+  return (
+    <Box flexDirection="column" width={width} alignItems="center">
+      <Text bold color={theme.text}>
+        {title}
+      </Text>
+      <Text color={theme.muted}>{subtitle}</Text>
+      <Text> </Text>
+      {items.length === 0 ? (
+        <Text color={theme.muted}>{emptyText}</Text>
+      ) : (
+        <Box flexDirection="column" width={width}>
+          <ScrollableList
+            items={items}
+            limit={Math.max(4, Math.min(12, termRows - 30))}
+            selectedIndex={selectedIndex}
+            onActiveIndexChange={onActiveIndexChange}
+            onSelect={onSelect}
+            indicatorComponent={ListIndicator}
+            itemComponent={ListRow}
+          />
+        </Box>
+      )}
+    </Box>
+  )
+}

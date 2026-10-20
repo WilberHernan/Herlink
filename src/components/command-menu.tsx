@@ -1,0 +1,61 @@
+import {Box, Text} from 'ink'
+import {truncate} from '../lib/format.js'
+import type {Command} from '../lib/commands.js'
+import {useTheme} from '../theme.js'
+
+/** Fixed slot height: the input keeps its row whether the menu is open or not. */
+export const COMMAND_SLOT_ROWS = 3
+
+/** Max command rows the menu shows; the registry has two commands. */
+export const COMMAND_ROWS = 2
+
+/** Two-cell marker, then the name in a fixed column so descriptions align. */
+const NAME_COLUMN = 12
+const MARKER_WIDTH = 2
+
+export function CommandMenu({
+  commands,
+  selectedIndex,
+  width,
+}: {
+  commands: Command[]
+  selectedIndex: number
+  width: number
+}) {
+  const theme = useTheme()
+
+  if (commands.length === 0) {
+    return (
+      <Box width={width} height={1} overflow="hidden">
+        <Text color={theme.muted}>sin coincidencias</Text>
+      </Box>
+    )
+  }
+
+  const descriptionWidth = Math.max(0, width - MARKER_WIDTH - NAME_COLUMN)
+  return (
+    <Box flexDirection="column" width={width}>
+      {commands.slice(0, COMMAND_ROWS).map((command, index) => {
+        const isSelected = index === selectedIndex
+        const description = descriptionWidth > 0 ? truncate(command.description, descriptionWidth) : ''
+        return (
+          <Box key={command.name} width={width} height={1} overflow="hidden">
+            <Text color={theme.accent}>{isSelected ? '▸ ' : '  '}</Text>
+            <Text
+              bold={isSelected}
+              color={isSelected ? theme.text : theme.muted}
+              backgroundColor={isSelected ? theme.selection : undefined}
+            >
+              {command.name.padEnd(NAME_COLUMN)}
+            </Text>
+            {description ? (
+              <Text color={theme.muted} backgroundColor={isSelected ? theme.selection : undefined}>
+                {description}
+              </Text>
+            ) : null}
+          </Box>
+        )
+      })}
+    </Box>
+  )
+}

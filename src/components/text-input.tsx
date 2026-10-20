@@ -1,5 +1,5 @@
 import {useRef, useState} from 'react'
-import {Text, useInput} from 'ink'
+import {Text, useInput, type Key} from 'ink'
 import {stripMouseReports} from '../lib/use-mouse-click.js'
 import {useTheme} from '../theme.js'
 
@@ -16,6 +16,8 @@ type Props = {
   submitOnPaste?: (value: string) => boolean
   /** tab pressed — accept a suggestion, etc. */
   onTab?: () => void
+  /** pre-handler; return true to consume the key */
+  onKey?: (input: string, key: Key) => boolean
 }
 
 const wordLeft = (text: string, from: number) => {
@@ -114,6 +116,7 @@ export function TextInput({
   history = [],
   submitOnPaste,
   onTab,
+  onKey,
 }: Props) {
   const theme = useTheme()
   const [cursorState, setCursorState] = useState(value.length)
@@ -154,6 +157,7 @@ export function TextInput({
   const removeSpan = (span: {start: number; end: number}) => removeRange(span.start, span.end)
 
   useInput((input, key) => {
+    if (onKey?.(input, key)) return
     if (key.return) {
       onSubmit?.(value)
       return
