@@ -31,8 +31,23 @@ export function truncate(text: string, max: number): string {
 export function shortenPath(filepath: string, homedir: string, max = 60): string {
   const pretty = filepath.startsWith(homedir) ? `~${filepath.slice(homedir.length)}` : filepath
   if (pretty.length <= max) return pretty
-  const ext = /\.\w{1,5}$/.exec(pretty)?.[0] ?? ''
-  return `${pretty.slice(0, max - ext.length - 1)}…${ext}`
+  if (max <= 2) return '…'
+  const cut = pretty.lastIndexOf('/')
+  if (cut === -1) return truncate(pretty, max)
+  const dir = pretty.slice(0, cut)
+  const lastDir = dir.slice(dir.lastIndexOf('/') + 1)
+  const base = pretty.slice(cut + 1)
+  // Keep one directory of context plus the whole filename when both fit: the
+  // old rule kept the extension alone, so a deep Termux path rendered as
+  // ".../herlink-tu….mp4" and named nothing the user could recognise.
+  const prefix = lastDir ? `…/${lastDir}/` : '…/'
+  if (prefix.length + base.length <= max) return `${prefix}${base}`
+  // The name is what matters. When it cannot fit either, keep its start (the
+  // part that identifies it) and its extension.
+  const ext = /\.[^./]{1,5}$/.exec(base)?.[0] ?? ''
+  const stem = base.slice(0, base.length - ext.length)
+  const room = max - prefix.length - ext.length
+  return room > 0 ? `${prefix}${truncate(stem, room)}${ext}` : truncate(base, max)
 }
 
 /**
