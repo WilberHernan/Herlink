@@ -21,6 +21,7 @@ import {
   type ItemState,
 } from './app.js'
 import type {DoneInfo, ItemStateStatus} from './lib/queue.js'
+import {matchCommands} from './lib/commands.js'
 import type {DownloadProgress} from './lib/ytdlp.js'
 import {formatBytes, formatSpeed} from './lib/format.js'
 
@@ -421,7 +422,7 @@ test('cappedFilepaths: short lists stay untouched and the empty list is safe (B6
   assert.equal(empty.hidden, 0)
 })
 
-test('REQ-042: the rendered input hint calls ↵ descargar and still offers ^t', async () => {
+test('REQ-042: the rendered input hint calls ↵ descargar and offers no theme key', async () => {
   const previousForceColor = process.env.FORCE_COLOR
   const previousNoColor = process.env.NO_COLOR
   process.env.FORCE_COLOR = '3'
@@ -448,9 +449,10 @@ test('REQ-042: the rendered input hint calls ↵ descargar and still offers ^t',
     assert.match(flat, /↵ descargar/, `the input hint must say descargar, got ${flat}`)
     assert.equal(flat.includes('bajar'), false, `no "bajar" may survive, got ${flat}`)
 
-    // REQ-042: ^t belongs to the start screen, where the user is looking for
-    // it while deciding what to do next
-    assert.match(flat, /tema:/, `the input screen must still offer ^t, got ${flat}`)
+    // The theme moved to the /tema palette command: the footer must not
+    // advertise a key that no longer exists.
+    assert.equal(flat.includes('^t'), false, `the theme shortcut is gone, got ${flat}`)
+    assert.equal(flat.includes('tema:'), false, `the footer must not show a theme key, got ${flat}`)
   } finally {
     if (previousForceColor === undefined) delete process.env.FORCE_COLOR
     else process.env.FORCE_COLOR = previousForceColor
@@ -495,22 +497,21 @@ test('REQ-042: the picker hint lists only the arrows, and no advertised 1-9 rang
   ])
 })
 
-test('REQ-042: ^t is advertised on the input screen only', () => {
-  // The key still works everywhere — a user who learns it on the start screen
-  // should not relearn it per module. What changed is the footer, which is
-  // where a shortcut is discovered, repeating a line on every screen.
-  assert.equal(
-    HINTS.input.some(([key]) => key === '^t'),
-    false,
-    'the theme shortcut is appended at render time, not listed in the input table',
-  )
-  for (const screen of ['picker', 'downloads', 'done'] as const) {
+test('the theme moved from ^t to the /tema palette command', () => {
+  for (const [screen, hints] of Object.entries(HINTS)) {
     assert.equal(
-      HINTS[screen].some(([key]) => key === '^t'),
+      hints.some(([key]) => key === '^t'),
       false,
-      `${screen} must not carry ^t in its table`,
+      `${screen} must not carry ^t`,
     )
   }
+  const theme = matchCommands('/').find(command => command.name === '/tema')
+  assert.ok(theme, 'the palette must offer /tema')
+  assert.equal(theme.action, 'cycle-theme', 'the command cycles the theme in place')
+  assert.deepEqual(
+    matchCommands('/t').map(command => command.name),
+    ['/tema'],
+  )
 })
 
 test('REQ-043: x is gone from the downloads hint, esc still cancels the run', () => {

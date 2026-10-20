@@ -5,8 +5,9 @@ import type {Command} from '../lib/commands.js'
 const stripAnsi = (text: string) => text.replace(/\u001B\[[0-9;]*m/g, '')
 
 const COMMANDS: Command[] = [
-  {name: '/historial', label: 'historial', description: 'tus últimas URLs', screen: 'history'},
-  {name: '/descargas', label: 'descargas', description: 'lo que ya está en disco', screen: 'files'},
+  {name: '/historial', label: 'historial', description: 'URLs descargadas anteriormente', screen: 'history'},
+  {name: '/descargas', label: 'descargas', description: 'archivos guardados en disco', screen: 'files'},
+  {name: '/tema', label: 'tema', description: 'tema actual: auto', action: 'cycle-theme'},
 ]
 
 // Dynamic imports for the same reason as the done tests: a static import pulls
@@ -43,8 +44,10 @@ test('CommandMenu renders every command name and description', async () => {
   const frame = await renderMenu(COMMANDS, 0)
   assert.match(frame, /\/historial/)
   assert.match(frame, /\/descargas/)
-  assert.match(frame, /tus últimas URLs/)
-  assert.match(frame, /lo que ya está en disco/)
+  assert.match(frame, /\/tema/)
+  assert.match(frame, /URLs descargadas anteriormente/)
+  assert.match(frame, /archivos guardados en disco/)
+  assert.match(frame, /tema actual: auto/)
 })
 
 test('CommandMenu marks only the selected row', async () => {

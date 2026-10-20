@@ -756,9 +756,13 @@ function AppContent({
   const progressBarWidth = Math.max(10, Math.min(20, Math.round(columns * 0.18)))
   const downloadTitleMax = Math.max(16, boxWidth - progressBarWidth - 6)
 
-  // a leading slash opens the palette over the fixed slot above the input
+  // a leading slash opens the palette below the input
   const commandMenuOpen = isCommandQuery(urlInput)
-  const commandMatches = matchCommands(urlInput)
+  // The theme command reports the live mode, so removing the footer hint does
+  // not hide which palette is active.
+  const commandMatches = matchCommands(urlInput).map(command =>
+    command.action === 'cycle-theme' ? {...command, description: `tema actual: ${theme.mode}`} : command,
+  )
   const activeCommandIndex = clampCommandIndex(commandIndex, commandMatches.length)
 
   // binary + ffmpeg init happens once per process, cached across runs
@@ -1062,10 +1066,15 @@ function AppContent({
     setUrlInput('')
     setCommandIndex(0)
     setListIndex(0)
+    if (command.action === 'cycle-theme') {
+      cycleTheme()
+      return
+    }
     if (command.screen === 'history') {
       setScreen('history')
       return
     }
+    if (command.screen !== 'files') return
     const openFiles = async () => {
       // resolved at open time, not at startup: on Termux the shared-storage
       // directory is only known after resolveOutDir has run
@@ -1100,11 +1109,7 @@ function AppContent({
   }
 
   useInput(
-    (input, key) => {
-      if (key.ctrl && input === 't') {
-        cycleTheme()
-        return
-      }
+    (_input, key) => {
       if (key.escape) {
         if (screen === 'history' || screen === 'files') {
           setScreen('input')
@@ -1207,12 +1212,9 @@ function AppContent({
     item => item.status === 'probing' || item.status === 'picking' || item.status === 'queued',
   )
 
-  // REQ-042: ^t is advertised on the input screen only. The key still works
-  // everywhere — a user who learns it on the start screen should not have to
-  // relearn it per module — but the footer is where a shortcut is discovered,
-  // and repeating it on every screen spends a line saying nothing new.
-  let hints: Array<[string, string]> =
-    screen === 'input' ? [...HINTS[screen], ['^t', `tema:${theme.mode}`]] : [...HINTS[screen]]
+  // The theme lives in the palette now (/tema); the footer no longer carries a
+  // theme key, so the shortcut is gone rather than merely hidden.
+  let hints: Array<[string, string]> = [...HINTS[screen]]
   // While the palette is open the footer describes the palette only: history
   // recall and run-cancel cannot be reached from it, so their hints would lie.
   if (screen === 'input' && commandMenuOpen) {
@@ -1221,7 +1223,6 @@ function AppContent({
       ['↵', 'abrir'],
       ['esc', 'cerrar'],
       ['^c', 'salir'],
-      ['^t', `tema:${theme.mode}`],
     ]
   } else {
     if (screen === 'input' && history.length > 0) {
@@ -1245,7 +1246,6 @@ function AppContent({
   // there is no layout math to keep in sync.
   const hintAction = (key: string): (() => void) | undefined => {
     if (key === '^c') return () => exit()
-    if (key === '^t') return cycleTheme
     if (key === 'esc') {
       if (screen === 'history' || screen === 'files') return () => setScreen('input')
       if (screen === 'picker') return cancelPendingPick
@@ -1594,7 +1594,7 @@ function AppContent({
       {screen === 'history' && (
         <ListScreen
           title="Historial"
-          subtitle={truncate('tus últimas URLs, de la más nueva a la más vieja', contentWidth - 2)}
+          subtitle={truncate('URLs utilizadas recientemente', contentWidth - 2)}
           items={history.map((url, index) => ({key: url, value: index, label: truncate(url, contentWidth - 2)}))}
           selectedIndex={listIndex}
           onActiveIndexChange={setListIndex}
@@ -1602,7 +1602,7 @@ function AppContent({
             setUrlInput(history[item.value] ?? '')
             setScreen('input')
           }}
-          emptyText="Todavía no hay URLs en el historial."
+          emptyText="El historial está vacío."
           termRows={termRows}
           width={contentWidth}
           compactHeader={usesCompactHeader(screen, termRows)}
@@ -1620,7 +1620,7 @@ function AppContent({
           }))}
           selectedIndex={listIndex}
           onActiveIndexChange={setListIndex}
-          emptyText="No hay videos ni audios en esta carpeta."
+          emptyText="La carpeta no contiene videos ni audios."
           termRows={termRows}
           width={contentWidth}
           compactHeader={usesCompactHeader(screen, termRows)}

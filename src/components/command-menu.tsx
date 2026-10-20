@@ -10,8 +10,8 @@ import {useTheme} from '../theme.js'
  */
 export const COMMAND_SLOT_ROWS = 4
 
-/** Max command rows the menu shows; the registry has two commands. */
-export const COMMAND_ROWS = 2
+/** Max command rows the menu shows; the registry has three commands. */
+export const COMMAND_ROWS = 3
 
 /** Two-cell marker, then the name in a fixed column so descriptions align. */
 const NAME_COLUMN = 12

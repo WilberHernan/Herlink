@@ -1,10 +1,19 @@
 export type CommandScreen = 'history' | 'files'
 
-export type Command = {name: string; label: string; description: string; screen: CommandScreen}
+export type Command = {
+  name: string
+  label: string
+  description: string
+  /** Screen opened by the command; palette actions leave it undefined. */
+  screen?: CommandScreen
+  /** In-place action: runs without leaving the input screen. */
+  action?: 'cycle-theme'
+}
 
 export const COMMANDS: readonly Command[] = [
-  {name: '/historial', label: 'historial', description: 'tus últimas URLs', screen: 'history'},
-  {name: '/descargas', label: 'descargas', description: 'lo que ya está en disco', screen: 'files'},
+  {name: '/historial', label: 'historial', description: 'URLs descargadas anteriormente', screen: 'history'},
+  {name: '/descargas', label: 'descargas', description: 'archivos guardados en disco', screen: 'files'},
+  {name: '/tema', label: 'tema', description: 'alterna el tema de la interfaz', action: 'cycle-theme'},
 ]
 
 /** A leading slash with no whitespace — "/" alone is a valid command query. */

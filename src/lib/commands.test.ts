@@ -51,6 +51,17 @@ test('matchCommands: a non-command value never matches', () => {
   assert.deepEqual(matchCommands('/historial extra'), [])
 })
 
+test('matchCommands: "/t" narrows to the theme command', () => {
+  assert.deepEqual(
+    matchCommands('/t').map(command => command.name),
+    ['/tema'],
+  )
+  const theme = COMMANDS.find(command => command.name === '/tema')
+  assert.ok(theme, 'the registry must include /tema')
+  assert.equal(theme.action, 'cycle-theme')
+  assert.equal(theme.screen, undefined, 'the theme command runs in place')
+})
+
 test('nextCommandIndex: up and down wrap around the list', () => {
   // two matches: 0 → 1 → 0 on ↓, and 0 → 1 on ↑
   assert.equal(nextCommandIndex(0, 1, 2), 1)

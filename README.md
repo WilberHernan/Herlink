@@ -120,7 +120,8 @@ The main loop:
 3. <kbd>↑</kbd>/<kbd>↓</kbd> or <kbd>j</kbd>/<kbd>k</kbd> to move, <kbd>1</kbd>–<kbd>9</kbd> to
    jump within the visible list, <kbd>↵</kbd> to confirm, <kbd>Esc</kbd> to cancel that one item.
 4. Downloads run in parallel. <kbd>Esc</kbd> cancels the whole run.
-5. <kbd>^t</kbd> cycles the theme at any time.
+5. Type <kbd>/</kbd> to open the command palette: <kbd>/historial</kbd>,
+   <kbd>/descargas</kbd> and <kbd>/tema</kbd>.
 
 #### Reading the size column
 
@@ -323,8 +324,8 @@ before herlink gives up on an item.
 
 ### Themes
 
-<kbd>^t</kbd> cycles `auto → light → dark` on any screen, mid-download included. `auto` is a
-warm palette by day and black by night.
+The <kbd>/tema</kbd> command cycles `auto → light → dark`, and the palette shows the mode in
+use. `auto` is a warm palette by day and black by night.
 
 ---
 
