@@ -31,7 +31,7 @@ async function renderList(options: {
             mode: 'auto',
             children: React.createElement(ListScreen, {
               title: 'Historial',
-              subtitle: 'tus últimas URLs, de la más nueva a la más vieja',
+              subtitle: 'URLs utilizadas recientemente',
               items: options.items,
               selectedIndex: options.selectedIndex ?? 0,
               onActiveIndexChange: () => {},
@@ -61,7 +61,7 @@ const ITEMS: ListItem[] = [
 test('ListScreen renders the title, subtitle and every row', async () => {
   const frame = await renderList({items: ITEMS})
   assert.match(frame, /Historial/)
-  assert.match(frame, /tus últimas URLs/)
+  assert.match(frame, /URLs utilizadas recientemente/)
   for (const item of ITEMS) assert.match(frame, new RegExp(item.label.replaceAll('.', '\\.')))
 })
 
@@ -91,10 +91,10 @@ test('ListScreen renders a long list through its scroll window', async () => {
 test('listLimit grows with the terminal and stays within [4, 24]', async () => {
   const {listLimit} = await import('./list-screen.js')
   assert.equal(listLimit(20, true), 4)
-  assert.equal(listLimit(24, true), 8)
-  assert.equal(listLimit(40, true), 24)
+  assert.equal(listLimit(24, true), 7)
+  assert.equal(listLimit(40, true), 23)
   assert.equal(listLimit(80, true), 24)
-  assert.equal(listLimit(36, false), 5)
-  assert.equal(listLimit(40, false), 9)
+  assert.equal(listLimit(36, false), 4)
+  assert.equal(listLimit(40, false), 8)
   assert.equal(listLimit(60, false), 24)
 })

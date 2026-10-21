@@ -745,6 +745,10 @@ function AppContent({
   const columns = termCols > 0 ? termCols : 80
   const boxWidth = Math.max(14, Math.min(64, columns - 6))
   const contentWidth = Math.max(10, Math.min(columns - 4, 78))
+  // Lists share the input/palette column (boxWidth caps at 64) instead of
+  // spanning the full content width: the header is centered, and a table that
+  // runs edge to edge under it reads left-heavy on a wide terminal.
+  const listWidth = Math.min(contentWidth, boxWidth)
   // picker: panel takes ~45% of content width, clamped for readability
   const pickerPanelWidth = Math.max(28, Math.min(44, Math.round(contentWidth * 0.45)))
   // picker list cap respects the terminal height: the logo (~19 rows) + header
@@ -1218,11 +1222,13 @@ function AppContent({
   // While the palette is open the footer describes the palette only: history
   // recall and run-cancel cannot be reached from it, so their hints would lie.
   if (screen === 'input' && commandMenuOpen) {
+    // The footer describes the palette only: arrows, open, close. The global
+    // ^c exit is not a palette action, and dropping it keeps the bar on one
+    // line at 40 columns.
     hints = [
       ['↑↓', 'elegir'],
       ['↵', 'abrir'],
       ['esc', 'cerrar'],
-      ['^c', 'salir'],
     ]
   } else {
     if (screen === 'input' && history.length > 0) {
@@ -1594,8 +1600,8 @@ function AppContent({
       {screen === 'history' && (
         <ListScreen
           title="Historial"
-          subtitle={truncate('URLs utilizadas recientemente', contentWidth - 2)}
-          items={history.map((url, index) => ({key: url, value: index, label: truncate(url, contentWidth - 2)}))}
+          subtitle={truncate('URLs utilizadas recientemente', listWidth - 2)}
+          items={history.map((url, index) => ({key: url, value: index, label: truncate(url, listWidth - 2)}))}
           selectedIndex={listIndex}
           onActiveIndexChange={setListIndex}
           onSelect={item => {
@@ -1604,7 +1610,7 @@ function AppContent({
           }}
           emptyText="El historial está vacío."
           termRows={termRows}
-          width={contentWidth}
+          width={listWidth}
           compactHeader={usesCompactHeader(screen, termRows)}
         />
       )}
@@ -1612,17 +1618,17 @@ function AppContent({
       {screen === 'files' && (
         <ListScreen
           title="Descargas"
-          subtitle={shortenPath(filesDir, os.homedir(), contentWidth - 2)}
+          subtitle={shortenPath(filesDir, os.homedir(), listWidth - 2)}
           items={files.map((file, index) => ({
             key: file.path,
             value: index,
-            label: formatDownloadRow(file, contentWidth - 2),
+            label: formatDownloadRow(file, listWidth - 2),
           }))}
           selectedIndex={listIndex}
           onActiveIndexChange={setListIndex}
           emptyText="La carpeta no contiene videos ni audios."
           termRows={termRows}
-          width={contentWidth}
+          width={listWidth}
           compactHeader={usesCompactHeader(screen, termRows)}
         />
       )}

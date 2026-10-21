@@ -5,13 +5,13 @@ import {useTheme} from '../theme.js'
 export type ListItem = {key?: string; label: string; value: number}
 
 /**
- * Visible rows for a list screen. With the rose the chrome claims ~31 lines;
- * with the compact wordmark it claims ~16. 24 is the most a browse list needs
+ * Visible rows for a list screen. With the rose the chrome claims ~32 lines;
+ * with the compact wordmark it claims ~17. 24 is the most a browse list needs
  * before scrolling stops being useful, and 4 keeps a list usable in a short
  * terminal.
  */
 export const listLimit = (termRows: number, compactHeader: boolean): number =>
-  Math.max(4, Math.min(24, termRows - (compactHeader ? 16 : 31)))
+  Math.max(4, Math.min(24, termRows - (compactHeader ? 17 : 32)))
 
 /** Copy of ChoiceIndicator: one blank cell so rows share the picker's rhythm. */
 function ListIndicator() {
@@ -69,6 +69,10 @@ export function ListScreen({
       <Text bold color={theme.text}>
         {title}
       </Text>
+      {/* The picker pairs its bold title with a blank line before the muted
+          meta line; the list header follows the same rhythm so the caption
+          never reads as a second line of the title. */}
+      <Text> </Text>
       <Text color={theme.muted}>{subtitle}</Text>
       <Text> </Text>
       {items.length === 0 ? (

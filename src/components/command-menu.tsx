@@ -13,8 +13,10 @@ export const COMMAND_SLOT_ROWS = 4
 /** Max command rows the menu shows; the registry has three commands. */
 export const COMMAND_ROWS = 3
 
-/** Two-cell marker, then the name in a fixed column so descriptions align. */
-const NAME_COLUMN = 12
+/** Two-cell marker, then the name in a fixed column so descriptions align.
+ *  Four cells of air after the longest name (/historial) keep the label and
+ *  its description readable as two fields instead of one run-on line. */
+const NAME_COLUMN = 14
 const MARKER_WIDTH = 2
 
 export function CommandMenu({
