@@ -447,7 +447,7 @@ const STATUS_LABEL: Record<ItemStateStatus, string> = {
   probing: 'cargando…',
   picking: 'eligiendo formato…',
   downloading: 'descargando…',
-  processing: 'procesando…',
+  processing: 'Convirtiendo…',
   refreshing: 'reintentando…',
   'audio-fallback': 'bajando solo audio…',
   done: '✓',
@@ -1557,15 +1557,25 @@ function AppContent({
                       </Text>
                     </Box>
                   ) : item.status === 'processing' ? (
-                    /* C5: processing (ffmpeg merge) is a progress state with its
-                       own label — the probing-style silent pulse hid it behind
-                       the same loader as resolution, so the ffmpeg phase looked
-                       stalled. url + labeled pulse, like the other active rows. */
-                    <Box justifyContent="space-between">
-                      <Text color={theme.muted}>{truncate(item.url, downloadTitleMax)}</Text>
-                      <Text bold color={rowColor(item.status)}>
-                        <PulseDots color={rowColor(item.status)} /> {STATUS_LABEL.processing}
-                      </Text>
+                    /* REQ-054: the ffmpeg merge is the tail of the same download,
+                       not a second stage. Keep the downloading geometry exactly
+                       — title + loader slot, then the centred caption — and only
+                       swap the bar for the pulse. Same three rows, same column,
+                       so the phase never reads as a separate module or makes the
+                       list jump when the download hits 100%. */
+                    <Box flexDirection="column" width={boxWidth}>
+                      <Box justifyContent="space-between">
+                        <Text color={theme.emphasized}>
+                          {truncate((item.title ?? item.url).replace(/_/g, ' '), downloadTitleMax)}
+                        </Text>
+                        <Text>
+                          <PulseDots color={rowColor(item.status)} />
+                        </Text>
+                      </Box>
+                      <Gap />
+                      <Box justifyContent="center">
+                        <Text color={theme.muted}>{STATUS_LABEL.processing}</Text>
+                      </Box>
                     </Box>
                   ) : (
                     /* other states: title/url + status. Active states show the
