@@ -188,6 +188,12 @@ const DONE_BLOCK_LIFT_LINES = 2
 // directly above this line already draws it, so the text was saying it twice.
 const META_SLOT_WIDTH = 10
 
+// REQ-055: the gap between a row's text and its pulse. One space is the
+// pulse's own inter-dot rhythm, so a single space made the group read as one
+// more dot slot glued to the last word. Two columns give it a light, visible
+// breath without turning it into a separate column.
+const PULSE_TEXT_GAP = '  '
+
 export function downloadMeta(progress: DownloadProgress): string {
   // REQ-050: formatBytes(0) is '' on purpose — an empty progress cell reads
   // better than "0 B" when there is no total to compare against. Inside this
@@ -1520,7 +1526,7 @@ function AppContent({
                               right; a word-sized loader does not. */}
                           {item.progress?.playlist || item.progress?.totalBytes ? null : (
                             <>
-                              <Text> </Text>
+                              <Text>{PULSE_TEXT_GAP}</Text>
                               <PulseDots color={rowColor(item.status)} />
                             </>
                           )}
@@ -1577,7 +1583,7 @@ function AppContent({
                         <Text color={theme.emphasized}>
                           {truncate((item.title ?? item.url).replace(/_/g, ' '), downloadTitleMax)}
                         </Text>
-                        <Text> </Text>
+                        <Text>{PULSE_TEXT_GAP}</Text>
                         <PulseDots color={rowColor(item.status)} />
                       </Box>
                       <Gap />
@@ -1592,7 +1598,7 @@ function AppContent({
                        made it look like a separate column. */
                     <Box>
                       <Text color={theme.muted}>{truncate(item.url, downloadTitleMax)}</Text>
-                      <Text> </Text>
+                      <Text>{PULSE_TEXT_GAP}</Text>
                       <PulseDots color={rowColor(item.status)} />
                     </Box>
                   ) : (
