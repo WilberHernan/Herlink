@@ -1509,9 +1509,22 @@ function AppContent({
                        never jumps as values tick */
                     <Box flexDirection="column" width={boxWidth}>
                       <Box justifyContent="space-between">
-                        <Text color={theme.emphasized}>
-                          {truncate(item.title.replace(/_/g, ' '), downloadTitleMax)}
-                        </Text>
+                        <Box>
+                          <Text color={theme.emphasized}>
+                            {truncate(item.title.replace(/_/g, ' '), downloadTitleMax)}
+                          </Text>
+                          {/* REQ-055: before the first byte the pulse is the
+                              row's only activity marker, so it sits one space
+                              after the title. Pinned to the far edge it read as
+                              a second, unrelated element — the gauge belongs
+                              right; a word-sized loader does not. */}
+                          {item.progress?.playlist || item.progress?.totalBytes ? null : (
+                            <>
+                              <Text> </Text>
+                              <PulseDots color={rowColor(item.status)} />
+                            </>
+                          )}
+                        </Box>
                         <Text>
                           {item.progress?.playlist ? (
                             /* REQ-033: a playlist bar tracks the whole run, not
@@ -1525,12 +1538,7 @@ function AppContent({
                             />
                           ) : item.progress?.totalBytes ? (
                             <ProgressBar percent={item.progress.downloadedBytes / item.progress.totalBytes} width={progressBarWidth} />
-                          ) : (
-                            /* no bytes yet (or estimate only): pulse in the same
-                               per-status colour as the other active rows so the
-                               loader is consistent */
-                            <PulseDots color={rowColor(item.status)} />
-                          )}
+                          ) : null}
                         </Text>
                       </Box>
                       {/* REQ-051: a real blank line between the title row and the
@@ -1558,40 +1566,43 @@ function AppContent({
                     </Box>
                   ) : item.status === 'processing' ? (
                     /* REQ-054: the ffmpeg merge is the tail of the same download,
-                       not a second stage. Keep the downloading geometry exactly
-                       — title + loader slot, then the centred caption — and only
-                       swap the bar for the pulse. Same three rows, same column,
-                       so the phase never reads as a separate module or makes the
-                       list jump when the download hits 100%. */
+                       not a second stage. Keep the downloading geometry — title
+                       line, blank, centred caption — and only swap the gauge for
+                       the pulse, glued to the title (REQ-055) instead of pinned
+                       to the far edge. Same three rows, same column, so the
+                       phase never reads as a separate module or makes the list
+                       jump when the download hits 100%. */
                     <Box flexDirection="column" width={boxWidth}>
-                      <Box justifyContent="space-between">
+                      <Box>
                         <Text color={theme.emphasized}>
                           {truncate((item.title ?? item.url).replace(/_/g, ' '), downloadTitleMax)}
                         </Text>
-                        <Text>
-                          <PulseDots color={rowColor(item.status)} />
-                        </Text>
+                        <Text> </Text>
+                        <PulseDots color={rowColor(item.status)} />
                       </Box>
                       <Gap />
                       <Box justifyContent="center">
                         <Text color={theme.muted}>{STATUS_LABEL.processing}</Text>
                       </Box>
                     </Box>
+                  ) : PROGRESS_STATUSES.includes(item.status) ? (
+                    /* REQ-055: refreshing / audio-fallback — the pulse is this
+                       row's status, so it follows the url with a single space.
+                       Right-aligning a 9-column loader against a 64-column box
+                       made it look like a separate column. */
+                    <Box>
+                      <Text color={theme.muted}>{truncate(item.url, downloadTitleMax)}</Text>
+                      <Text> </Text>
+                      <PulseDots color={rowColor(item.status)} />
+                    </Box>
                   ) : (
-                    /* other states: title/url + status. Active states show the
-                       loader instead of a word; quiet/terminal states keep the
-                       label. */
+                    /* quiet/terminal states keep the word, aligned to the same
+                       right edge the gauge uses during a download */
                     <Box justifyContent="space-between">
                       <Text color={theme.muted}>{truncate(item.url, downloadTitleMax)}</Text>
-                      {PROGRESS_STATUSES.includes(item.status) ? (
-                        <Text bold>
-                          <PulseDots color={rowColor(item.status)} />
-                        </Text>
-                      ) : (
-                        <Text bold color={rowColor(item.status)}>
-                          {STATUS_LABEL[item.status]}
-                        </Text>
-                      )}
+                      <Text bold color={rowColor(item.status)}>
+                        {STATUS_LABEL[item.status]}
+                      </Text>
                     </Box>
                   )}
                 </Box>
