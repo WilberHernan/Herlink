@@ -190,9 +190,9 @@ const META_SLOT_WIDTH = 10
 
 // REQ-055: the gap between a row's text and its pulse. One space is the
 // pulse's own inter-dot rhythm, so a single space made the group read as one
-// more dot slot glued to the last word. Two columns give it a light, visible
-// breath without turning it into a separate column.
-const PULSE_TEXT_GAP = '  '
+// more dot slot glued to the last word. Three columns give it a clear, still
+// light breath without turning it into a separate column.
+const PULSE_TEXT_GAP = '   '
 
 export function downloadMeta(progress: DownloadProgress): string {
   // REQ-050: formatBytes(0) is '' on purpose — an empty progress cell reads
