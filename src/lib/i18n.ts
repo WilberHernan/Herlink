@@ -107,7 +107,7 @@ const es = {
   'cmd.themeCurrent': 'tema actual: {mode}',
   'cmd.languageCurrent': 'idioma actual: {language}',
   'cmd.current': 'actual',
-  'theme.auto': 'Auto (cálido)',
+  'theme.warm': 'Cálido',
   'theme.light': 'Claro',
   'theme.dark': 'Oscuro',
   'locale.nameEs': 'español',
@@ -160,7 +160,7 @@ const es = {
   'config.cobaltInstanceType': '{file}: "cobalt.instance" debe ser un texto',
   'config.cobaltTokenType': '{file}: "cobalt.token" debe ser un texto',
   'config.languageType': '{file}: "language" debe ser "es" o "en"',
-  'config.themeType': '{file}: "theme" debe ser "auto", "light" o "dark"',
+  'config.themeType': '{file}: "theme" debe ser "warm", "light" o "dark"',
 
   // ── yt-dlp / download layer ───────────────────────────────────────────────
   'args.templatesInvalidJson': '{file} no es JSON válido ({reason})',
@@ -322,7 +322,7 @@ const en: Record<MessageKey, string> = {
   'cmd.themeCurrent': 'current theme: {mode}',
   'cmd.languageCurrent': 'current language: {language}',
   'cmd.current': 'current',
-  'theme.auto': 'Auto (warm)',
+  'theme.warm': 'Warm',
   'theme.light': 'Light',
   'theme.dark': 'Dark',
   'locale.nameEs': 'Spanish',
@@ -372,7 +372,7 @@ const en: Record<MessageKey, string> = {
   'config.cobaltInstanceType': '{file}: "cobalt.instance" must be a string',
   'config.cobaltTokenType': '{file}: "cobalt.token" must be a string',
   'config.languageType': '{file}: "language" must be "es" or "en"',
-  'config.themeType': '{file}: "theme" must be "auto", "light" or "dark"',
+  'config.themeType': '{file}: "theme" must be "warm", "light" or "dark"',
 
   'args.templatesInvalidJson': '{file} is not valid JSON ({reason})',
   'extra.templatesNotObject': '{file} must be an object shaped like {"name": ["--flag", "value"]}',

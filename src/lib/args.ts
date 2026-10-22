@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises'
-import {isThemeMode, type ThemeMode} from '../theme.js'
+import {normalizeThemeMode, type ThemeMode} from '../theme.js'
 import {
   DEFAULT_FRAGMENT_RETRIES,
   DEFAULT_RETRIES,
@@ -148,12 +148,14 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
     } else if (arg === '--theme') {
       const value = args[++index]
       if (!value) return {...result, error: t('args.themeNeedsValue')}
-      if (!isThemeMode(value)) return {...result, error: t('args.themeUnknown', {value})}
-      result.themeMode = value
+      const mode = normalizeThemeMode(value)
+      if (!mode) return {...result, error: t('args.themeUnknown', {value})}
+      result.themeMode = mode
     } else if (arg.startsWith('--theme=')) {
       const value = arg.slice('--theme='.length)
-      if (!isThemeMode(value)) return {...result, error: t('args.themeUnknown', {value})}
-      result.themeMode = value
+      const mode = normalizeThemeMode(value)
+      if (!mode) return {...result, error: t('args.themeUnknown', {value})}
+      result.themeMode = mode
     } else if (arg === '--best' || arg === '--mp3') {
       const kind = arg === '--best' ? 'best' : 'mp3'
       if (result.scriptable && result.scriptable !== kind) {

@@ -28,7 +28,7 @@ async function renderList(options: {
         React.createElement(
           ThemeProvider,
           {
-            mode: 'auto',
+            mode: 'warm',
             children: React.createElement(ListScreen, {
               title: 'Historial',
               subtitle: 'URLs utilizadas recientemente',

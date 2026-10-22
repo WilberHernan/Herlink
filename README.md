@@ -5,7 +5,7 @@ A terminal downloader for yt-dlp — paste a link, pick a format, get the file.
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue?style=flat-square)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 [![Status: beta](https://img.shields.io/badge/status-beta-orange?style=flat-square)](#project-status)
-[![Tests: 398](https://img.shields.io/badge/tests-398%20passing-brightgreen?style=flat-square)](#development)
+[![Tests: 407](https://img.shields.io/badge/tests-407%20passing-brightgreen?style=flat-square)](#development)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Termux-lightgrey?style=flat-square)](#installation)
 
 <img src="img/Screenshot_20260816_164457_Termux.jpg" alt="Herlink download screen" style="border-radius: 4px; border: 1px solid #e0e0e0; padding: 4px; max-width: 100%; height: auto; display: block; margin: 0 auto;">
@@ -36,7 +36,7 @@ parallel queue, it survives flaky networks, and it tells you what actually went 
 
 ## Project status
 
-**Herlink is in beta.** The core is stable and covered by 398 tests; the newer surfaces are
+**Herlink is in beta.** The core is stable and covered by 407 tests; the newer surfaces are
 labelled below so you know what you are testing.
 
 | Area | State | Notes |
@@ -53,7 +53,7 @@ labelled below so you know what you are testing.
 | `aria2c` external downloader | **Experimental** | Works, but **kills the live progress bar** |
 | Windows | **Not first-class** | Not part of the tested matrix |
 
-There is no CI pipeline yet. The 398 tests are real and they pass, but they run locally
+There is no CI pipeline yet. The 407 tests are real and they pass, but they run locally
 (`npm test`) — treat the badge as a statement about the code, not about automated enforcement.
 
 ---
@@ -190,7 +190,7 @@ Only flags that exist. Nothing here is aspirational.
 | `--mp3` | Audio only, no picker (scriptable) |
 | `-o <dir>` | Destination directory. Default: `~/Downloads` (`~/storage/shared/Download/Downlink` on Termux) |
 | `--file <path>` | Read URLs from a file, one per line |
-| `--theme <auto\|light\|dark>` | Start with a given theme for one run. `auto` is the warm matte palette |
+| `--theme <warm\|light\|dark>` | Start with a given theme for one run. `warm` is the brown-cast charcoal default |
 | `--lang <es\|en>` | Interface language. Overrides the saved setting (default: `es`) |
 
 ### Authentication
@@ -346,10 +346,13 @@ before herlink gives up on an item.
 
 ### Themes
 
-The <kbd>/tema</kbd> command opens the three themes as a list — `auto` (warm matte),
-`light` and `dark` (pure black) — with the one in use marked, and the palette row shows it
-too. The choice is written to `config.json`, so the next run opens with it; `--theme` still
-overrides it for a single run.
+The <kbd>/tema</kbd> command opens the three themes as a list — `Cálido` (warm charcoal),
+`Claro` and `Oscuro` (pure black) — with the one in use marked, and the palette row shows it
+too. There is no "auto" option: the theme is your call, not the app's. The choice is written
+to `config.json`, so the next run opens with it; `--theme` still overrides it for a single run.
+
+`--theme auto` and `"theme": "auto"` keep working as aliases for `warm`, so an older config
+is not an error.
 
 ---
 
@@ -373,7 +376,7 @@ overrides it for a single run.
   naming the fix.
 - **Cancel is quiet.** A cancelled download is not an error, its `.part` is kept so the next
   `--continue` resumes it, and nothing red flashes on screen.
-- **A test suite that tests behaviour**, not implementation: 398 tests over the argv builders,
+- **A test suite that tests behaviour**, not implementation: 407 tests over the argv builders,
   the queue, the state machine and the failure paths.
 
 ---
@@ -391,7 +394,7 @@ Stated plainly, because a tool you trust is one that tells you where it breaks.
   proof-of-origin token.
 - **Windows is not a first-class target.** It is not in the tested matrix. The clipboard has a
   PowerShell backend, but nothing beyond that is verified.
-- **No CI.** 398 tests, all passing, all run by hand.
+- **No CI.** 407 tests, all passing, all run by hand.
 - **`--arg` can still surprise you.** The blocklist covers the options that would silently break
   herlink's own behaviour, but it is a list, not a sandbox. `--exec` is deliberately allowed.
 - **SponsorBlock needs ffmpeg and only works on YouTube.** Without ffmpeg the flags are dropped
@@ -421,7 +424,7 @@ looking like it "does nothing".
 
 ```sh
 npm install
-npm test          # 398 tests, node:test through tsx
+npm test          # 407 tests, node:test through tsx
 npm run typecheck # tsc --noEmit
 npm run build     # tsup → dist/cli.js
 npm run dev       # watch mode

@@ -13,7 +13,7 @@ import test from 'node:test'
 // every frame would come out with no SGR codes at all and the assertions below
 // would be testing nothing. panel.test.ts follows the same rule.
 
-const renderBar = async (mode: 'auto' | 'light' | 'dark') => {
+const renderBar = async (mode: 'warm' | 'light' | 'dark') => {
   const previousForceColor = process.env.FORCE_COLOR
   const previousNoColor = process.env.NO_COLOR
   process.env.FORCE_COLOR = '3'
@@ -44,7 +44,7 @@ const renderBar = async (mode: 'auto' | 'light' | 'dark') => {
 const percentIsDim = (frame: string) => /\u001B\[2m[^\u001B]*50%/.test(frame)
 
 test('ProgressBar keeps the percentage dim on the dark palettes', async () => {
-  for (const mode of ['auto', 'dark'] as const) {
+  for (const mode of ['warm', 'dark'] as const) {
     const frame = await renderBar(mode)
     // guard the guard: without a colour frame this assertion would pass for
     // the wrong reason, so prove the codes are actually there

@@ -28,7 +28,7 @@ async function renderMenu(commands: Command[], selectedIndex: number): Promise<s
       renderToString(
         React.createElement(
           ThemeProvider,
-          {mode: 'auto', children: React.createElement(CommandMenu, {commands, selectedIndex, width: 50})},
+          {mode: 'warm', children: React.createElement(CommandMenu, {commands, selectedIndex, width: 50})},
         ),
       ),
     )
@@ -84,10 +84,10 @@ test('ChoiceMenu marks the option in effect and highlights the cursor', async ()
         React.createElement(
           ThemeProvider,
           {
-            mode: 'auto',
+            mode: 'warm',
             children: React.createElement(ChoiceMenu, {
               choices: [
-                {value: 'auto', label: 'Auto (cálido)', current: false},
+                {value: 'warm', label: 'Cálido', current: false},
                 {value: 'light', label: 'Claro', current: true},
                 {value: 'dark', label: 'Oscuro', current: false},
               ],
@@ -98,7 +98,7 @@ test('ChoiceMenu marks the option in effect and highlights the cursor', async ()
         ),
       ),
     )
-    assert.match(frame, /Auto \(cálido\)/)
+    assert.match(frame, /Cálido/)
     assert.match(frame, /Claro/)
     assert.match(frame, /Oscuro/)
     // exactly one option carries the "current" marker, and it is the live one

@@ -1,6 +1,11 @@
 import React, {createContext, type ReactNode, useContext} from 'react'
 
-export const THEME_MODES = ['auto', 'light', 'dark'] as const
+/**
+ * The three palettes, named for what they look like. There is no "auto" option
+ * on purpose: a theme is a choice the user makes, not something the app decides
+ * on their behalf.
+ */
+export const THEME_MODES = ['warm', 'light', 'dark'] as const
 export type ThemeMode = (typeof THEME_MODES)[number]
 
 export type Theme = {
@@ -41,24 +46,24 @@ export type Theme = {
 // Auto (default): matte-black with a warm cast — the cinematic look. No
 // champagne gold, no yellow, no purple — the rose reads as engraved light.
 const WARM: Omit<Theme, 'mode'> = {
-  primary: '#e8e5df',
-  gray: '#7a7670',
-  dark: '#0a0a0c',
-  background: '#0a0a0c',
+  primary: '#ece5d9',
+  gray: '#8a8073',
+  dark: '#12100c',
+  background: '#12100c',
   dimSecondary: false,
   inverseButton: false,
-  secondary: '#9fb0c8',
-  accent: '#f0ede8',
-  success: '#9cc5a8',
-  error: '#cf7a7a',
-  warning: '#b3a588',
-  info: '#9fb0c8',
-  border: '#2a2826',
-  text: '#e8e5df',
-  muted: '#7a7670',
-  surface: '#121216',
-  selection: '#1a1a20',
-  emphasized: '#f5f3ee',
+  secondary: '#b9a98f',
+  accent: '#f2e9da',
+  success: '#a8c4a4',
+  error: '#d18a80',
+  warning: '#c6ae86',
+  info: '#b9a98f',
+  border: '#2c261e',
+  text: '#ece5d9',
+  muted: '#8a8073',
+  surface: '#191612',
+  selection: '#241f18',
+  emphasized: '#f7f0e3',
 }
 
 // Dark: PURE matte black — zero warmth, neutral grays, pure white accent.
@@ -105,15 +110,14 @@ const LIGHT: Omit<Theme, 'mode'> = {
 }
 
 const themes: Record<ThemeMode, Theme> = {
-  // auto resolves to the warm matte palette — the app's primary environment
-  // is a dark Termux terminal, so the terminal's own colors are no longer
-  // needed. dark is the PURE black variant (no warmth).
-  auto: {mode: 'auto', ...WARM},
+  // warm is the default: matte charcoal with a brown cast. dark is the PURE
+  // black variant with neutral grays, so the two never look like the same theme.
+  warm: {mode: 'warm', ...WARM},
   light: {mode: 'light', ...LIGHT},
   dark: {mode: 'dark', ...BLACK},
 }
 
-const ThemeContext = createContext<Theme>(themes.auto)
+const ThemeContext = createContext<Theme>(themes.warm)
 
 export function themeFor(mode: ThemeMode): Theme {
   return themes[mode]
@@ -127,7 +131,21 @@ export function useTheme(): Theme {
   return useContext(ThemeContext)
 }
 
+/**
+ * 'auto' was the old name of the warm palette. It is still accepted so an
+ * existing config.json or a script keeps working, but it is never offered:
+ * the palette lists three explicit themes.
+ */
+const LEGACY_THEME_ALIASES: Record<string, ThemeMode> = {auto: 'warm'}
+
+/** The mode a value names, or undefined when it names nothing. */
+export function normalizeThemeMode(value: unknown): ThemeMode | undefined {
+  if (typeof value !== 'string') return undefined
+  if ((THEME_MODES as readonly string[]).includes(value)) return value as ThemeMode
+  return LEGACY_THEME_ALIASES[value]
+}
+
 export function isThemeMode(value: unknown): value is ThemeMode {
-  return typeof value === 'string' && (THEME_MODES as readonly string[]).includes(value)
+  return normalizeThemeMode(value) !== undefined
 }
 

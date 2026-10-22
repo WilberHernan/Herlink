@@ -36,7 +36,7 @@ const renderBlock = async (info: DoneInfo, termRows = 40) => {
     return renderToString(
       React.createElement(
         ThemeProvider,
-        {mode: 'auto', children: React.createElement(DoneBlock, {doneInfo: info, termRows})},
+        {mode: 'warm', children: React.createElement(DoneBlock, {doneInfo: info, termRows})},
       ),
     )
   } finally {
@@ -161,7 +161,7 @@ test('DoneBlock plus its footer gap leaves a blank line after the last filepath 
       React.createElement(
         ThemeProvider,
         {
-          mode: 'auto',
+          mode: 'warm',
           children: React.createElement(
             React.Fragment,
             null,

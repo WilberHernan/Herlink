@@ -69,5 +69,9 @@ test('loadConfig: an unknown theme is a typed error, and a valid one round-trips
 
     fs.writeFileSync(configFilePath(), JSON.stringify({theme: 'dark'}), 'utf8')
     assert.deepEqual(await loadConfig(), {config: {theme: 'dark'}})
+
+    // a config written before the rename keeps working
+    fs.writeFileSync(configFilePath(), JSON.stringify({theme: 'auto'}), 'utf8')
+    assert.deepEqual(await loadConfig(), {config: {theme: 'warm'}})
   })
 })

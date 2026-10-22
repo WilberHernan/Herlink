@@ -35,7 +35,7 @@ function SpanishHelp(categories: string): string {
 
   Opciones
     --lang <idioma>   idioma de la interfaz: es o en (def. el guardado, si no es)
-    --theme <modo>    usa auto, light o dark en esta ejecución
+    --theme <modo>    usa warm, light o dark en esta ejecución
     --best            baja la mejor calidad sin interactividad (cada url)
     --mp3             baja solo el audio (mp3) sin interactividad
     -o <directorio>   carpeta de destino (reemplaza ~/Downloads)
@@ -108,7 +108,7 @@ function EnglishHelp(categories: string): string {
 
   Options
     --lang <language>  interface language: es or en (def. the saved one, else es)
-    --theme <mode>    use auto, light or dark for this run
+    --theme <mode>    use warm, light or dark for this run
     --best            download the best quality without interaction (each url)
     --mp3             download audio only (mp3) without interaction
     -o <directory>    destination folder (replaces ~/Downloads)

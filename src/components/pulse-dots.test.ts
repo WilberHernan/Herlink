@@ -15,7 +15,7 @@ test('PulseDots renders five breathing dots with warm theme colours', async () =
       import('../theme.js'),
     ])
 
-    const renderDots = (mode: 'auto' | 'light' | 'dark', color?: string) =>
+    const renderDots = (mode: 'warm' | 'light' | 'dark', color?: string) =>
       renderToString(
         React.createElement(
           ThemeProvider,
@@ -32,7 +32,7 @@ test('PulseDots renders five breathing dots with warm theme colours', async () =
 
     // Five `●`, each wrapped in its own truecolor span, exactly like the
     // Textual indicator we port (Text.assemble(*dots) then rstrip).
-    for (const mode of ['auto', 'light', 'dark'] as const) {
+    for (const mode of ['warm', 'light', 'dark'] as const) {
       const out = renderDots(mode)
       const dots = (out.match(/\u25cf/g) ?? []).length
       assert.equal(dots, 5, `five dots in ${mode} mode`)
@@ -42,14 +42,14 @@ test('PulseDots renders five breathing dots with warm theme colours', async () =
 
     // An explicit color prop is honoured: supplying a distinct accent must
     // change the pulse ramp (e.g. error/success/state colours drive the apex).
-    const accentOut = renderDots('auto', '#f0ede8')
-    const errorOut = renderDots('auto', '#cf7a7a')
+    const accentOut = renderDots('warm', '#f0ede8')
+    const errorOut = renderDots('warm', '#cf7a7a')
     assert.notEqual(accentOut, errorOut, 'different color prop changes the pulse ramp')
 
     // Static (non-TTY) output is deterministic and trims trailing space so the
     // dots sit flush against a following message.
-    const a = renderDots('auto')
-    const b = renderDots('auto')
+    const a = renderDots('warm')
+    const b = renderDots('warm')
     assert.equal(a, b, 'non-TTY output is stable across renders')
     assert.ok(!a.endsWith(' '), 'no trailing space after the last dot')
 

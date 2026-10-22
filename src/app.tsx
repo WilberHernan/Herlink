@@ -523,7 +523,7 @@ type AppProps = {
   onOutcome: (outcome: Outcome) => void
 }
 
-export function App({initialThemeMode = 'auto', initialLanguage, ...props}: AppProps) {
+export function App({initialThemeMode = 'warm', initialLanguage, ...props}: AppProps) {
   const [themeMode, setThemeMode] = useState(initialThemeMode)
   // A palette choice is a decision, not a toggle, so it is written down: the
   // next run opens with the theme the user picked instead of the default.

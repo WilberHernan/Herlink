@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import {parseArgs} from './args.js'
-import {isThemeMode, themeFor} from '../theme.js'
+import {isThemeMode, normalizeThemeMode, themeFor} from '../theme.js'
 import {getActiveLocale, setActiveLocale} from './i18n.js'
 
 // parseArgs reads config.json for the saved language, so a developer with a real
@@ -446,21 +446,46 @@ test('--continue sets resume and --no-update sets noUpdate', async () => {
 })
 
 test('recognizes only the supported theme modes', () => {
-  assert.equal(isThemeMode('auto'), true)
+  assert.equal(isThemeMode('warm'), true)
+  assert.equal(isThemeMode('auto'), true, 'the legacy name still parses')
   assert.equal(isThemeMode('light'), true)
   assert.equal(isThemeMode('dark'), true)
   assert.equal(isThemeMode('sepia'), false)
 })
 
-test('auto resolves to the warm palette while light and dark stay explicit', () => {
-  assert.equal(themeFor('auto').mode, 'auto')
-  assert.equal(themeFor('auto').background, '#0a0a0c')
-  assert.equal(themeFor('auto').primary, '#e8e5df')
+test('warm, light and dark are three distinct palettes', () => {
+  assert.equal(themeFor('warm').mode, 'warm')
+  assert.equal(themeFor('warm').background, '#12100c')
+  assert.equal(themeFor('warm').primary, '#ece5d9')
 
   assert.equal(themeFor('light').background, '#f5f3ef')
   assert.equal(themeFor('light').primary, '#1a1a1e')
   assert.equal(themeFor('dark').background, '#000000')
   assert.equal(themeFor('dark').primary, '#e8e8e8')
+})
+
+test('the warm palette is actually warm, not a second black', () => {
+  const rgb = (hex: string) => [1, 3, 5].map(index => Number.parseInt(hex.slice(index, index + 2), 16))
+  const [wr, wg, wb] = rgb(themeFor('warm').background) as [number, number, number]
+  const [dr, , db] = rgb(themeFor('dark').background) as [number, number, number]
+  // the bug this guards: 'auto' used to be #0a0a0c, ten levels from black and
+  // slightly blue — picking it looked like nothing happened
+  assert.notDeepEqual(rgb(themeFor('warm').background), [dr, db, db])
+  assert.ok(wr > wb, 'the warm background must lean red, not blue')
+  assert.ok(wr - dr >= 12, 'warm has to be far enough from pure black to see')
+  assert.ok(wg > wb, 'the warm background must be a brown charcoal')
+})
+
+test('the legacy theme name normalizes instead of surviving', () => {
+  assert.equal(normalizeThemeMode('auto'), 'warm')
+  assert.equal(normalizeThemeMode('warm'), 'warm')
+  assert.equal(normalizeThemeMode('sepia'), undefined)
+})
+
+test('--theme auto still parses, and lands on warm', async () => {
+  const result = await parseArgs(['--theme', 'auto', 'https://a.example/v'])
+  assert.equal(result.error, undefined)
+  assert.equal(result.themeMode, 'warm')
 })
 test('--retries and --fragment-retries parse with defaults and custom values', async () => {
   const defaults = await parseArgs(['https://example.com/v'])

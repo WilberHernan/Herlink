@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import {isThemeMode, type ThemeMode} from '../theme.js'
+import {normalizeThemeMode, type ThemeMode} from '../theme.js'
 import {isLocale, t, type Locale} from './i18n.js'
 
 /**
@@ -27,8 +27,8 @@ export type HerlinkConfig = {
    */
   language?: Locale
   /**
-   * Interface theme chosen in the palette. Absent means 'auto', the warm matte
-   * palette herlink ships with; --theme still wins for a single run.
+   * Interface theme chosen in the palette. Absent means 'warm', the matte
+   * charcoal palette herlink ships with; --theme still wins for a single run.
    */
   theme?: ThemeMode
   /**
@@ -66,7 +66,9 @@ export async function loadConfig(): Promise<{config: HerlinkConfig} | {error: st
   if (language !== undefined && !isLocale(language)) {
     return {error: t('config.languageType', {file})}
   }
-  if (theme !== undefined && !isThemeMode(theme)) {
+  // 'auto' is the legacy name of 'warm'; normalize instead of rejecting it
+  const parsedTheme = normalizeThemeMode(theme)
+  if (theme !== undefined && parsedTheme === undefined) {
     return {error: t('config.themeType', {file})}
   }
   let parsedCobalt: {instance?: string; token?: string} | undefined
@@ -87,7 +89,7 @@ export async function loadConfig(): Promise<{config: HerlinkConfig} | {error: st
     config: {
       ...(filenameTemplate === undefined ? {} : {filenameTemplate: filenameTemplate as string}),
       ...(language === undefined ? {} : {language: language as Locale}),
-      ...(theme === undefined ? {} : {theme: theme as ThemeMode}),
+      ...(parsedTheme === undefined ? {} : {theme: parsedTheme}),
       ...(parsedCobalt === undefined ? {} : {cobalt: parsedCobalt}),
     },
   }

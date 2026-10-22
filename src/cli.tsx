@@ -58,7 +58,7 @@ if (args.config) {
   process.exit(0)
 }
 
-const initialThemeMode = args.themeMode ?? 'auto'
+const initialThemeMode = args.themeMode ?? 'warm'
 
 const isTTY = Boolean(process.stdout.isTTY)
 
