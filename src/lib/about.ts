@@ -1,0 +1,184 @@
+import {t, type Locale} from './i18n.js'
+import {wrapText} from './format.js'
+import {platformLabels} from './platforms.js'
+
+/**
+ * The about screen's document model.
+ *
+ * Kept out of the component for one reason: the interesting decisions here are
+ * about words and columns, not about React. A wrapped line that overflows the
+ * block, a fact table that stops aligning at 40 columns, a scroll offset that
+ * runs past the end — all of it is testable as pure text before ink draws
+ * anything.
+ *
+ * The signature slot: the rose above this document is the placeholder for the
+ * author's own signature art. When it arrives it replaces the logo, not this
+ * text.
+ */
+export const REPO_URL = 'https://github.com/WilberHernan/Herlink'
+
+/** `github.com/WilberHernan/Herlink` — what the document shows. */
+export const repoLabel = (url: string = REPO_URL): string =>
+  url.replace(/^https?:\/\//, '').replace(/\.git$/, '')
+
+export type AboutBlock =
+  | {kind: 'section'; text: string}
+  | {kind: 'body'; text: string}
+  | {kind: 'fact'; label: string; value: string}
+  | {kind: 'sites'; items: string[]}
+
+export type AboutLine =
+  | {kind: 'gap'}
+  | {kind: 'section'; text: string}
+  | {kind: 'body'; text: string}
+  | {kind: 'fact'; label: string; text: string}
+  | {kind: 'sites'; text: string}
+
+export type AboutDoc = {lines: AboutLine[]; labelWidth: number}
+
+/** The document's column: wide enough to read, never a line across a 4K pane. */
+export const aboutDocWidth = (columns: number): number => Math.max(28, Math.min(64, columns - 4))
+
+/**
+ * Rows the document window can hold. The chrome is the logo plus the footer:
+ * the same budget the list screens use, minus the title block they carry and
+ * the confirm line they need.
+ */
+export const aboutLimit = (termRows: number, compactHeader: boolean): number =>
+  Math.max(6, Math.min(20, termRows - (compactHeader ? 13 : 28)))
+
+/** A scroll offset that can be shown: never negative, never past the end. */
+export const clampScroll = (scroll: number, total: number, limit: number): number =>
+  Math.max(0, Math.min(scroll, Math.max(0, total - limit)))
+
+/** Section titles are the only caps in the document; keep the label column tight. */
+const labelWidthFor = (blocks: AboutBlock[]): number =>
+  Math.min(
+    14,
+    blocks.reduce((widest, block) => (block.kind === 'fact' ? Math.max(widest, block.label.length) : widest), 0),
+  )
+
+/**
+ * Wrap, then hard-break anything still too long (a URL is one token). The
+ * document may not spill out of its column: in a 28-column pane a repo url
+ * either breaks or draws over the border, and breaking is the lesser evil.
+ */
+function wrapColumn(text: string, width: number): string[] {
+  return wrapText(text, width).flatMap(line => {
+    if (line.length <= width) return [line]
+    const chunks: string[] = []
+    for (let i = 0; i < line.length; i += width) chunks.push(line.slice(i, i + width))
+    return chunks
+  })
+}
+
+const factFitsColumn = (value: string, valueWidth: number): boolean =>
+  !value.split(/\s+/).some(word => word.length > valueWidth) && wrapColumn(value, valueWidth).length <= 2
+
+/** Pack ` · `-joined items into lines that never break an item in half. */
+function packItems(items: string[], width: number): string[] {
+  const lines: string[] = []
+  let line = ''
+  for (const item of items) {
+    if (!line) line = item
+    else if (line.length + 3 + item.length <= width) line += ` · ${item}`
+    else {
+      lines.push(line)
+      line = item
+    }
+  }
+  if (line) lines.push(line)
+  // A wrapped list must look wrapped: a continuation line that starts with bare
+  // words reads as a new row. The hanging separator says "same list" without
+  // eating a column from the first item.
+  return lines.map((text, index) => (index === 0 ? text : `· ${text}`))
+}
+
+export function layoutAbout(blocks: AboutBlock[], width: number): AboutDoc {
+  const labelWidth = labelWidthFor(blocks)
+  const lines: AboutLine[] = []
+  // One blank line BETWEEN blocks — never inside one. A paragraph is a block:
+  // its wrapped lines stay together, or the text reads as a list of sentences.
+  // One shape for every fact in the document. A table where one row is a
+  // paragraph and the next is two columns reads as a mistake, not as a layout:
+  // either the column works for all of them or none of them use it.
+  const valueWidth = width - labelWidth - 2
+  const tableMode =
+    valueWidth >= 16 &&
+    blocks.every(block => block.kind !== 'fact' || factFitsColumn(block.value, valueWidth))
+
+  let previousKind: AboutBlock['kind'] | undefined
+  const add = (blockLines: AboutLine[], kind: AboutBlock['kind']) => {
+    if (blockLines.length === 0) return
+    // consecutive facts are a table, not a stack of paragraphs: the aligned
+    // label column is what separates them
+    // consecutive facts stay tight only while they are a table; as paragraphs
+    // they need the same air every other block gets
+    const tight = tableMode && previousKind === 'fact' && kind === 'fact'
+    if (lines.length > 0 && !tight) lines.push({kind: 'gap'})
+    lines.push(...blockLines)
+    previousKind = kind
+  }
+
+  for (const block of blocks) {
+    if (block.kind === 'section') {
+      add([{kind: 'section', text: block.text}], 'section')
+    } else if (block.kind === 'body') {
+      add(wrapColumn(block.text, width).map((text): AboutLine => ({kind: 'body', text})), 'body')
+    } else if (block.kind === 'sites') {
+      add(packItems(block.items, width).map((text): AboutLine => ({kind: 'sites', text})), 'sites')
+    } else if (tableMode) {
+      // a fact is a two-column row only while the value column is worth having:
+      // at least 16 cells, no word longer than the column (a repo url broken in
+      // half is worse than a label above it), and at most two lines of value
+      add(
+        wrapColumn(block.value, width - labelWidth - 2).map((text, index): AboutLine => ({
+          kind: 'fact',
+          label: index === 0 ? block.label : '',
+          text,
+        })),
+        'fact',
+      )
+    } else {
+      // in a narrow pane the value moves under its label instead of beside it.
+      // Those lines are body lines, not indented continuations: there is no
+      // gutter to align to once the label has the row to itself.
+      add(
+        [
+          {kind: 'fact', label: block.label, text: ''},
+          ...wrapColumn(block.value, width).map((text): AboutLine => ({kind: 'body', text})),
+        ],
+        'fact',
+      )
+    }
+  }
+  // the trailing gap belongs to the layout, not to the content
+  while (lines.length > 0 && lines.at(-1)?.kind === 'gap') lines.pop()
+  return {lines, labelWidth}
+}
+
+/**
+ * The document for one locale. The supported-site list comes from the same
+ * registry the picker uses, so the screen can never name a site the app does
+ * not recognise.
+ */
+export function aboutBlocks(locale: Locale): AboutBlock[] {
+  const label = (key: Parameters<typeof t>[0]) => t(key, undefined, locale)
+  return [
+    {kind: 'section', text: label('about.whyTitle')},
+    {kind: 'body', text: label('about.whyBody1')},
+    {kind: 'body', text: label('about.whyBody2')},
+    {kind: 'section', text: label('about.madeTitle')},
+    {kind: 'fact', label: label('about.factLanguage'), value: label('about.valueLanguage')},
+    {kind: 'fact', label: label('about.factUi'), value: label('about.valueUi')},
+    {kind: 'fact', label: label('about.factEngine'), value: label('about.valueEngine')},
+    {kind: 'fact', label: label('about.factMedia'), value: label('about.valueMedia')},
+    {kind: 'section', text: label('about.sitesTitle')},
+    {kind: 'sites', items: platformLabels()},
+    {kind: 'body', text: label('about.sitesNote')},
+    {kind: 'section', text: label('about.whereTitle')},
+    {kind: 'fact', label: label('about.factRepo'), value: repoLabel()},
+    {kind: 'fact', label: label('about.factLicense'), value: label('about.valueLicense')},
+    {kind: 'fact', label: label('about.factState'), value: label('about.valueState')},
+  ]
+}

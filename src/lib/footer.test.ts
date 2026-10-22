@@ -108,3 +108,24 @@ test('files offers the one-file delete, and only when there is a file', () => {
   assert.equal(keys(empty).includes('d'), false, 'nothing to delete, nothing to promise')
 })
 
+
+test('about: the repo key is always there, the arrows only when the doc scrolls', () => {
+  const fits = footerHints({screen: 'about', locale: 'es', listRows: 20, rowCount: 12})
+  assert.deepEqual(keys(fits), ['o', 'esc', '^c'])
+  assert.equal(labelOf(fits, 'o'), 'repositorio')
+
+  const scrolls = footerHints({screen: 'about', locale: 'es', listRows: 8, rowCount: 40})
+  assert.deepEqual(keys(scrolls), ['o', '↑↓', 'esc', '^c'], 'the action leads; scrolling follows when it is real')
+  assert.equal(labelOf(scrolls, '↑↓'), 'mover')
+
+  const english = footerHints({screen: 'about', locale: 'en', listRows: 8, rowCount: 40})
+  assert.equal(labelOf(english, 'o'), 'repository')
+})
+
+test('no screen promises an action it does not have: keys are unique per screen', () => {
+  for (const screen of ['input', 'picker', 'downloads', 'done', 'history', 'files', 'about'] as const) {
+    const rows = footerHints({screen, locale: 'es', listRows: 5, rowCount: 9, runItems: 2, activeProbe: true, historyCount: 3, runActive: true})
+    const seen = new Set(rows.map(([key]) => key))
+    assert.equal(seen.size, rows.length, `duplicate key on ${screen}: ${JSON.stringify(rows)}`)
+  }
+})

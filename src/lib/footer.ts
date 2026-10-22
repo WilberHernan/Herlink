@@ -70,6 +70,20 @@ export function footerHints(state: FooterState): Array<[string, string]> {
   // arrows are announced only when they move something: a list that fits on
   // screen does not care which row is highlighted
   const overflows = (state.rowCount ?? 0) > (state.listRows ?? 0)
+
+  // about: the document scrolls, and `o` hands the repository to the browser.
+  // Both rows are earned: the arrows only when there is more text than window,
+  // the repo key only because it does something the screen itself cannot.
+  if (screen === 'about') {
+    // `o` leads: it is the only row here that changes something outside the
+    // screen. Scrolling is announced next only when there is more text than
+    // window, and fitShortcuts' "the first row always stays" rule then protects
+    // the action instead of a convenience key that a 40-column footer cannot fit.
+    const aboutRows: Array<[string, string]> = [['o', t('hint.repo', undefined, locale)]]
+    if (overflows) aboutRows.push(['↑↓', t('hint.move', undefined, locale)])
+    return [...aboutRows, ...rows]
+  }
+
   if ((screen === 'history' || screen === 'files') && overflows) {
     out.unshift(['↑↓', t('hint.move', undefined, locale)])
   }

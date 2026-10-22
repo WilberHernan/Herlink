@@ -130,10 +130,11 @@ test('the done screen keeps a blank line above the footer keys (REQ-044)', async
   // filepath sits flush against the shortcuts — the same collapse REQ-044
   // fixed above the path, just on the other side of the block.
   assert.equal(footerGapLines('done'), 0, 'the done block supplies its own bottom space (REQ-049)')
-  // input keeps the six lines of the palette slot (one air line, four command
-  // rows, one more) so opening the menu moves neither the URL nor the footer;
-  // the list screens were never the bug and keep four
-  assert.equal(footerGapLines('input'), 6, 'input reserves the palette slot')
+  // input keeps the lines of the palette slot (one air line, one row per
+  // command, one more) so opening the menu moves neither the URL nor the
+  // footer; the list screens were never the bug and keep four
+  const {COMMAND_SLOT_ROWS} = await import('./components/command-menu.js')
+  assert.equal(footerGapLines('input'), COMMAND_SLOT_ROWS, 'input reserves the palette slot')
   for (const screen of ['picker', 'downloads'] as const) {
     assert.equal(footerGapLines(screen), 4, `${screen} keeps its four lines`)
   }

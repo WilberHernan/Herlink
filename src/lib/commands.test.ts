@@ -92,7 +92,7 @@ test('clampCommandIndex: keeps the index inside the match list', () => {
 
 test('commands(\'en\'): the palette speaks English and keeps Spanish aliases working', () => {
   const english = commands('en')
-  assert.deepEqual(english.map(command => command.name), ['/history', '/downloads', '/theme', '/language'])
+  assert.deepEqual(english.map(command => command.name), ['/history', '/downloads', '/theme', '/language', '/about'])
   assert.deepEqual(matchCommands('/t', 'en').map(command => command.name), ['/theme'])
   assert.deepEqual(matchCommands('/l', 'en').map(command => command.name), ['/language'])
   // muscle memory survives the switch: the Spanish token still resolves
@@ -101,8 +101,27 @@ test('commands(\'en\'): the palette speaks English and keeps Spanish aliases wor
 })
 
 test('commands(\'es\'): /idioma is offered next to the three original commands', () => {
-  assert.deepEqual(commands('es').map(command => command.name), ['/historial', '/descargas', '/tema', '/idioma'])
+  assert.deepEqual(commands('es').map(command => command.name), ['/historial', '/descargas', '/tema', '/idioma', '/acerca'])
   assert.deepEqual(matchCommands('/i').map(command => command.name), ['/idioma'])
   const language = commands('es').find(command => command.name === '/idioma')
   assert.equal(language?.menu, 'language')
+})
+
+test('commands: /acerca opens the about screen and answers to its English alias', () => {
+  const about = commands('es').find(command => command.screen === 'about')
+  assert.ok(about, 'the about command is registered')
+  assert.equal(about.name, '/acerca')
+  assert.equal(about.label, 'acerca de')
+  assert.deepEqual(about.aliases, ['/about'])
+  // the palette lists it last: the reference screens come before the credits
+  assert.equal(commands('es').at(-1)?.screen, 'about')
+
+  const english = commands('en').find(command => command.screen === 'about')
+  assert.equal(english?.name, '/about')
+  assert.deepEqual(english?.aliases, ['/acerca'])
+})
+
+test('matchCommands: "/acerca" and "/about" both find the same command', () => {
+  assert.deepEqual(matchCommands('/acerca').map(command => command.screen), ['about'])
+  assert.deepEqual(matchCommands('/ab').map(command => command.screen), ['about'])
 })

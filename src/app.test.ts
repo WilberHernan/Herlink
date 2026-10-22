@@ -745,6 +745,10 @@ test('list screens keep the rose when it fits and drop it when it does not', () 
   assert.equal(usesCompactHeader('input', 24), true)
   assert.equal(usesCompactHeader('downloads', 60), false)
   assert.equal(usesCompactHeader('downloads', 24), true)
+  // about is read like a browse screen: no tagline above it, and the rose only
+  // when the rows it costs leave a document worth scrolling
+  assert.equal(usesCompactHeader('about', 60), false)
+  assert.equal(usesCompactHeader('about', 35), true)
 })
 
 test('doneSummary(locale): English copy without touching the Spanish goldens', () => {

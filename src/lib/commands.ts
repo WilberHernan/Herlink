@@ -1,6 +1,6 @@
 import {getActiveLocale, t, type Locale} from './i18n.js'
 
-export type CommandScreen = 'history' | 'files'
+export type CommandScreen = 'history' | 'files' | 'about'
 
 export type Command = {
   name: string
@@ -57,7 +57,14 @@ export function commands(locale: Locale = getActiveLocale()): readonly Command[]
     menu: 'language',
     aliases: [locale === 'en' ? '/idioma' : '/language'],
   }
-  return [history, files, theme, language]
+  const about: Command = {
+    name: locale === 'en' ? '/about' : '/acerca',
+    label: label('cmd.about'),
+    description: label('cmd.aboutDescription'),
+    screen: 'about',
+    aliases: [locale === 'en' ? '/acerca' : '/about'],
+  }
+  return [history, files, theme, language, about]
 }
 
 /** Spanish registry, kept as the default export shape tests and callers know. */

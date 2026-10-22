@@ -5,7 +5,7 @@ A terminal downloader for yt-dlp — paste a link, pick a format, get the file.
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue?style=flat-square)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 [![Status: beta](https://img.shields.io/badge/status-beta-orange?style=flat-square)](#project-status)
-[![Tests: 407](https://img.shields.io/badge/tests-407%20passing-brightgreen?style=flat-square)](#development)
+[![Tests: 456](https://img.shields.io/badge/tests-456%20passing-brightgreen?style=flat-square)](#development)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Termux-lightgrey?style=flat-square)](#installation)
 
 <img src="img/Screenshot_20260816_164457_Termux.jpg" alt="Herlink download screen" style="border-radius: 4px; border: 1px solid #e0e0e0; padding: 4px; max-width: 100%; height: auto; display: block; margin: 0 auto;">
@@ -36,7 +36,7 @@ parallel queue, it survives flaky networks, and it tells you what actually went 
 
 ## Project status
 
-**Herlink is in beta.** The core is stable and covered by 407 tests; the newer surfaces are
+**Herlink is in beta.** The core is stable and covered by 456 tests; the newer surfaces are
 labelled below so you know what you are testing.
 
 | Area | State | Notes |
@@ -53,7 +53,7 @@ labelled below so you know what you are testing.
 | `aria2c` external downloader | **Experimental** | Works, but **kills the live progress bar** |
 | Windows | **Not first-class** | Not part of the tested matrix |
 
-There is no CI pipeline yet. The 407 tests are real and they pass, but they run locally
+There is no CI pipeline yet. The 456 tests are real and they pass, but they run locally
 (`npm test`) — treat the badge as a statement about the code, not about automated enforcement.
 
 ---
@@ -121,12 +121,16 @@ The main loop:
    jump within the visible list, <kbd>↵</kbd> to confirm, <kbd>Esc</kbd> to cancel that one item.
 4. Downloads run in parallel. <kbd>Esc</kbd> cancels the whole run.
 5. Type <kbd>/</kbd> to open the command palette: <kbd>/historial</kbd>,
-   <kbd>/descargas</kbd>, <kbd>/tema</kbd> and <kbd>/idioma</kbd>.
+   <kbd>/descargas</kbd>, <kbd>/tema</kbd>, <kbd>/idioma</kbd> and <kbd>/acerca</kbd>.
    <kbd>/tema</kbd> and <kbd>/idioma</kbd> open a list of their options in the same
    spot — arrows to move, <kbd>↵</kbd> to pick, <kbd>Esc</kbd> to go back to the
    commands.
 6. In `/descargas`, <kbd>d</kbd> arms the highlighted file and <kbd>↵</kbd> deletes it
    (one file at a time — there is no delete-all); <kbd>Esc</kbd> backs out of the confirm.
+7. `/acerca` is the about screen: why herlink exists, what it is built with, which
+   sites it names and where the repo lives. It scrolls with <kbd>↑</kbd>/<kbd>↓</kbd>,
+   <kbd>j</kbd>/<kbd>k</kbd> or <kbd>PgUp</kbd>/<kbd>PgDn</kbd>, and <kbd>o</kbd> opens the
+   repository in your browser.
 
 #### Reading the size column
 
@@ -378,7 +382,7 @@ is not an error.
   naming the fix.
 - **Cancel is quiet.** A cancelled download is not an error, its `.part` is kept so the next
   `--continue` resumes it, and nothing red flashes on screen.
-- **A test suite that tests behaviour**, not implementation: 407 tests over the argv builders,
+- **A test suite that tests behaviour**, not implementation: 456 tests over the argv builders,
   the queue, the state machine and the failure paths.
 
 ---
@@ -396,7 +400,7 @@ Stated plainly, because a tool you trust is one that tells you where it breaks.
   proof-of-origin token.
 - **Windows is not a first-class target.** It is not in the tested matrix. The clipboard has a
   PowerShell backend, but nothing beyond that is verified.
-- **No CI.** 407 tests, all passing, all run by hand.
+- **No CI.** 456 tests, all passing, all run by hand.
 - **`--arg` can still surprise you.** The blocklist covers the options that would silently break
   herlink's own behaviour, but it is a list, not a sandbox. `--exec` is deliberately allowed.
 - **SponsorBlock needs ffmpeg and only works on YouTube.** Without ffmpeg the flags are dropped
@@ -426,7 +430,7 @@ looking like it "does nothing".
 
 ```sh
 npm install
-npm test          # 407 tests, node:test through tsx
+npm test          # 456 tests, node:test through tsx
 npm run typecheck # tsc --noEmit
 npm run build     # tsup → dist/cli.js
 npm run dev       # watch mode

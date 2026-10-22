@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import os from 'node:os'
 import path from 'node:path'
 import {Box, Text, useApp, useInput, useWindowSize, type Key} from 'ink'
@@ -10,6 +10,7 @@ import {Logo, ROSE_ROWS} from './components/logo.js'
 import {Panel} from './components/panel.js'
 import {ProgressBar} from './components/progress-bar.js'
 import {ScrollableList, type ItemProps} from './components/scrollable-list.js'
+import {AboutScreen} from './components/about-screen.js'
 import {fitShortcuts, Shortcuts} from './components/shortcuts.js'
 import {TextInput} from './components/text-input.js'
 import {UnderlineInput, underlineButtonWidth} from './components/underline-input.js'
@@ -30,6 +31,8 @@ import {
 } from './lib/i18n.js'
 import {deleteDownload, formatDownloadRow, listDownloads, type DownloadFile} from './lib/downloads.js'
 import {formatBytes, formatDuration, formatSpeed, shortenPath, truncate, wrapText} from './lib/format.js'
+import {aboutBlocks, aboutDocWidth, aboutLimit, clampScroll, layoutAbout, REPO_URL} from './lib/about.js'
+import {openUrl} from './lib/open-url.js'
 import {addToHistory, loadHistory} from './lib/history.js'
 import {detectPlatform, isProbablyUrl} from './lib/platforms.js'
 import {sanitizeAnsi} from './lib/sanitize.js'
@@ -151,8 +154,14 @@ export const LOGO_MIN_ROWS = 33
 /** True when the full logo does not fit and the compact name line is used. */
 export const logoIsCompact = (termRows: number): boolean => termRows < LOGO_MIN_ROWS
 
-/** Screens that browse a list instead of running a download. */
-export const isListScreen = (screen: Screen): boolean => screen === 'history' || screen === 'files'
+/**
+ * Screens that browse content instead of running a download. The about screen
+ * belongs here for layout reasons, not for its data: it shows a document, not a
+ * list, but it is read the same way — no welcome tagline above it, and the rose
+ * only when the room it costs leaves enough lines for the content.
+ */
+export const isListScreen = (screen: Screen): boolean =>
+  screen === 'history' || screen === 'files' || screen === 'about'
 
 /**
  * Below this height a list screen drops the rose. The full layout needs the
@@ -252,7 +261,7 @@ export function resolveInitialOutDir(outDirOverride: string | undefined, homeDir
 
 /** Screen model replacing the phase enum (D4) — 'error' is gone: failures are
  * per-item rows in done (REQ-par-016). */
-export type Screen = 'input' | 'picker' | 'downloads' | 'done' | 'history' | 'files'
+export type Screen = 'input' | 'picker' | 'downloads' | 'done' | 'history' | 'files' | 'about'
 
 /** One row of the downloads screen, keyed by itemId in insertion order (D5). */
 export type ItemState = {
@@ -768,6 +777,9 @@ function AppContent({
   // here, so the second step is not optional. (There is no delete-all.)
   const [armedDelete, setArmedDelete] = useState<string>()
   const [deleteNotice, setDeleteNotice] = useState<string>()
+  // about: a document, so it scrolls instead of selecting rows
+  const [aboutScroll, setAboutScroll] = useState(0)
+  const [repoNotice, setRepoNotice] = useState<string>()
   // -o override wins; ~/Downloads default, then shared storage on Termux once
   // resolveOutDir lands (effect below is skipped when the override is set)
   const [outDir, setOutDir] = useState(() => resolveInitialOutDir(outDirOverride, os.homedir()))
@@ -1217,6 +1229,12 @@ function AppContent({
       setScreen('history')
       return
     }
+    if (command.screen === 'about') {
+      setAboutScroll(0)
+      setRepoNotice(undefined)
+      setScreen('about')
+      return
+    }
     if (command.screen !== 'files') return
     const openFiles = async () => {
       // resolved at open time, not at startup: on Termux the shared-storage
@@ -1247,6 +1265,25 @@ function AppContent({
     setListIndex(index => Math.min(index, Math.max(0, next.length - 1)))
     setArmedDelete(undefined)
     setDeleteNotice(undefined)
+  }
+
+  // ── about ─────────────────────────────────────────────────────────────────
+  // The document is laid out per locale and per width, never per frame: the
+  // wrapping is the same on every keystroke, so it is computed once per change.
+  const aboutDoc = useMemo(
+    () => layoutAbout(aboutBlocks(language), aboutDocWidth(columns)),
+    [language, columns],
+  )
+  const aboutRows = aboutLimit(termRows, usesCompactHeader('about', termRows))
+  // a language switch re-wraps the copy; the offset must stay inside the doc
+  useEffect(() => {
+    setAboutScroll(scroll => clampScroll(scroll, aboutDoc.lines.length, aboutRows))
+  }, [aboutDoc, aboutRows])
+
+  /** Hand the repository to the platform's opener. Failure is said out loud. */
+  const openRepo = () => {
+    const result = openUrl(REPO_URL, {termux: isTermux()})
+    setRepoNotice(result.ok ? undefined : result.reason)
   }
 
   const handleInputKey = (_input: string, key: Key): boolean => {
@@ -1302,8 +1339,9 @@ function AppContent({
           setDeleteNotice(undefined)
           return
         }
-        if (screen === 'history' || screen === 'files') {
+        if (screen === 'history' || screen === 'files' || screen === 'about') {
           setScreen('input')
+          setRepoNotice(undefined)
           return
         }
         if (screen === 'picker') cancelPendingPick()
@@ -1313,6 +1351,10 @@ function AppContent({
         // open Esc only closes it, so a live run is never cancelled by it.
         else if (screen === 'input' && queueRef.current && !commandMenuOpen) cancelRun()
         else if (screen === 'done') resetToInput()
+        return
+      }
+      if (screen === 'about' && _input === 'o' && !key.ctrl && !key.meta) {
+        openRepo()
         return
       }
       if (screen === 'files' && _input === 'd' && !key.ctrl && !key.meta) {
@@ -1436,8 +1478,16 @@ function AppContent({
         historyCount: history.length,
         runActive: Boolean(queueRef.current),
         runItems: items.size,
-        listRows,
-        rowCount: screen === 'history' ? history.length : screen === 'files' ? files.length : 0,
+        // the about document scrolls by line; its window is rows, like a list
+        listRows: screen === 'about' ? aboutRows : listRows,
+        rowCount:
+          screen === 'history'
+            ? history.length
+            : screen === 'files'
+              ? files.length
+              : screen === 'about'
+                ? aboutDoc.lines.length
+                : 0,
         activeProbe: hasActiveProbe,
       })
 
@@ -1472,6 +1522,7 @@ function AppContent({
       if (screen === 'done') return resetToInput
       return undefined
     }
+    if (key === 'o' && screen === 'about') return () => openRepo()
     if (key === 'd' && screen === 'files') {
       return () => {
         const selected = files[Math.min(listIndex, files.length - 1)]
@@ -1557,7 +1608,15 @@ function AppContent({
       if (event.kind !== 'click') {
         // wheel: the picker cursor follows the scroll — Termux translates
         // touch drags and physical wheel rotation into SGR wheel events.
-        // Only the visible picker consumes them (wheel-up → choice 0 side)
+        // The about document uses the same gesture to move the page.
+        if (screen === 'about') {
+          const step = pickerWheelStep(event.kind) * 3
+          if (step !== 0) {
+            setAboutScroll(scroll => clampScroll(scroll + step, aboutDoc.lines.length, aboutRows))
+          }
+          return
+        }
+        // Only the visible picker consumes it otherwise (wheel-up → choice 0 side)
         if (screen !== 'picker' || !pickerItemId) return
         const total = pickerChoices.length + pickerPlaylists.length
         if (total === 0) return
@@ -1893,6 +1952,20 @@ function AppContent({
         />
       )}
 
+      {screen === 'about' && (
+        <AboutScreen
+          doc={aboutDoc}
+          scroll={aboutScroll}
+          limit={aboutRows}
+          width={columns}
+          docWidth={aboutDocWidth(columns)}
+          onScroll={delta =>
+            setAboutScroll(scroll => clampScroll(scroll + delta, aboutDoc.lines.length, aboutRows))
+          }
+          isActive={screen === 'about'}
+        />
+      )}
+
       {screen === 'done' && doneInfo ? <DoneBlock doneInfo={doneInfo} termRows={termRows} /> : null}
 
       {hintRows.length > 0 ? (
@@ -1927,6 +2000,8 @@ function AppContent({
                 <Text color={deleteNotice ? theme.error : theme.warning}>
                   {deleteNotice ? `✗ ${deleteNotice}` : `⌫ ${truncate(armedFile.name, 24)}`}
                 </Text>
+              ) : repoNotice ? (
+                <Text color={theme.error}>{`✗ ${repoNotice}`}</Text>
               ) : undefined
             }
           />

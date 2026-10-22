@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {openUrl, openUrlCommands} from './open-url.js'
+
+const URL_ = 'https://github.com/WilberHernan/Herlink'
+
+test('openUrlCommands: each platform gets its own opener', () => {
+  assert.deepEqual(openUrlCommands(URL_, {platform: 'linux', termux: false}), [['xdg-open', URL_]])
+  assert.deepEqual(openUrlCommands(URL_, {platform: 'darwin', termux: false}), [['open', URL_]])
+  assert.deepEqual(openUrlCommands(URL_, {platform: 'win32', termux: false}), [
+    ['cmd', '/c', 'start', '', URL_],
+  ])
+})
+
+test('openUrlCommands: Termux tries termux-open-url, then the am call it wraps', () => {
+  const commands = openUrlCommands(URL_, {platform: 'android', termux: true})
+  assert.deepEqual(commands[0], ['termux-open-url', URL_])
+  // termux-open-url is a shell script around this exact command — the fallback
+  // is the real thing, not a guess
+  assert.deepEqual(commands[1], [
+    'am',
+    'start',
+    '--user',
+    '0',
+    '-a',
+    'android.intent.action.VIEW',
+    '-d',
+    URL_,
+  ])
+})
+
+test('openUrl: stops at the first opener that does not error', () => {
+  const tried: string[] = []
+  const result = openUrl(URL_, {
+    platform: 'android',
+    termux: true,
+    run: ((command: string) => {
+      tried.push(command)
+      if (command === 'termux-open-url') return {error: new Error('ENOENT')} as never
+      return {error: undefined} as never
+    }) as never,
+  })
+  assert.deepEqual(result, {ok: true})
+  assert.deepEqual(tried, ['termux-open-url', 'am'])
+})
+
+test('openUrl: reports the last error instead of pretending it opened', () => {
+  const result = openUrl(URL_, {
+    platform: 'linux',
+    run: (() => ({error: new Error('spawn xdg-open ENOENT')})) as never,
+  })
+  assert.equal(result.ok, false)
+  assert.match(result.ok === false ? result.reason : '', /ENOENT/)
+})

@@ -14,6 +14,16 @@ const PLATFORMS: Array<{hosts: string[]; platform: Platform}> = [
   {hosts: ['facebook.com', 'fb.watch'], platform: {key: 'facebook', label: 'Facebook'}},
 ]
 
+/**
+ * Every host-specific platform the picker names, in detection order. The about
+ * screen reads this list instead of repeating it in copy: if a site gains a
+ * name here, the screen says so, and it can never advertise one this file does
+ * not actually recognise.
+ */
+export function platformLabels(): string[] {
+  return PLATFORMS.map(({platform}) => platform.label)
+}
+
 export function detectPlatform(url: string): Platform {
   let hostname: string
   try {

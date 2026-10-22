@@ -5,14 +5,14 @@ import {t} from '../lib/i18n.js'
 import {useTheme} from '../theme.js'
 
 /**
- * Slot height the menu deploys into: four command rows and one blank line above
- * and below. The air is not decoration — with the rows touching the input row
- * and the footer, the list read as part of the URL line instead of as a menu.
+ * Slot height the menu deploys into: one command row per registry entry plus
+ * one blank line above and below. The air is not decoration — with the rows
+ * touching the input row and the footer, the list read as part of the URL line
+ * instead of as a menu. The slot is reserved even while the menu is closed, so
+ * opening it never moves the input.
  */
-export const COMMAND_SLOT_ROWS = 6
-
-/** Max command rows the menu shows; the registry has four commands. */
-export const COMMAND_ROWS = 4
+export const COMMAND_ROWS = 5
+export const COMMAND_SLOT_ROWS = COMMAND_ROWS + 2
 
 /** Two-cell marker, then the name in a fixed column so descriptions align.
  *  Four cells of air after the longest name (/historial) keep the label and

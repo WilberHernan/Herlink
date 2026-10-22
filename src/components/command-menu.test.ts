@@ -112,3 +112,19 @@ test('ChoiceMenu marks the option in effect and highlights the cursor', async ()
     else process.env.NO_COLOR = previousNoColor
   }
 })
+
+test('every registered command has a row: nothing in the palette can be invisible', async () => {
+  const {commands: registry} = await import('../lib/commands.js')
+  const {COMMAND_ROWS, COMMAND_SLOT_ROWS} = await import('./command-menu.js')
+  // The menu slices to COMMAND_ROWS. A registry entry past the slice is a
+  // command the palette silently hides while the arrows still reach it — the
+  // exact "it exists but you cannot see it" bug this assertion prevents.
+  for (const locale of ['es', 'en'] as const) {
+    const registered = registry(locale)
+    assert.ok(
+      registered.length <= COMMAND_ROWS,
+      `${locale}: ${registered.length} commands, only ${COMMAND_ROWS} rows — raise COMMAND_ROWS and COMMAND_SLOT_ROWS`,
+    )
+  }
+  assert.equal(COMMAND_SLOT_ROWS, COMMAND_ROWS + 2, 'one line of air above and below')
+})
