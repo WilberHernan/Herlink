@@ -166,3 +166,14 @@ test('deleteDownload: never unlinks a folder or a non-media file', () => {
     assert.equal(fs.existsSync(path.join(dir, 'notes.txt')), true)
   })
 })
+
+test('deleteDownload: refuses a symlink even when it points inside the folder', () => {
+  withTempDir(dir => {
+    write(dir, 'real.mp4')
+    fs.symlinkSync(path.join(dir, 'real.mp4'), path.join(dir, 'alias.mp4'))
+
+    assert.equal(deleteDownload(path.join(dir, 'alias.mp4'), dir).ok, false)
+    assert.equal(fs.existsSync(path.join(dir, 'real.mp4')), true, 'the target survives')
+    assert.equal(fs.existsSync(path.join(dir, 'alias.mp4')), true)
+  })
+})

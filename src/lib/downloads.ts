@@ -99,6 +99,10 @@ export function deleteDownload(filePath: string, dir: string): DeleteResult {
   if (path.dirname(target) !== root) return {ok: false, reason: 'outside the download folder'}
   if (!isMediaFile(target)) return {ok: false, reason: 'not a media file'}
   try {
+    // unlink acts on the path, not on what it resolves to: a link pointing back
+    // inside the folder would delete the file behind it and leave a dangling
+    // link. Refuse links outright — herlink only ever writes real files.
+    if (fs.lstatSync(filePath).isSymbolicLink()) return {ok: false, reason: 'not a regular file'}
     if (!fs.lstatSync(target).isFile()) return {ok: false, reason: 'not a regular file'}
     fs.unlinkSync(target)
     return {ok: true}
