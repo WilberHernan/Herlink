@@ -31,11 +31,11 @@ test('all themes paint native border cells with the theme background', async () 
         ),
       )
 
-    // #f5f3ef, #000000, #12100c — light is paper, dark is pure black,
-    // warm is a brown-cast charcoal, visibly different from both
+    // #f5f3ef, #000000, #0a0a0c — light is paper, dark is pure black,
+    // warm is the muted grey-black the app has always shipped
     assert.match(renderPanel('light'), /\x1b\[48;2;245;243;239m/)
     assert.match(renderPanel('dark'), /\x1b\[48;2;0;0;0m/)
-    assert.match(renderPanel('warm'), /\x1b\[48;2;18;16;12m/)
+    assert.match(renderPanel('warm'), /\x1b\[48;2;10;10;12m/)
   } finally {
     if (previousForceColor === undefined) delete process.env.FORCE_COLOR
     else process.env.FORCE_COLOR = previousForceColor

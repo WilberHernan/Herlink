@@ -190,7 +190,7 @@ Only flags that exist. Nothing here is aspirational.
 | `--mp3` | Audio only, no picker (scriptable) |
 | `-o <dir>` | Destination directory. Default: `~/Downloads` (`~/storage/shared/Download/Downlink` on Termux) |
 | `--file <path>` | Read URLs from a file, one per line |
-| `--theme <warm\|light\|dark>` | Start with a given theme for one run. `warm` is the brown-cast charcoal default |
+| `--theme <warm\|light\|dark>` | Start with a given theme for one run. `warm` is the muted black default |
 | `--lang <es\|en>` | Interface language. Overrides the saved setting (default: `es`) |
 
 ### Authentication

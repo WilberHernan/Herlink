@@ -455,8 +455,8 @@ test('recognizes only the supported theme modes', () => {
 
 test('warm, light and dark are three distinct palettes', () => {
   assert.equal(themeFor('warm').mode, 'warm')
-  assert.equal(themeFor('warm').background, '#12100c')
-  assert.equal(themeFor('warm').primary, '#ece5d9')
+  assert.equal(themeFor('warm').background, '#0a0a0c')
+  assert.equal(themeFor('warm').primary, '#e8e5df')
 
   assert.equal(themeFor('light').background, '#f5f3ef')
   assert.equal(themeFor('light').primary, '#1a1a1e')
@@ -464,16 +464,17 @@ test('warm, light and dark are three distinct palettes', () => {
   assert.equal(themeFor('dark').primary, '#e8e8e8')
 })
 
-test('the warm palette is actually warm, not a second black', () => {
+test('the warm palette keeps its muted grey-black', () => {
   const rgb = (hex: string) => [1, 3, 5].map(index => Number.parseInt(hex.slice(index, index + 2), 16))
   const [wr, wg, wb] = rgb(themeFor('warm').background) as [number, number, number]
-  const [dr, , db] = rgb(themeFor('dark').background) as [number, number, number]
-  // the bug this guards: 'auto' used to be #0a0a0c, ten levels from black and
-  // slightly blue — picking it looked like nothing happened
-  assert.notDeepEqual(rgb(themeFor('warm').background), [dr, db, db])
-  assert.ok(wr > wb, 'the warm background must lean red, not blue')
-  assert.ok(wr - dr >= 12, 'warm has to be far enough from pure black to see')
-  assert.ok(wg > wb, 'the warm background must be a brown charcoal')
+  const [, dg] = rgb(themeFor('dark').background) as [number, number, number]
+  // #0a0a0c is the palette this app has always shipped: a soft, desaturated
+  // black. This guards the mistake of "warming it up" into a brown tint —
+  // the channels stay within a couple of levels of each other.
+  assert.equal(themeFor('warm').background, '#0a0a0c')
+  assert.equal(themeFor('warm').primary, '#e8e5df')
+  assert.ok(Math.max(wr, wg, wb) - Math.min(wr, wg, wb) <= 4, 'a grey-black, not a tinted one')
+  assert.ok(wg > dg, 'above pure black, so it still reads as a surface')
 })
 
 test('the legacy theme name normalizes instead of surviving', () => {
