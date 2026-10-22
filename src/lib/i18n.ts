@@ -84,7 +84,7 @@ const es = {
   'hint.choose': 'elegir',
   'hint.select': 'elegir',
   'hint.cancel': 'cancelar',
-  'hint.backToInput': 'volver al input',
+  'hint.backToInput': 'volver',
   'hint.cancelAll': 'cancelar todo',
   'hint.back': 'volver',
   'hint.use': 'usar',
@@ -92,7 +92,6 @@ const es = {
   'hint.open': 'abrir',
   'hint.close': 'cerrar',
   'hint.history': 'historial',
-  'hint.cancelRun': 'cancelar corrida',
   'hint.wait': 'espere…',
 
   // ── slash palette ─────────────────────────────────────────────────────────
@@ -300,7 +299,7 @@ const en: Record<MessageKey, string> = {
   'hint.choose': 'choose',
   'hint.select': 'select',
   'hint.cancel': 'cancel',
-  'hint.backToInput': 'back to input',
+  'hint.backToInput': 'back',
   'hint.cancelAll': 'cancel all',
   'hint.back': 'back',
   'hint.use': 'use',
@@ -308,7 +307,6 @@ const en: Record<MessageKey, string> = {
   'hint.open': 'open',
   'hint.close': 'close',
   'hint.history': 'history',
-  'hint.cancelRun': 'cancel run',
   'hint.wait': 'wait…',
 
   'cmd.history': 'history',
@@ -518,12 +516,11 @@ export function hints(locale: Locale = activeLocale): Record<HintScreen, Array<[
     ],
     downloads: [
       ['↵', t('hint.backToInput', undefined, locale)],
-      ['esc', t('hint.cancelAll', undefined, locale)],
+      ['esc', t('hint.cancel', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
     ],
     done: [
       ['↵', t('hint.back', undefined, locale)],
-      ['esc', t('hint.back', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
     ],
     history: [
@@ -532,7 +529,6 @@ export function hints(locale: Locale = activeLocale): Record<HintScreen, Array<[
       ['^c', t('hint.exit', undefined, locale)],
     ],
     files: [
-      ['↑↓', t('hint.move', undefined, locale)],
       ['esc', t('hint.back', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
     ],

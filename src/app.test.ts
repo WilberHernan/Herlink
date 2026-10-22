@@ -58,7 +58,7 @@ test('App with initialUrls opens the downloads screen showing init progress (REQ
     // the pulse loader (no init-status text — startup is quiet)
     assert.match(output, /\u25cf/, 'the downloads screen shows the pulse loader while init starts')
     // REQ-par-001: downloads run in the background, the input stays reachable
-    assert.match(output, /volver al input/, 'the downloads screen must offer the way back to the input')
+    assert.match(output, /↵ volver/, 'the downloads screen must offer the way back to the input')
   } finally {
     if (previousForceColor === undefined) delete process.env.FORCE_COLOR
     else process.env.FORCE_COLOR = previousForceColor
@@ -530,14 +530,17 @@ test('REQ-043: x is gone from the downloads hint, esc still cancels the run', ()
     false,
     `no per-item cancel label may survive, got ${JSON.stringify(downloads)}`,
   )
-  // esc is the only cancel now, so it has to be the one on screen
+  // esc is the only cancel now, so it has to be the one on screen — and it
+  // says plain "cancelar": the batch word ("cancelar todo") is added by the
+  // footer only when a run really has more than one item to cancel, because
+  // promising "all" over a single link is not true.
   assert.ok(
-    downloads.some(([key, label]) => key === 'esc' && label.includes('todo')),
-    `esc must still offer the whole-run cancel, got ${JSON.stringify(downloads)}`,
+    downloads.some(([key, label]) => key === 'esc' && label === 'cancelar'),
+    `esc must offer the cancel, got ${JSON.stringify(downloads)}`,
   )
   assert.deepEqual(downloads, [
-    ['↵', 'volver al input'],
-    ['esc', 'cancelar todo'],
+    ['↵', 'volver'],
+    ['esc', 'cancelar'],
     ['^c', 'salir'],
   ])
 })

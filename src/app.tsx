@@ -4,16 +4,17 @@ import path from 'node:path'
 import {Box, Text, useApp, useInput, useWindowSize, type Key} from 'ink'
 import {ChoiceMenu, CommandMenu, COMMAND_SLOT_ROWS, type PaletteChoice} from './components/command-menu.js'
 import {FullScreen} from './components/fullscreen.js'
-import {ListScreen} from './components/list-screen.js'
+import {ListScreen, listLimit} from './components/list-screen.js'
 import {PulseDots} from './components/pulse-dots.js'
 import {Logo, ROSE_ROWS} from './components/logo.js'
 import {Panel} from './components/panel.js'
 import {ProgressBar} from './components/progress-bar.js'
 import {ScrollableList, type ItemProps} from './components/scrollable-list.js'
-import {Shortcuts} from './components/shortcuts.js'
+import {fitShortcuts, Shortcuts} from './components/shortcuts.js'
 import {TextInput} from './components/text-input.js'
 import {UnderlineInput, underlineButtonWidth} from './components/underline-input.js'
 import {clickTargetAt, findFrameRow, frameRowSpan, type ClickTarget} from './lib/click-map.js'
+import {footerHints} from './lib/footer.js'
 import {clampCommandIndex, isCommandQuery, matchCommands, nextCommandIndex, type Command} from './lib/commands.js'
 import {saveConfig} from './lib/config.js'
 import {
@@ -1295,42 +1296,21 @@ function AppContent({
 
   // The theme lives in the palette now (/tema); the footer no longer carries a
   // theme key, so the shortcut is gone rather than merely hidden.
-  let hintRows: Array<[string, string]> = [...hints(language)[screen]]
-  // While the palette is open the footer describes the palette only: history
-  // recall and run-cancel cannot be reached from it, so their hints would lie.
-  if (screen === 'input' && commandMenuOpen) {
-    // The footer describes the palette only: arrows, open, close. The global
-    // ^c exit is not a palette action, and dropping it keeps the bar on one
-    // line at 40 columns.
-    hintRows = paletteMenu
-      ? [
-          ['↑↓', t('hint.move', undefined, language)],
-          ['↵', t('hint.select', undefined, language)],
-          ['esc', t('hint.back', undefined, language)],
-        ]
-      : [
-          ['↑↓', t('hint.choose', undefined, language)],
-          ['↵', t('hint.open', undefined, language)],
-          ['esc', t('hint.close', undefined, language)],
-        ]
-  } else {
-    if (screen === 'input' && history.length > 0) {
-      hintRows = [hintRows[0]!, ['↑', t('hint.history', undefined, language)], ...hintRows.slice(1)]
-    }
-    // F5: A1 already made esc on input cancel a live run, but the hint was never
-    // shown — advertising it only while a queue exists keeps the promise honest
-    // (with nothing running, esc does nothing on this screen)
-    if (screen === 'input' && queueRef.current) {
-      hintRows = [...hintRows.slice(0, -1), ['esc', t('hint.cancelRun', undefined, language)], hintRows.at(-1)!]
-    }
-  }
-  // B7: while a probe is active ↵ does nothing — say so instead of promising a
-  // return to input that can't happen yet
-  if (screen === 'downloads' && hasActiveProbe) {
-    hintRows = hintRows.map(([key, label]) =>
-      key === '↵' ? ([key, t('hint.wait', undefined, language)] as [string, string]) : [key, label],
-    )
-  }
+  // The footer is derived from what the current state can actually do: a row
+  // for an action that does nothing (or that promises "all" over one link) is
+  // worse than no row. See lib/footer.ts for the rules.
+  const listRows = listLimit(termRows, usesCompactHeader(screen, termRows))
+  const hintRows: Array<[string, string]> = footerHints({
+    screen,
+    locale: language,
+    palette: screen === 'input' && commandMenuOpen ? (paletteMenu ? 'menu' : 'list') : 'closed',
+    historyCount: history.length,
+    runActive: Boolean(queueRef.current),
+    runItems: items.size,
+    listRows,
+    rowCount: screen === 'history' ? history.length : screen === 'files' ? files.length : 0,
+    activeProbe: hasActiveProbe,
+  })
 
   // Anything a mouse user would expect to press is clickable. Targets are
   // found by their text in the rendered frame (see lib/click-map.ts), so
@@ -1794,7 +1774,7 @@ function AppContent({
           ) : (
             <Gap lines={footerGapLines(screen)} />
           )}
-          <Shortcuts items={hintRows} />
+          <Shortcuts items={fitShortcuts(hintRows, columns)} />
         </>
       ) : null}
       </>
