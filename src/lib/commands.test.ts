@@ -59,7 +59,7 @@ test('matchCommands: "/t" narrows to the theme command', () => {
   )
   const theme = COMMANDS.find(command => command.name === '/tema')
   assert.ok(theme, 'the registry must include /tema')
-  assert.equal(theme.action, 'cycle-theme')
+  assert.equal(theme.menu, 'theme', 'the theme command opens a chooser in place')
   assert.equal(theme.screen, undefined, 'the theme command runs in place')
 })
 
@@ -104,5 +104,5 @@ test('commands(\'es\'): /idioma is offered next to the three original commands',
   assert.deepEqual(commands('es').map(command => command.name), ['/historial', '/descargas', '/tema', '/idioma'])
   assert.deepEqual(matchCommands('/i').map(command => command.name), ['/idioma'])
   const language = commands('es').find(command => command.name === '/idioma')
-  assert.equal(language?.action, 'cycle-language')
+  assert.equal(language?.menu, 'language')
 })

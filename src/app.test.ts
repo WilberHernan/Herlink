@@ -508,7 +508,7 @@ test('the theme moved from ^t to the /tema palette command', () => {
   }
   const theme = matchCommands('/').find(command => command.name === '/tema')
   assert.ok(theme, 'the palette must offer /tema')
-  assert.equal(theme.action, 'cycle-theme', 'the command cycles the theme in place')
+  assert.equal(theme.menu, 'theme', 'the command opens the theme chooser in place')
   assert.deepEqual(
     matchCommands('/t').map(command => command.name),
     ['/tema'],

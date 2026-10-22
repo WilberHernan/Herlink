@@ -58,3 +58,16 @@ test('loadConfig: a language other than es/en is a typed error, not a crash', as
     assert.match(loaded.error, /"language"/)
   })
 })
+
+test('loadConfig: an unknown theme is a typed error, and a valid one round-trips', async () => {
+  await withTempHome(async () => {
+    fs.mkdirSync(path.dirname(configFilePath()), {recursive: true})
+    fs.writeFileSync(configFilePath(), JSON.stringify({theme: 'sepia'}), 'utf8')
+    const bad = await loadConfig()
+    assert.ok('error' in bad)
+    assert.match(bad.error, /"theme"/)
+
+    fs.writeFileSync(configFilePath(), JSON.stringify({theme: 'dark'}), 'utf8')
+    assert.deepEqual(await loadConfig(), {config: {theme: 'dark'}})
+  })
+})

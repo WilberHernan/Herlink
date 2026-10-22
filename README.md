@@ -121,7 +121,10 @@ The main loop:
    jump within the visible list, <kbd>↵</kbd> to confirm, <kbd>Esc</kbd> to cancel that one item.
 4. Downloads run in parallel. <kbd>Esc</kbd> cancels the whole run.
 5. Type <kbd>/</kbd> to open the command palette: <kbd>/historial</kbd>,
-   <kbd>/descargas</kbd> and <kbd>/tema</kbd>.
+   <kbd>/descargas</kbd>, <kbd>/tema</kbd> and <kbd>/idioma</kbd>.
+   <kbd>/tema</kbd> and <kbd>/idioma</kbd> open a list of their options in the same
+   spot — arrows to move, <kbd>↵</kbd> to pick, <kbd>Esc</kbd> to go back to the
+   commands.
 
 #### Reading the size column
 
@@ -187,7 +190,7 @@ Only flags that exist. Nothing here is aspirational.
 | `--mp3` | Audio only, no picker (scriptable) |
 | `-o <dir>` | Destination directory. Default: `~/Downloads` (`~/storage/shared/Download/Downlink` on Termux) |
 | `--file <path>` | Read URLs from a file, one per line |
-| `--theme <auto\|light\|dark>` | Start with a given theme. `auto` is warm by day, dark by night |
+| `--theme <auto\|light\|dark>` | Start with a given theme for one run. `auto` is the warm matte palette |
 | `--lang <es\|en>` | Interface language. Overrides the saved setting (default: `es`) |
 
 ### Authentication
@@ -267,9 +270,10 @@ The flag always wins over the file, and the file is only read when the flag is a
 
 ### Interface language
 
-The interface ships in Spanish (the default) and English. Switch it in the palette — `/idioma`
-when the app is in Spanish, `/language` when it is in English — and the choice is saved to
-`config.json`:
+The interface ships in Spanish (the default) and English. `/idioma` (`/language` in English)
+opens both options in the palette, each written in its own language — `Español` and
+`English` — so the choice stays readable whichever one you are lost in. The choice is saved
+to `config.json`:
 
 ```json
 { "language": "en" }
@@ -342,8 +346,10 @@ before herlink gives up on an item.
 
 ### Themes
 
-The <kbd>/tema</kbd> command cycles `auto → light → dark`, and the palette shows the mode in
-use. `auto` is a warm palette by day and black by night.
+The <kbd>/tema</kbd> command opens the three themes as a list — `auto` (warm matte),
+`light` and `dark` (pure black) — with the one in use marked, and the palette row shows it
+too. The choice is written to `config.json`, so the next run opens with it; `--theme` still
+overrides it for a single run.
 
 ---
 
@@ -399,8 +405,7 @@ Stated plainly, because a tool you trust is one that tells you where it breaks.
 
 | Path | Holds |
 | --- | --- |
-| `~/.config/herlink/config.json` | Persistent settings. Currently `filenameTemplate` |
-| `~/.config/herlink/config.json` | Saved settings: `filenameTemplate`, `language`, Cobalt token |
+| `~/.config/herlink/config.json` | Saved settings: `filenameTemplate`, `language`, `theme`, Cobalt token |
 | `~/.config/herlink/templates.json` | Named yt-dlp argument lists |
 | `~/.config/herlink/history.json` | Last 50 URLs, for <kbd>↑</kbd> recall |
 | `~/.herlink/bin/yt-dlp` | The self-managed binary |

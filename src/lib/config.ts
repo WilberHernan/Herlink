@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import {isThemeMode, type ThemeMode} from '../theme.js'
 import {isLocale, t, type Locale} from './i18n.js'
 
 /**
@@ -25,6 +26,11 @@ export type HerlinkConfig = {
    * default), so an existing config keeps behaving exactly as before.
    */
   language?: Locale
+  /**
+   * Interface theme chosen in the palette. Absent means 'auto', the warm matte
+   * palette herlink ships with; --theme still wins for a single run.
+   */
+  theme?: ThemeMode
   /**
    * Cobalt instance used as a fallback extractor for Facebook links (REQ-041).
    *
@@ -53,12 +59,15 @@ export async function loadConfig(): Promise<{config: HerlinkConfig} | {error: st
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return {error: t('config.notObject', {file})}
   }
-  const {filenameTemplate, cobalt, language} = parsed as Record<string, unknown>
+  const {filenameTemplate, cobalt, language, theme} = parsed as Record<string, unknown>
   if (filenameTemplate !== undefined && typeof filenameTemplate !== 'string') {
     return {error: t('config.filenameTemplateType', {file})}
   }
   if (language !== undefined && !isLocale(language)) {
     return {error: t('config.languageType', {file})}
+  }
+  if (theme !== undefined && !isThemeMode(theme)) {
+    return {error: t('config.themeType', {file})}
   }
   let parsedCobalt: {instance?: string; token?: string} | undefined
   if (cobalt !== undefined) {
@@ -78,6 +87,7 @@ export async function loadConfig(): Promise<{config: HerlinkConfig} | {error: st
     config: {
       ...(filenameTemplate === undefined ? {} : {filenameTemplate: filenameTemplate as string}),
       ...(language === undefined ? {} : {language: language as Locale}),
+      ...(theme === undefined ? {} : {theme: theme as ThemeMode}),
       ...(parsedCobalt === undefined ? {} : {cobalt: parsedCobalt}),
     },
   }

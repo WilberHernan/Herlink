@@ -66,3 +66,54 @@ export function CommandMenu({
     </Box>
   )
 }
+
+/**
+ * One option of a palette submenu (theme, language). `current` marks the value
+ * in effect, so the list doubles as an answer to "which one am I on?".
+ */
+export type PaletteChoice = {
+  value: string
+  label: string
+  current: boolean
+}
+
+/**
+ * Submenu that replaces the command list in the same slot: the theme or the
+ * language options, with the live one marked. Same geometry as CommandMenu so
+ * opening a submenu never moves the input row or the footer.
+ */
+export function ChoiceMenu({
+  choices,
+  selectedIndex,
+  width,
+}: {
+  choices: readonly PaletteChoice[]
+  selectedIndex: number
+  width: number
+}) {
+  const theme = useTheme()
+  return (
+    <Box flexDirection="column" width={width}>
+      {choices.slice(0, COMMAND_ROWS).map((choice, index) => {
+        const isSelected = index === selectedIndex
+        return (
+          <Box key={choice.value} width={width} height={1} overflow="hidden">
+            <Text color={theme.accent}>{isSelected ? '▸ ' : '  '}</Text>
+            <Text
+              bold={isSelected}
+              color={isSelected ? theme.text : theme.muted}
+              backgroundColor={isSelected ? theme.selection : undefined}
+            >
+              {choice.label.padEnd(NAME_COLUMN)}
+            </Text>
+            {choice.current ? (
+              <Text color={theme.muted} backgroundColor={isSelected ? theme.selection : undefined}>
+                {`· ${t('cmd.current')}`}
+              </Text>
+            ) : null}
+          </Box>
+        )
+      })}
+    </Box>
+  )
+}

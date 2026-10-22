@@ -7,7 +7,7 @@ const stripAnsi = (text: string) => text.replace(/\u001B\[[0-9;]*m/g, '')
 const COMMANDS: Command[] = [
   {name: '/historial', label: 'historial', description: 'URLs descargadas anteriormente', screen: 'history'},
   {name: '/descargas', label: 'descargas', description: 'archivos guardados en disco', screen: 'files'},
-  {name: '/tema', label: 'tema', description: 'tema actual: auto', action: 'cycle-theme'},
+  {name: '/tema', label: 'tema', description: 'tema actual: auto', menu: 'theme'},
 ]
 
 // Dynamic imports for the same reason as the done tests: a static import pulls
@@ -65,4 +65,50 @@ test('CommandMenu shows "sin coincidencias" when nothing matches', async () => {
   const frame = await renderMenu([], 0)
   assert.match(frame, /sin coincidencias/)
   assert.equal(frame.includes('/historial'), false)
+})
+
+test('ChoiceMenu marks the option in effect and highlights the cursor', async () => {
+  const previousForceColor = process.env.FORCE_COLOR
+  const previousNoColor = process.env.NO_COLOR
+  process.env.FORCE_COLOR = '3'
+  delete process.env.NO_COLOR
+  try {
+    const [{default: React}, {renderToString}, {ChoiceMenu}, {ThemeProvider}] = await Promise.all([
+      import('react'),
+      import('ink'),
+      import('./command-menu.js'),
+      import('../theme.js'),
+    ])
+    const frame = stripAnsi(
+      renderToString(
+        React.createElement(
+          ThemeProvider,
+          {
+            mode: 'auto',
+            children: React.createElement(ChoiceMenu, {
+              choices: [
+                {value: 'auto', label: 'Auto (cálido)', current: false},
+                {value: 'light', label: 'Claro', current: true},
+                {value: 'dark', label: 'Oscuro', current: false},
+              ],
+              selectedIndex: 2,
+              width: 50,
+            }),
+          },
+        ),
+      ),
+    )
+    assert.match(frame, /Auto \(cálido\)/)
+    assert.match(frame, /Claro/)
+    assert.match(frame, /Oscuro/)
+    // exactly one option carries the "current" marker, and it is the live one
+    assert.equal(frame.split('actual').length - 1, 1, 'only the live option is marked')
+    assert.match(frame, /Claro\s+· actual/)
+    assert.match(frame, /▸ Oscuro/, 'the cursor sits on the selected row')
+  } finally {
+    if (previousForceColor === undefined) delete process.env.FORCE_COLOR
+    else process.env.FORCE_COLOR = previousForceColor
+    if (previousNoColor === undefined) delete process.env.NO_COLOR
+    else process.env.NO_COLOR = previousNoColor
+  }
 })

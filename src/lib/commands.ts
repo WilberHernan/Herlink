@@ -6,10 +6,14 @@ export type Command = {
   name: string
   label: string
   description: string
-  /** Screen opened by the command; palette actions leave it undefined. */
+  /** Screen opened by the command; palette menus leave it undefined. */
   screen?: CommandScreen
-  /** In-place action: runs without leaving the input screen. */
-  action?: 'cycle-theme' | 'cycle-language'
+  /**
+   * Submenu opened in place of the command list. The palette stays inside the
+   * input screen, so choosing a theme or a language never costs the URL the
+   * user already typed.
+   */
+  menu?: 'theme' | 'language'
   /**
    * Tokens other than the visible label that still match. `/historial` keeps
    * working after switching to English (and `/history` before switching), so a
@@ -43,14 +47,14 @@ export function commands(locale: Locale = getActiveLocale()): readonly Command[]
     name: locale === 'en' ? '/theme' : '/tema',
     label: label('cmd.theme'),
     description: label('cmd.themeDescription'),
-    action: 'cycle-theme',
+    menu: 'theme',
     aliases: [locale === 'en' ? '/tema' : '/theme'],
   }
   const language: Command = {
     name: locale === 'en' ? '/language' : '/idioma',
     label: label('cmd.language'),
     description: label('cmd.languageDescription'),
-    action: 'cycle-language',
+    menu: 'language',
     aliases: [locale === 'en' ? '/idioma' : '/language'],
   }
   return [history, files, theme, language]

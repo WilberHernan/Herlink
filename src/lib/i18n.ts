@@ -17,6 +17,13 @@ export type Locale = 'es' | 'en'
 export const LOCALES: readonly Locale[] = ['es', 'en']
 
 /**
+ * Language names as their own speakers write them. A language picker shows
+ * endonyms, not translations: someone lost in an interface they cannot read
+ * still recognises "Español" or "English".
+ */
+export const LOCALE_ENDONYMS: Record<Locale, string> = {es: 'Español', en: 'English'}
+
+/**
  * Default locale. Deliberately NOT derived from LANG/LC_ALL: herlink's voice is
  * rioplatense Spanish and its existing users expect it to keep starting in
  * Spanish on a machine whose LANG says en_US.UTF-8. An explicit `--lang` or a
@@ -75,6 +82,7 @@ const es = {
   'hint.download': 'descargar',
   'hint.exit': 'salir',
   'hint.choose': 'elegir',
+  'hint.select': 'elegir',
   'hint.cancel': 'cancelar',
   'hint.backToInput': 'volver al input',
   'hint.cancelAll': 'cancelar todo',
@@ -93,11 +101,15 @@ const es = {
   'cmd.files': 'descargas',
   'cmd.filesDescription': 'archivos guardados en disco',
   'cmd.theme': 'tema',
-  'cmd.themeDescription': 'alterna el tema de la interfaz',
+  'cmd.themeDescription': 'elige el tema de la interfaz',
   'cmd.language': 'idioma',
-  'cmd.languageDescription': 'cambia el idioma de la interfaz',
+  'cmd.languageDescription': 'elige el idioma de la interfaz',
   'cmd.themeCurrent': 'tema actual: {mode}',
   'cmd.languageCurrent': 'idioma actual: {language}',
+  'cmd.current': 'actual',
+  'theme.auto': 'Auto (cálido)',
+  'theme.light': 'Claro',
+  'theme.dark': 'Oscuro',
   'locale.nameEs': 'español',
   'locale.nameEn': 'inglés',
 
@@ -148,6 +160,7 @@ const es = {
   'config.cobaltInstanceType': '{file}: "cobalt.instance" debe ser un texto',
   'config.cobaltTokenType': '{file}: "cobalt.token" debe ser un texto',
   'config.languageType': '{file}: "language" debe ser "es" o "en"',
+  'config.themeType': '{file}: "theme" debe ser "auto", "light" o "dark"',
 
   // ── yt-dlp / download layer ───────────────────────────────────────────────
   'args.templatesInvalidJson': '{file} no es JSON válido ({reason})',
@@ -285,6 +298,7 @@ const en: Record<MessageKey, string> = {
   'hint.download': 'download',
   'hint.exit': 'quit',
   'hint.choose': 'choose',
+  'hint.select': 'select',
   'hint.cancel': 'cancel',
   'hint.backToInput': 'back to input',
   'hint.cancelAll': 'cancel all',
@@ -302,11 +316,15 @@ const en: Record<MessageKey, string> = {
   'cmd.files': 'downloads',
   'cmd.filesDescription': 'files saved on disk',
   'cmd.theme': 'theme',
-  'cmd.themeDescription': 'switches the interface theme',
+  'cmd.themeDescription': 'choose the interface theme',
   'cmd.language': 'language',
-  'cmd.languageDescription': 'changes the interface language',
+  'cmd.languageDescription': 'choose the interface language',
   'cmd.themeCurrent': 'current theme: {mode}',
   'cmd.languageCurrent': 'current language: {language}',
+  'cmd.current': 'current',
+  'theme.auto': 'Auto (warm)',
+  'theme.light': 'Light',
+  'theme.dark': 'Dark',
   'locale.nameEs': 'Spanish',
   'locale.nameEn': 'English',
 
@@ -354,6 +372,7 @@ const en: Record<MessageKey, string> = {
   'config.cobaltInstanceType': '{file}: "cobalt.instance" must be a string',
   'config.cobaltTokenType': '{file}: "cobalt.token" must be a string',
   'config.languageType': '{file}: "language" must be "es" or "en"',
+  'config.themeType': '{file}: "theme" must be "auto", "light" or "dark"',
 
   'args.templatesInvalidJson': '{file} is not valid JSON ({reason})',
   'extra.templatesNotObject': '{file} must be an object shaped like {"name": ["--flag", "value"]}',

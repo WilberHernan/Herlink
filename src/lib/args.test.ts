@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import {parseArgs} from './args.js'
-import {isThemeMode, nextThemeMode, themeFor} from '../theme.js'
+import {isThemeMode, themeFor} from '../theme.js'
 import {getActiveLocale, setActiveLocale} from './i18n.js'
 
 // parseArgs reads config.json for the saved language, so a developer with a real
@@ -445,14 +445,11 @@ test('--continue sets resume and --no-update sets noUpdate', async () => {
   assert.equal(result.noUpdate, true)
 })
 
-test('recognizes only supported modes and cycles through all of them', () => {
+test('recognizes only the supported theme modes', () => {
   assert.equal(isThemeMode('auto'), true)
   assert.equal(isThemeMode('light'), true)
   assert.equal(isThemeMode('dark'), true)
   assert.equal(isThemeMode('sepia'), false)
-  assert.equal(nextThemeMode('auto'), 'light')
-  assert.equal(nextThemeMode('light'), 'dark')
-  assert.equal(nextThemeMode('dark'), 'auto')
 })
 
 test('auto resolves to the warm palette while light and dark stay explicit', () => {
@@ -559,4 +556,23 @@ test('--lang without a value is a parse error, not a silent default', async () =
   assert.ok(parsed.error)
   assert.match(parsed.error, /--lang/)
   setActiveLocale('es')
+})
+
+test('the saved theme is the default, and --theme overrides it for one run', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
+  const prevHome = process.env.HOME
+  try {
+    const dir = path.join(home, '.config', 'herlink')
+    fs.mkdirSync(dir, {recursive: true})
+    fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({theme: 'dark'}), 'utf8')
+    process.env.HOME = home
+    const saved = await parseArgs(['https://a.example/v'])
+    assert.equal(saved.themeMode, 'dark', 'a chosen theme survives a restart')
+    const flag = await parseArgs(['--theme', 'light', 'https://a.example/v'])
+    assert.equal(flag.themeMode, 'light', '--theme wins for the run without being saved')
+  } finally {
+    if (prevHome === undefined) delete process.env.HOME
+    else process.env.HOME = prevHome
+    fs.rmSync(home, {recursive: true, force: true})
+  }
 })

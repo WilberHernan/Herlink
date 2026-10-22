@@ -99,11 +99,14 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
   // out in the language the user asked for, not the default one.
   const preloadedConfig = await loadConfig()
   const savedLanguage = 'config' in preloadedConfig ? preloadedConfig.config.language : undefined
+  const savedTheme = 'config' in preloadedConfig ? preloadedConfig.config.theme : undefined
   const langFlag = langFromArgs(args)
   const locale = resolveLocale(langFlag, savedLanguage)
   setActiveLocale(locale)
   const result: CliArgs = {
     language: locale,
+    // the saved theme is the default; --theme (parsed below) overrides it
+    ...(savedTheme === undefined ? {} : {themeMode: savedTheme}),
     help: false,
     version: false,
     urls: [],

@@ -2,7 +2,7 @@ import {useCallback, useEffect, useRef, useState} from 'react'
 import os from 'node:os'
 import path from 'node:path'
 import {Box, Text, useApp, useInput, useWindowSize, type Key} from 'ink'
-import {CommandMenu, COMMAND_SLOT_ROWS} from './components/command-menu.js'
+import {ChoiceMenu, CommandMenu, COMMAND_SLOT_ROWS, type PaletteChoice} from './components/command-menu.js'
 import {FullScreen} from './components/fullscreen.js'
 import {ListScreen} from './components/list-screen.js'
 import {PulseDots} from './components/pulse-dots.js'
@@ -16,7 +16,17 @@ import {UnderlineInput, underlineButtonWidth} from './components/underline-input
 import {clickTargetAt, findFrameRow, frameRowSpan, type ClickTarget} from './lib/click-map.js'
 import {clampCommandIndex, isCommandQuery, matchCommands, nextCommandIndex, type Command} from './lib/commands.js'
 import {saveConfig} from './lib/config.js'
-import {getActiveLocale, hints, localeName, setActiveLocale, t, type Locale} from './lib/i18n.js'
+import {
+  getActiveLocale,
+  hints,
+  isLocale,
+  LOCALE_ENDONYMS,
+  LOCALES,
+  localeName,
+  setActiveLocale,
+  t,
+  type Locale,
+} from './lib/i18n.js'
 import {formatDownloadRow, listDownloads, type DownloadFile} from './lib/downloads.js'
 import {formatBytes, formatDuration, formatSpeed, shortenPath, truncate, wrapText} from './lib/format.js'
 import {addToHistory, loadHistory} from './lib/history.js'
@@ -29,7 +39,7 @@ import {
   resolveOutDir,
 } from './lib/termux.js'
 import {useMouseClick, type MouseEventKind} from './lib/use-mouse-click.js'
-import {nextThemeMode, ThemeProvider, type ThemeMode, useTheme} from './theme.js'
+import {isThemeMode, THEME_MODES, ThemeProvider, type ThemeMode, useTheme} from './theme.js'
 import {createParallelQueue, type DoneInfo, type ItemStateStatus, type Outcome} from './lib/queue.js'
 export type {Outcome} from './lib/queue.js'
 import {
@@ -515,25 +525,25 @@ type AppProps = {
 
 export function App({initialThemeMode = 'auto', initialLanguage, ...props}: AppProps) {
   const [themeMode, setThemeMode] = useState(initialThemeMode)
-  const cycleTheme = useCallback(() => {
-    setThemeMode(nextThemeMode)
+  // A palette choice is a decision, not a toggle, so it is written down: the
+  // next run opens with the theme the user picked instead of the default.
+  const selectTheme = useCallback((mode: ThemeMode) => {
+    setThemeMode(mode)
+    void saveConfig({theme: mode})
   }, [])
   const [language, setLanguage] = useState<Locale>(initialLanguage ?? getActiveLocale())
-  // The palette toggle updates the process locale AND the persisted config, so
-  // the lib layer (yt-dlp warnings, queue errors) speaks the same language as
-  // the interface without threading a locale through every call.
-  const cycleLanguage = useCallback(() => {
-    setLanguage(prev => {
-      const next: Locale = prev === 'es' ? 'en' : 'es'
-      setActiveLocale(next)
-      void saveConfig({language: next})
-      return next
-    })
+  // The palette updates the process locale AND the persisted config, so the lib
+  // layer (yt-dlp warnings, queue errors) speaks the same language as the
+  // interface without threading a locale through every call.
+  const selectLanguage = useCallback((next: Locale) => {
+    setLanguage(next)
+    setActiveLocale(next)
+    void saveConfig({language: next})
   }, [])
 
   return (
     <ThemeProvider mode={themeMode}>
-      <AppContent {...props} cycleTheme={cycleTheme} cycleLanguage={cycleLanguage} language={language} />
+      <AppContent {...props} selectTheme={selectTheme} selectLanguage={selectLanguage} language={language} />
     </ThemeProvider>
   )
 }
@@ -647,8 +657,8 @@ function AppContent({
   sponsorblockMark,
   extraArgs,
   onOutcome,
-  cycleTheme,
-  cycleLanguage,
+  selectTheme,
+  selectLanguage,
   language,
 }: {
   initialUrls?: string[]
@@ -674,8 +684,8 @@ function AppContent({
   sponsorblockMark?: string
   extraArgs?: string[]
   onOutcome: (outcome: Outcome) => void
-  cycleTheme: () => void
-  cycleLanguage: () => void
+  selectTheme: (mode: ThemeMode) => void
+  selectLanguage: (locale: Locale) => void
   language: Locale
 }) {
   const theme = useTheme()
@@ -689,6 +699,10 @@ function AppContent({
   // slash palette: cursor inside the match list, cursor inside a list screen,
   // and the listing captured when the files screen opened
   const [commandIndex, setCommandIndex] = useState(0)
+  // Submenu opened in place of the command list (theme, language). The cursor
+  // is separate so going back to the commands does not shift their highlight.
+  const [paletteMenu, setPaletteMenu] = useState<'theme' | 'language'>()
+  const [paletteChoiceIndex, setPaletteChoiceIndex] = useState(0)
   const [listIndex, setListIndex] = useState(0)
   const [files, setFiles] = useState<DownloadFile[]>([])
   const [filesDir, setFilesDir] = useState('')
@@ -758,15 +772,28 @@ function AppContent({
   // The theme command reports the live mode, so removing the footer hint does
   // not hide which palette is active.
   const commandMatches = matchCommands(urlInput, language).map(command => {
-    if (command.action === 'cycle-theme') {
-      return {...command, description: t('cmd.themeCurrent', {mode: theme.mode}, language)}
+    if (command.menu === 'theme') {
+      const current = t(`theme.${theme.mode}`, undefined, language)
+      return {...command, description: t('cmd.themeCurrent', {mode: current}, language)}
     }
-    if (command.action === 'cycle-language') {
+    if (command.menu === 'language') {
       return {...command, description: t('cmd.languageCurrent', {language: localeName(language)}, language)}
     }
     return command
   })
   const activeCommandIndex = clampCommandIndex(commandIndex, commandMatches.length)
+  // Options of the open submenu; empty when no submenu is open.
+  const paletteChoices: PaletteChoice[] =
+    paletteMenu === 'theme'
+      ? THEME_MODES.map(mode => ({
+          value: mode,
+          label: t(`theme.${mode}`, undefined, language),
+          current: mode === theme.mode,
+        }))
+      : paletteMenu === 'language'
+        ? LOCALES.map(value => ({value, label: LOCALE_ENDONYMS[value], current: value === language}))
+        : []
+  const activeChoiceIndex = clampCommandIndex(paletteChoiceIndex, paletteChoices.length)
 
   // binary + ffmpeg init happens once per process, cached across runs
   const getInit = useCallback((): CachedInit<InitContext> => {
@@ -1065,18 +1092,40 @@ function AppContent({
   // The palette's Enter/Tab/arrows are consumed by TextInput's pre-handler;
   // only the URL field is mounted on the input screen, so the keys never
   // reach a list screen by accident.
-  const runCommand = (command: Command) => {
+  /** Close the palette without touching anything else (Esc, or after a pick). */
+  const closePalette = () => {
     setUrlInput('')
     setCommandIndex(0)
     setListIndex(0)
-    if (command.action === 'cycle-theme') {
-      cycleTheme()
+    setPaletteMenu(undefined)
+    setPaletteChoiceIndex(0)
+  }
+
+  /** Apply one option by index. Shared by Enter, a click and the arrow cursor. */
+  const applyPaletteChoice = (index: number) => {
+    const choice = paletteChoices[index]
+    if (!choice) return
+    if (paletteMenu === 'theme' && isThemeMode(choice.value)) selectTheme(choice.value)
+    else if (paletteMenu === 'language' && isLocale(choice.value)) selectLanguage(choice.value)
+    closePalette()
+  }
+
+  const runCommand = (command: Command) => {
+    // A menu command keeps the palette open and the typed input intact: the
+    // user is still inside the same decision, one level deeper.
+    if (command.menu === 'theme') {
+      setPaletteMenu('theme')
+      setPaletteChoiceIndex(Math.max(0, THEME_MODES.indexOf(theme.mode)))
       return
     }
-    if (command.action === 'cycle-language') {
-      cycleLanguage()
+    if (command.menu === 'language') {
+      setPaletteMenu('language')
+      setPaletteChoiceIndex(Math.max(0, LOCALES.indexOf(language)))
       return
     }
+    setUrlInput('')
+    setCommandIndex(0)
+    setListIndex(0)
     if (command.screen === 'history') {
       setScreen('history')
       return
@@ -1094,6 +1143,28 @@ function AppContent({
   }
   const handleInputKey = (_input: string, key: Key): boolean => {
     if (!commandMenuOpen) return false
+    // Inside a submenu the arrows move through the options, Enter picks one and
+    // Esc steps back to the command list instead of closing the palette.
+    if (paletteMenu) {
+      if (key.upArrow) {
+        setPaletteChoiceIndex(nextCommandIndex(activeChoiceIndex, -1, paletteChoices.length))
+        return true
+      }
+      if (key.downArrow) {
+        setPaletteChoiceIndex(nextCommandIndex(activeChoiceIndex, 1, paletteChoices.length))
+        return true
+      }
+      if (key.return) {
+        applyPaletteChoice(activeChoiceIndex)
+        return true
+      }
+      if (key.escape) {
+        setPaletteMenu(undefined)
+        setPaletteChoiceIndex(0)
+        return true
+      }
+      return false
+    }
     if (key.upArrow) {
       setCommandIndex(nextCommandIndex(activeCommandIndex, -1, commandMatches.length))
       return true
@@ -1108,8 +1179,7 @@ function AppContent({
       return true
     }
     if (key.escape) {
-      setUrlInput('')
-      setCommandIndex(0)
+      closePalette()
       return true
     }
     return false
@@ -1228,11 +1298,17 @@ function AppContent({
     // The footer describes the palette only: arrows, open, close. The global
     // ^c exit is not a palette action, and dropping it keeps the bar on one
     // line at 40 columns.
-    hintRows = [
-      ['↑↓', t('hint.choose', undefined, language)],
-      ['↵', t('hint.open', undefined, language)],
-      ['esc', t('hint.close', undefined, language)],
-    ]
+    hintRows = paletteMenu
+      ? [
+          ['↑↓', t('hint.move', undefined, language)],
+          ['↵', t('hint.select', undefined, language)],
+          ['esc', t('hint.back', undefined, language)],
+        ]
+      : [
+          ['↑↓', t('hint.choose', undefined, language)],
+          ['↵', t('hint.open', undefined, language)],
+          ['esc', t('hint.close', undefined, language)],
+        ]
   } else {
     if (screen === 'input' && history.length > 0) {
       hintRows = [hintRows[0]!, ['↑', t('hint.history', undefined, language)], ...hintRows.slice(1)]
@@ -1264,6 +1340,15 @@ function AppContent({
       // A1: ESC on input cancels the active run — the hint/click and the key
       // path stay in sync (the palette's own Esc only closes it)
       if (screen === 'input' && queueRef.current && !commandMenuOpen) return cancelRun
+      // the palette owns Esc while it is open: back one level, or close
+      if (screen === 'input' && commandMenuOpen) {
+        return paletteMenu
+          ? () => {
+              setPaletteMenu(undefined)
+              setPaletteChoiceIndex(0)
+            }
+          : closePalette
+      }
       if (screen === 'done') return resetToInput
       return undefined
     }
@@ -1272,6 +1357,7 @@ function AppContent({
         // with the palette open, Enter opens the highlighted command instead
         // of submitting the query as a url
         if (commandMenuOpen) {
+          if (paletteMenu) return () => applyPaletteChoice(activeChoiceIndex)
           return () => {
             const command = commandMatches[activeCommandIndex]
             if (command) runCommand(command)
@@ -1299,6 +1385,10 @@ function AppContent({
       match: '➜',
       action: () => {
         if (commandMenuOpen) {
+          if (paletteMenu) {
+            applyPaletteChoice(activeChoiceIndex)
+            return
+          }
           const command = commandMatches[activeCommandIndex]
           if (command) runCommand(command)
           return
@@ -1307,8 +1397,14 @@ function AppContent({
       },
     })
     if (commandMenuOpen) {
-      for (const command of commandMatches) {
-        clickTargets.push({match: command.name, action: () => runCommand(command)})
+      if (paletteMenu) {
+        for (const [index, choice] of paletteChoices.entries()) {
+          clickTargets.push({match: choice.label, action: () => applyPaletteChoice(index)})
+        }
+      } else {
+        for (const command of commandMatches) {
+          clickTargets.push({match: command.name, action: () => runCommand(command)})
+        }
       }
     }
   }
@@ -1416,7 +1512,12 @@ function AppContent({
           <UnderlineInput width={boxWidth} button={t('hint.download')}>
             <TextInput
               value={urlInput}
-              onChange={setUrlInput}
+              onChange={value => {
+                // Typing means "new query", so the submenu gives way to the
+                // filtered command list instead of swallowing the keystrokes.
+                if (paletteMenu) setPaletteMenu(undefined)
+                setUrlInput(value)
+              }}
               onSubmit={handleUrlSubmit}
               placeholder="https://youtube.com/watch?v=…"
               width={boxWidth - underlineButtonWidth() - 3}
@@ -1674,7 +1775,11 @@ function AppContent({
               input row or the shortcuts. */}
           {screen === 'input' && commandMenuOpen ? (
             <Box flexDirection="column" height={COMMAND_SLOT_ROWS} width={columns} alignItems="center" flexShrink={0}>
-              <CommandMenu commands={commandMatches} selectedIndex={activeCommandIndex} width={boxWidth} />
+              {paletteMenu ? (
+                <ChoiceMenu choices={paletteChoices} selectedIndex={activeChoiceIndex} width={boxWidth} />
+              ) : (
+                <CommandMenu commands={commandMatches} selectedIndex={activeCommandIndex} width={boxWidth} />
+              )}
             </Box>
           ) : (
             <Gap lines={footerGapLines(screen)} />
