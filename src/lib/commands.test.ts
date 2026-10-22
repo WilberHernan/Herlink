@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   clampCommandIndex,
   COMMANDS,
+  commands,
   isCommandQuery,
   matchCommands,
   nextCommandIndex,
@@ -87,4 +88,21 @@ test('clampCommandIndex: keeps the index inside the match list', () => {
   assert.equal(clampCommandIndex(5, 2), 1)
   assert.equal(clampCommandIndex(-3, 2), 0)
   assert.equal(clampCommandIndex(5, 0), 0, 'an empty list clamps to zero')
+})
+
+test('commands(\'en\'): the palette speaks English and keeps Spanish aliases working', () => {
+  const english = commands('en')
+  assert.deepEqual(english.map(command => command.name), ['/history', '/downloads', '/theme', '/language'])
+  assert.deepEqual(matchCommands('/t', 'en').map(command => command.name), ['/theme'])
+  assert.deepEqual(matchCommands('/l', 'en').map(command => command.name), ['/language'])
+  // muscle memory survives the switch: the Spanish token still resolves
+  assert.deepEqual(matchCommands('/tema', 'en').map(command => command.name), ['/theme'])
+  assert.deepEqual(matchCommands('/idioma', 'en').map(command => command.name), ['/language'])
+})
+
+test('commands(\'es\'): /idioma is offered next to the three original commands', () => {
+  assert.deepEqual(commands('es').map(command => command.name), ['/historial', '/descargas', '/tema', '/idioma'])
+  assert.deepEqual(matchCommands('/i').map(command => command.name), ['/idioma'])
+  const language = commands('es').find(command => command.name === '/idioma')
+  assert.equal(language?.action, 'cycle-language')
 })

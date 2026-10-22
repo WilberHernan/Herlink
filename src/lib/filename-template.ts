@@ -1,5 +1,7 @@
 import path from 'node:path'
 
+import {t} from './i18n.js'
+
 /**
  * Filename templating, the filename half of yt-dlp's `-o` (REQ-031).
  *
@@ -21,25 +23,23 @@ export const DEFAULT_AUDIO_TEMPLATE = '%(title).60s'
 export function validateFilenameTemplate(raw: string): {template: string} | {error: string} {
   const template = raw.trim()
   if (template === '') {
-    return {error: '--filename-template no puede estar vacío — usá algo como "%(title)s [%(height)sp]"' }
+    return {error: t('ft.empty')}
   }
   if (template.includes('/') || template.includes('\\')) {
-    return {
-      error: `--filename-template no puede contener "/" ni "\\": es el nombre del archivo, no una ruta (la carpeta es la de -o)`,
-    }
+    return {error: t('ft.slash')}
   }
   if (template === '.' || template === '..' || template.startsWith('..')) {
-    return {error: '--filename-template no puede ser "." ni empezar con ".."'}
+    return {error: t('ft.dot')}
   }
   if (/^[A-Za-z]:/.test(template)) {
-    return {error: '--filename-template no puede empezar con una letra de unidad (C:, D:…) — es un nombre, no una ruta'}
+    return {error: t('ft.drive')}
   }
   // NUL and the C0 controls are not representable in a filename
   if (/[\u0000-\u001f\u007f]/.test(template)) {
-    return {error: '--filename-template no puede contener caracteres de control'}
+    return {error: t('ft.control')}
   }
   if (template.length > 200) {
-    return {error: '--filename-template es demasiado largo (máximo 200 caracteres)'}
+    return {error: t('ft.long')}
   }
   return {template}
 }
@@ -53,13 +53,13 @@ export function validateFilenameTemplate(raw: string): {template: string} | {err
 export function templateWarning(template: string, kind: 'video' | 'audio'): string | undefined {
   const hasField = /%\([A-Za-z_][^)]*\)/.test(template)
   if (!hasField) {
-    return `el template "${template}" no tiene ningún campo de yt-dlp (como %(title)s), así que todas las descargas van a terminar con el mismo nombre`
+    return t('ft.warnNoField', {template})
   }
   if (/%\(ext\)/.test(template)) {
-    return 'el template ya trae %(ext)s y herlink agrega la extensión — vas a terminar con dos (archivo.mkv.mkv)'
+    return t('ft.warnExt')
   }
   if (kind === 'video' && !/%\(height\)/.test(template)) {
-    return 'el template no incluye %(height)s: si bajás el mismo video en dos resoluciones, yt-dlp va a ver un choque de nombres y no va a descargar la segunda'
+    return t('ft.warnHeight')
   }
   return undefined
 }

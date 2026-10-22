@@ -5,7 +5,7 @@ A terminal downloader for yt-dlp — paste a link, pick a format, get the file.
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue?style=flat-square)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 [![Status: beta](https://img.shields.io/badge/status-beta-orange?style=flat-square)](#project-status)
-[![Tests: 312](https://img.shields.io/badge/tests-312%20passing-brightgreen?style=flat-square)](#development)
+[![Tests: 398](https://img.shields.io/badge/tests-398%20passing-brightgreen?style=flat-square)](#development)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Termux-lightgrey?style=flat-square)](#installation)
 
 <img src="img/Screenshot_20260816_164457_Termux.jpg" alt="Herlink download screen" style="border-radius: 4px; border: 1px solid #e0e0e0; padding: 4px; max-width: 100%; height: auto; display: block; margin: 0 auto;">
@@ -36,7 +36,7 @@ parallel queue, it survives flaky networks, and it tells you what actually went 
 
 ## Project status
 
-**Herlink is in beta.** The core is stable and covered by 312 tests; the newer surfaces are
+**Herlink is in beta.** The core is stable and covered by 398 tests; the newer surfaces are
 labelled below so you know what you are testing.
 
 | Area | State | Notes |
@@ -53,7 +53,7 @@ labelled below so you know what you are testing.
 | `aria2c` external downloader | **Experimental** | Works, but **kills the live progress bar** |
 | Windows | **Not first-class** | Not part of the tested matrix |
 
-There is no CI pipeline yet. The 312 tests are real and they pass, but they run locally
+There is no CI pipeline yet. The 398 tests are real and they pass, but they run locally
 (`npm test`) — treat the badge as a statement about the code, not about automated enforcement.
 
 ---
@@ -188,6 +188,7 @@ Only flags that exist. Nothing here is aspirational.
 | `-o <dir>` | Destination directory. Default: `~/Downloads` (`~/storage/shared/Download/Downlink` on Termux) |
 | `--file <path>` | Read URLs from a file, one per line |
 | `--theme <auto\|light\|dark>` | Start with a given theme. `auto` is warm by day, dark by night |
+| `--lang <es\|en>` | Interface language. Overrides the saved setting (default: `es`) |
 
 ### Authentication
 
@@ -263,6 +264,23 @@ Set a default in `~/.config/herlink/config.json`:
 ```
 
 The flag always wins over the file, and the file is only read when the flag is absent.
+
+### Interface language
+
+The interface ships in Spanish (the default) and English. Switch it in the palette — `/idioma`
+when the app is in Spanish, `/language` when it is in English — and the choice is saved to
+`config.json`:
+
+```json
+{ "language": "en" }
+```
+
+`--lang <es|en>` overrides it for a single run. The saved value is not refreshed from `LANG`
+or `LC_ALL`: herlink keeps starting in the language you chose, even when the terminal locale
+says otherwise.
+
+Switching in the palette permanently changes the interface, so a typo in `--lang` never
+saves anything — it fails at parse time and names the two accepted values.
 
 ### Passing extra yt-dlp arguments
 
@@ -349,7 +367,7 @@ use. `auto` is a warm palette by day and black by night.
   naming the fix.
 - **Cancel is quiet.** A cancelled download is not an error, its `.part` is kept so the next
   `--continue` resumes it, and nothing red flashes on screen.
-- **A test suite that tests behaviour**, not implementation: 312 tests over the argv builders,
+- **A test suite that tests behaviour**, not implementation: 398 tests over the argv builders,
   the queue, the state machine and the failure paths.
 
 ---
@@ -367,7 +385,7 @@ Stated plainly, because a tool you trust is one that tells you where it breaks.
   proof-of-origin token.
 - **Windows is not a first-class target.** It is not in the tested matrix. The clipboard has a
   PowerShell backend, but nothing beyond that is verified.
-- **No CI.** 312 tests, all passing, all run by hand.
+- **No CI.** 398 tests, all passing, all run by hand.
 - **`--arg` can still surprise you.** The blocklist covers the options that would silently break
   herlink's own behaviour, but it is a list, not a sandbox. `--exec` is deliberately allowed.
 - **SponsorBlock needs ffmpeg and only works on YouTube.** Without ffmpeg the flags are dropped
@@ -382,12 +400,13 @@ Stated plainly, because a tool you trust is one that tells you where it breaks.
 | Path | Holds |
 | --- | --- |
 | `~/.config/herlink/config.json` | Persistent settings. Currently `filenameTemplate` |
+| `~/.config/herlink/config.json` | Saved settings: `filenameTemplate`, `language`, Cobalt token |
 | `~/.config/herlink/templates.json` | Named yt-dlp argument lists |
 | `~/.config/herlink/history.json` | Last 50 URLs, for <kbd>↑</kbd> recall |
 | `~/.herlink/bin/yt-dlp` | The self-managed binary |
 | `~/.herlink/archive.txt` | yt-dlp download archive, unless you point `--download-archive` elsewhere |
 
-All four are optional: a missing file is a normal state, not an error. Malformed content *is*
+All five are optional: a missing file is a normal state, not an error. Malformed content *is*
 reported, with the file named, because silently ignoring a broken config is how a tool ends up
 looking like it "does nothing".
 
@@ -397,7 +416,7 @@ looking like it "does nothing".
 
 ```sh
 npm install
-npm test          # 312 tests, node:test through tsx
+npm test          # 398 tests, node:test through tsx
 npm run typecheck # tsc --noEmit
 npm run build     # tsup → dist/cli.js
 npm run dev       # watch mode

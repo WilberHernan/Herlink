@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import {
-  TERMUX_STORAGE_HINT,
+  termuxStorageHint,
   acquireWakeLock,
   commandWorks,
   isSharedStorageDir,
@@ -96,7 +96,7 @@ test('resolveOutDir() falls back to ~/Downloads and hints when shared storage is
   try {
     assert.deepEqual(await resolveOutDir(base), {
       dir: path.join(base, 'Downloads'),
-      hint: TERMUX_STORAGE_HINT,
+      hint: termuxStorageHint(),
     })
   } finally {
     restore()

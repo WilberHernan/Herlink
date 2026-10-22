@@ -15,6 +15,8 @@ import {TextInput} from './components/text-input.js'
 import {UnderlineInput, underlineButtonWidth} from './components/underline-input.js'
 import {clickTargetAt, findFrameRow, frameRowSpan, type ClickTarget} from './lib/click-map.js'
 import {clampCommandIndex, isCommandQuery, matchCommands, nextCommandIndex, type Command} from './lib/commands.js'
+import {saveConfig} from './lib/config.js'
+import {getActiveLocale, hints, localeName, setActiveLocale, t, type Locale} from './lib/i18n.js'
 import {formatDownloadRow, listDownloads, type DownloadFile} from './lib/downloads.js'
 import {formatBytes, formatDuration, formatSpeed, shortenPath, truncate, wrapText} from './lib/format.js'
 import {addToHistory, loadHistory} from './lib/history.js'
@@ -45,8 +47,6 @@ import {
   type FfmpegStatus,
   type VideoInfo,
 } from './lib/ytdlp.js'
-
-const ACTION_LABEL = 'descargar'
 
 // SelectInput sentinel values for the playlist options (REQ-018): multiple
 // playlist choices map to negative values -(i + 1) for index i (so -1, -2, ...),
@@ -202,7 +202,7 @@ export function downloadMeta(progress: DownloadProgress): string {
   // keeps its own contract for the cell that wants the blank.
   const downloaded = formatBytes(progress.downloadedBytes) || '0 B'
   const bytes = progress.totalBytes
-    ? `${downloaded} de ${formatBytes(progress.totalBytes)}`
+    ? `${downloaded} ${t('ui.of')} ${formatBytes(progress.totalBytes)}`
     : formatBytes(progress.downloadedBytes)
   // Which segments get a fixed slot, and why. The speed is short and bounded,
   // so padding it holds its `·` on one column. The byte count is NOT padded:
@@ -258,26 +258,32 @@ export type DoneSummary = {heading: string; sub: string; errors: string[]}
  * plural; cancelled → ✗ Cancelado with kept-files or none. Every failed item's
  * error is surfaced, never only errors[0] (REQ-par-016).
  */
-export function doneSummary(done: DoneInfo): DoneSummary {
+export function doneSummary(done: DoneInfo, locale: Locale = getActiveLocale()): DoneSummary {
   const {filepaths, errors, cancelled} = done
   if (cancelled) {
     return {
-      heading: '✗ Cancelado',
-      sub: filepaths.length > 0 ? 'Se guardaron los archivos ya descargados:' : 'No se descargó ningún archivo',
+      heading: t('done.cancelledHeading', undefined, locale),
+      sub:
+        filepaths.length > 0
+          ? t('done.cancelledKept', undefined, locale)
+          : t('done.cancelledNone', undefined, locale),
       errors: [...errors],
     }
   }
   if (errors.length > 0) {
     const partial = filepaths.length > 0
     return {
-      heading: partial ? '✗ Descarga parcial' : '✗ No se pudo descargar',
-      sub: partial ? 'Se guardaron los archivos que sí se descargaron, pero hubo errores:' : 'No se descargó ningún archivo:',
+      heading: t(partial ? 'done.partialHeading' : 'done.failedHeading', undefined, locale),
+      sub: t(partial ? 'done.partialKept' : 'done.partialNone', undefined, locale),
       errors: [...errors],
     }
   }
   return {
-    heading: filepaths.length > 1 ? `✓ Descargados ${filepaths.length} archivos` : '✓ Descargado',
-    sub: filepaths.length > 1 ? 'Están en:' : 'Tu archivo está en:',
+    heading:
+      filepaths.length > 1
+        ? t('done.okHeadingMany', {count: filepaths.length}, locale)
+        : t('done.okHeadingOne', undefined, locale),
+    sub: t(filepaths.length > 1 ? 'done.okSubMany' : 'done.okSubOne', undefined, locale),
     errors: [...errors],
   }
 }
@@ -448,66 +454,30 @@ export function restoreAfterRejectedSubmit(current: string, rejectedValue: strin
 }
 
 /** Short label per item status on the downloads screen (D4, REQ-par-006). */
-const STATUS_LABEL: Record<ItemStateStatus, string> = {
-  queued: 'en cola',
-  probing: 'cargando…',
-  picking: 'eligiendo formato…',
-  downloading: 'descargando…',
-  processing: 'Convirtiendo…',
-  refreshing: 'reintentando…',
-  'audio-fallback': 'bajando solo audio…',
-  done: '✓',
-  error: '✗',
-  cancelled: '✗ Cancelado',
+const STATUS_KEY: Record<ItemStateStatus, Parameters<typeof t>[0] | undefined> = {
+  queued: 'status.queued',
+  probing: 'status.probing',
+  picking: 'status.picking',
+  downloading: 'status.downloading',
+  processing: 'status.processing',
+  refreshing: 'status.refreshing',
+  'audio-fallback': 'status.audioFallback',
+  done: undefined,
+  error: undefined,
+  cancelled: 'status.cancelled',
+}
+
+const STATUS_GLYPH: Partial<Record<ItemStateStatus, string>> = {done: '✓', error: '✗'}
+
+export function statusLabel(status: ItemStateStatus, locale: Locale = getActiveLocale()): string {
+  const key = STATUS_KEY[status]
+  return key ? t(key, undefined, locale) : (STATUS_GLYPH[status] ?? '')
 }
 
 // Exported for its test: the hint rows are user-facing copy, and they drifted
 // once already (REQ-042). A render test cannot reach the picker without a full
 // yt-dlp init, and copy that no test can see is copy that rots again.
-export const HINTS: Record<Screen, Array<[string, string]>> = {
-  // F5: esc on input is not unconditional — it only cancels a run that is
-  // still going (A1), so it is injected at render time, not listed here.
-  input: [
-    ['↵', 'descargar'],
-    ['^c', 'salir'],
-  ],
-  picker: [
-    // REQ-042: the arrows alone. jk does the same thing, and listing both made
-    // a two-key shortcut look like the primary one.
-    ['↑↓', 'elegir'],
-    // REQ-042: no 1-9 entry. ScrollableList maps those digits onto the visible
-    // window, so the range also lies whenever fewer than nine rows exist. The
-    // keys keep working — they are simply not advertised, and a user who tries
-    // one finds out immediately.
-    ['↵', 'descargar'],
-    ['esc', 'cancelar'],
-    ['^c', 'salir'],
-  ],
-  downloads: [
-    ['↵', 'volver al input'],
-    // REQ-par-023: cancelAll aborts EVERY item. The picker says a plain
-    // "cancelar" because it is item-scoped (cancelPendingPick), so the two labels
-    // must not read alike or a user dropping one bad link loses the whole queue.
-    ['esc', 'cancelar todo'],
-    ['^c', 'salir'],
-  ],
-  done: [
-    ['↵', 'volver'],
-    // F5: esc on done already ran resetToInput; it was just never advertised
-    ['esc', 'volver'],
-    ['^c', 'salir'],
-  ],
-  history: [
-    ['↵', 'usar'],
-    ['esc', 'volver'],
-    ['^c', 'salir'],
-  ],
-  files: [
-    ['↑↓', 'mover'],
-    ['esc', 'volver'],
-    ['^c', 'salir'],
-  ],
-}
+export const HINTS: Record<Screen, Array<[string, string]>> = hints('es')
 
 // everything the first submit needs before a queue can exist (D9)
 // outDir is resolved here too (Termux shared-storage is async) so the queue
@@ -517,6 +487,7 @@ type CachedInit<T> = ReturnType<typeof createCachedInit<T>>
 
 type AppProps = {
   initialUrls?: string[]
+  initialLanguage?: Locale
   clipboardUrl?: string
   initialThemeMode?: ThemeMode
   outDirOverride?: string
@@ -542,15 +513,27 @@ type AppProps = {
   onOutcome: (outcome: Outcome) => void
 }
 
-export function App({initialThemeMode = 'auto', ...props}: AppProps) {
+export function App({initialThemeMode = 'auto', initialLanguage, ...props}: AppProps) {
   const [themeMode, setThemeMode] = useState(initialThemeMode)
   const cycleTheme = useCallback(() => {
     setThemeMode(nextThemeMode)
   }, [])
+  const [language, setLanguage] = useState<Locale>(initialLanguage ?? getActiveLocale())
+  // The palette toggle updates the process locale AND the persisted config, so
+  // the lib layer (yt-dlp warnings, queue errors) speaks the same language as
+  // the interface without threading a locale through every call.
+  const cycleLanguage = useCallback(() => {
+    setLanguage(prev => {
+      const next: Locale = prev === 'es' ? 'en' : 'es'
+      setActiveLocale(next)
+      void saveConfig({language: next})
+      return next
+    })
+  }, [])
 
   return (
     <ThemeProvider mode={themeMode}>
-      <AppContent {...props} cycleTheme={cycleTheme} />
+      <AppContent {...props} cycleTheme={cycleTheme} cycleLanguage={cycleLanguage} language={language} />
     </ThemeProvider>
   )
 }
@@ -624,7 +607,7 @@ export function DoneBlock({doneInfo, termRows}: {doneInfo: DoneInfo; termRows: n
                 {shortenPath(filepath, os.homedir(), 60)}
               </Text>
             ))}
-            {hidden > 0 ? <Text color={theme.muted}>+{hidden} más — revisá la carpeta de descargas</Text> : null}
+            {hidden > 0 ? <Text color={theme.muted}>{t('ui.moreFiles', {count: hidden})}</Text> : null}
           </>
         )
       })()}
@@ -665,6 +648,8 @@ function AppContent({
   extraArgs,
   onOutcome,
   cycleTheme,
+  cycleLanguage,
+  language,
 }: {
   initialUrls?: string[]
   clipboardUrl?: string
@@ -690,6 +675,8 @@ function AppContent({
   extraArgs?: string[]
   onOutcome: (outcome: Outcome) => void
   cycleTheme: () => void
+  cycleLanguage: () => void
+  language: Locale
 }) {
   const theme = useTheme()
   const {exit} = useApp()
@@ -770,9 +757,15 @@ function AppContent({
   const commandMenuOpen = isCommandQuery(urlInput)
   // The theme command reports the live mode, so removing the footer hint does
   // not hide which palette is active.
-  const commandMatches = matchCommands(urlInput).map(command =>
-    command.action === 'cycle-theme' ? {...command, description: `tema actual: ${theme.mode}`} : command,
-  )
+  const commandMatches = matchCommands(urlInput, language).map(command => {
+    if (command.action === 'cycle-theme') {
+      return {...command, description: t('cmd.themeCurrent', {mode: theme.mode}, language)}
+    }
+    if (command.action === 'cycle-language') {
+      return {...command, description: t('cmd.languageCurrent', {language: localeName(language)}, language)}
+    }
+    return command
+  })
   const activeCommandIndex = clampCommandIndex(commandIndex, commandMatches.length)
 
   // binary + ffmpeg init happens once per process, cached across runs
@@ -1080,6 +1073,10 @@ function AppContent({
       cycleTheme()
       return
     }
+    if (command.action === 'cycle-language') {
+      cycleLanguage()
+      return
+    }
     if (command.screen === 'history') {
       setScreen('history')
       return
@@ -1151,8 +1148,8 @@ function AppContent({
     const tokens = value.trim().split(/\s+/).filter(Boolean)
     const invalid = tokens.filter(t => !isProbablyUrl(t))
     if (urls.length === 0) {
-      if (invalid.length > 0) setWarning(`Se ignoraron ${invalid.length} enlaces inválidos: ${invalid.join(', ')}`)
-      else setWarning('Eso no parece un enlace — pega una url completa')
+      if (invalid.length > 0) setWarning(t('ui.invalidLinks', {count: invalid.length, list: invalid.join(', ')}))
+      else setWarning(t('ui.notALink'))
       return
     }
     // clear immediately: a stale value can never ride along on the next paste
@@ -1164,7 +1161,7 @@ function AppContent({
     // set AFTER startItems on purpose: startItems opens with setWarning(undefined),
     // so anything set before it is wiped. One call, at the end, is the only place
     // the "N invalid links were dropped" notice can survive (REQ-par-001).
-    if (invalid.length > 0) setWarning(`Se ignoraron ${invalid.length} enlaces inválidos: ${invalid.join(', ')}`)
+    if (invalid.length > 0) setWarning(t('ui.invalidLinks', {count: invalid.length, list: invalid.join(', ')}))
   }
 
   const clipboardOffered = Boolean(clipboardUrl) && urlInput === ''
@@ -1224,33 +1221,35 @@ function AppContent({
 
   // The theme lives in the palette now (/tema); the footer no longer carries a
   // theme key, so the shortcut is gone rather than merely hidden.
-  let hints: Array<[string, string]> = [...HINTS[screen]]
+  let hintRows: Array<[string, string]> = [...hints(language)[screen]]
   // While the palette is open the footer describes the palette only: history
   // recall and run-cancel cannot be reached from it, so their hints would lie.
   if (screen === 'input' && commandMenuOpen) {
     // The footer describes the palette only: arrows, open, close. The global
     // ^c exit is not a palette action, and dropping it keeps the bar on one
     // line at 40 columns.
-    hints = [
-      ['↑↓', 'elegir'],
-      ['↵', 'abrir'],
-      ['esc', 'cerrar'],
+    hintRows = [
+      ['↑↓', t('hint.choose', undefined, language)],
+      ['↵', t('hint.open', undefined, language)],
+      ['esc', t('hint.close', undefined, language)],
     ]
   } else {
     if (screen === 'input' && history.length > 0) {
-      hints = [hints[0]!, ['↑', 'historial'], ...hints.slice(1)]
+      hintRows = [hintRows[0]!, ['↑', t('hint.history', undefined, language)], ...hintRows.slice(1)]
     }
     // F5: A1 already made esc on input cancel a live run, but the hint was never
     // shown — advertising it only while a queue exists keeps the promise honest
     // (with nothing running, esc does nothing on this screen)
     if (screen === 'input' && queueRef.current) {
-      hints = [...hints.slice(0, -1), ['esc', 'cancelar corrida'], hints.at(-1)!]
+      hintRows = [...hintRows.slice(0, -1), ['esc', t('hint.cancelRun', undefined, language)], hintRows.at(-1)!]
     }
   }
   // B7: while a probe is active ↵ does nothing — say so instead of promising a
   // return to input that can't happen yet
   if (screen === 'downloads' && hasActiveProbe) {
-    hints = hints.map(([key, label]) => (key === '↵' ? ([key, 'espere…'] as [string, string]) : [key, label]))
+    hintRows = hintRows.map(([key, label]) =>
+      key === '↵' ? ([key, t('hint.wait', undefined, language)] as [string, string]) : [key, label],
+    )
   }
 
   // Anything a mouse user would expect to press is clickable. Targets are
@@ -1322,7 +1321,7 @@ function AppContent({
     }
   }
   // done screen: no visible action — Enter returns to the start (see HINTS + useInput)
-  for (const [key, label] of hints) {
+  for (const [key, label] of hintRows) {
     const action = hintAction(key)
     if (action) clickTargets.push({match: `${key} ${label}`, action})
   }
@@ -1389,8 +1388,8 @@ function AppContent({
     <FullScreen>
       {columns < 40 ? (
         <Box flexDirection="column" alignItems="center">
-          <Text color={theme.warning}>⚠ terminal demasiado angosta ({columns} columnas)</Text>
-          <Text color={theme.muted}>herlink necesita al menos 40 columnas — ampliá la ventana</Text>
+          <Text color={theme.warning}>{t('ui.narrowTitle', {columns})}</Text>
+          <Text color={theme.muted}>{t('ui.narrowBody')}</Text>
         </Box>
       ) : (
       <>
@@ -1405,8 +1404,8 @@ function AppContent({
       {!isListScreen(screen) && (
         <>
           <Box flexDirection="column" alignItems="center">
-            <Text color={theme.muted}>una terminal que no promete nada.</Text>
-            <Text color={theme.muted}>solo ofrece un lugar donde lo fugaz puede quedarse un poco más.</Text>
+            <Text color={theme.muted}>{t('ui.tagline1')}</Text>
+            <Text color={theme.muted}>{t('ui.tagline2')}</Text>
           </Box>
           <Gap lines={3} />
         </>
@@ -1414,7 +1413,7 @@ function AppContent({
 
       {screen === 'input' && (
         <Box flexDirection="column" alignItems="center">
-          <UnderlineInput width={boxWidth} button={ACTION_LABEL}>
+          <UnderlineInput width={boxWidth} button={t('hint.download')}>
             <TextInput
               value={urlInput}
               onChange={setUrlInput}
@@ -1433,9 +1432,9 @@ function AppContent({
           {warning ? (
             <Text color={theme.warning}>✗ {warning}</Text>
           ) : clipboardOffered ? (
-            <Text color={theme.muted}>Hay un enlace en tu portapapeles — ⇥ para pegarlo</Text>
+            <Text color={theme.muted}>{t('ui.clipboardOffered')}</Text>
           ) : clipboardAccepted ? (
-            <Text color={theme.muted}>desde tu portapapeles — ↵ para descargarlo</Text>
+            <Text color={theme.muted}>{t('ui.clipboardAccepted')}</Text>
           ) : null}
           {/* REQ-par-025: cancelPendingPick sets stayOnInputRef so onAllDone never
               yanks the user to a done screen — but the run KEEPS GOING, and when
@@ -1464,12 +1463,12 @@ function AppContent({
             ))}
             <Gap />
             <Text color={theme.muted}>
-              ▸ {pickerPlatform?.label ?? 'enlace'}
+              ▸ {pickerPlatform?.label ?? t('ui.link')}
               {pickerInfo.duration ? ` · ${formatDuration(pickerInfo.duration)}` : ''}
               {pickerInfo.uploader ? ` · ${pickerInfo.uploader}` : ''}
             </Text>
           </Box>
-          <Panel title="Formato" width={pickerPanelWidth}>
+          <Panel title={t('ui.format')} width={pickerPanelWidth}>
             {/* the format list scrolls linearly past this many rows (wheel + j/k) —
                 ScrollableList is controlled; the wheel bumps pickerActiveIndex */}
             <ScrollableList
@@ -1588,7 +1587,7 @@ function AppContent({
                       </Box>
                       <Gap />
                       <Box justifyContent="center">
-                        <Text color={theme.muted}>{STATUS_LABEL.processing}</Text>
+                        <Text color={theme.muted}>{statusLabel(item.status)}</Text>
                       </Box>
                     </Box>
                   ) : PROGRESS_STATUSES.includes(item.status) ? (
@@ -1607,7 +1606,7 @@ function AppContent({
                     <Box justifyContent="space-between">
                       <Text color={theme.muted}>{truncate(item.url, downloadTitleMax)}</Text>
                       <Text bold color={rowColor(item.status)}>
-                        {STATUS_LABEL[item.status]}
+                        {statusLabel(item.status)}
                       </Text>
                     </Box>
                   )}
@@ -1616,7 +1615,7 @@ function AppContent({
               {queuedCount > 0 && (
                 <>
                   <Gap lines={1} />
-                  <Text color={theme.muted}>{queuedCount} en cola</Text>
+                  <Text color={theme.muted}>{t('ui.queued', {count: queuedCount})}</Text>
                 </>
               )}
             </>
@@ -1626,8 +1625,8 @@ function AppContent({
 
       {screen === 'history' && (
         <ListScreen
-          title="Historial"
-          subtitle={truncate('URLs utilizadas recientemente', listWidth - 2)}
+          title={t('ui.historyTitle')}
+          subtitle={truncate(t('ui.historySubtitle'), listWidth - 2)}
           items={history.map((url, index) => ({key: url, value: index, label: truncate(url, listWidth - 2)}))}
           selectedIndex={listIndex}
           onActiveIndexChange={setListIndex}
@@ -1635,7 +1634,7 @@ function AppContent({
             setUrlInput(history[item.value] ?? '')
             setScreen('input')
           }}
-          emptyText="El historial está vacío."
+          emptyText={t('ui.historyEmpty')}
           termRows={termRows}
           width={listWidth}
           compactHeader={usesCompactHeader(screen, termRows)}
@@ -1644,7 +1643,7 @@ function AppContent({
 
       {screen === 'files' && (
         <ListScreen
-          title="Descargas"
+          title={t('ui.filesTitle')}
           subtitle={shortenPath(filesDir, os.homedir(), listWidth - 2)}
           items={files.map((file, index) => ({
             key: file.path,
@@ -1653,7 +1652,7 @@ function AppContent({
           }))}
           selectedIndex={listIndex}
           onActiveIndexChange={setListIndex}
-          emptyText="La carpeta no contiene videos ni audios."
+          emptyText={t('ui.filesEmpty')}
           termRows={termRows}
           width={listWidth}
           compactHeader={usesCompactHeader(screen, termRows)}
@@ -1662,7 +1661,7 @@ function AppContent({
 
       {screen === 'done' && doneInfo ? <DoneBlock doneInfo={doneInfo} termRows={termRows} /> : null}
 
-      {hints.length > 0 ? (
+      {hintRows.length > 0 ? (
         <>
           {/* REQ-par-029 put this at 0 on done, reasoning that the block already
               grows into the air. It does not: flexGrow only hands a child what
@@ -1680,7 +1679,7 @@ function AppContent({
           ) : (
             <Gap lines={footerGapLines(screen)} />
           )}
-          <Shortcuts items={hints} />
+          <Shortcuts items={hintRows} />
         </>
       ) : null}
       </>

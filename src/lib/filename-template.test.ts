@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import {configFilePath, loadConfig} from './config.js'
+import {setActiveLocale} from './i18n.js'
 import {
   DEFAULT_AUDIO_TEMPLATE,
   DEFAULT_VIDEO_TEMPLATE,
@@ -111,5 +112,20 @@ test('config.json is read for filenameTemplate, and malformed content surfaces (
     } finally {
       h.restore()
     }
+  }
+})
+
+test('invalid templates are rejected in the active locale', () => {
+  setActiveLocale('en')
+  try {
+    const empty = validateFilenameTemplate('   ')
+    assert.ok('error' in empty)
+    assert.match(empty.error, /cannot be empty/)
+    const slash = validateFilenameTemplate('a/b')
+    assert.ok('error' in slash)
+    assert.match(slash.error, /cannot contain "\/"/)
+    assert.match(templateWarning('nothing', 'video')!, /no yt-dlp field/)
+  } finally {
+    setActiveLocale('es')
   }
 })

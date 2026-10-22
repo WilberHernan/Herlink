@@ -2,7 +2,8 @@
 
 Herlink is a terminal video downloader for YouTube, X, Instagram, TikTok and
 1,600+ sites, built on yt-dlp. Node.js, TypeScript, Ink/React, bundled with
-tsup. The interface is Spanish; everything else is English.
+tsup. The interface ships in Spanish (default) and English; code, comments, tests
+and documentation are English.
 
 ## Commands
 
@@ -67,8 +68,10 @@ Bad:
 
 - TypeScript strict. Follow the patterns already in `src/`; do not introduce a
   second way to do the same thing.
-- Identifiers, comments, tests, and documentation are English. User-facing
-  interface copy keeps the product's Spanish (rioplatense) voice.
+- Identifiers, comments, tests, and documentation are English.
+- User-facing copy lives in `src/lib/i18n.ts`, one key per locale. Spanish is the
+  product's voice (rioplatense) and the default; English must read naturally, not
+  as a literal translation. Never hardcode interface copy at a call site.
 - Prefer small, named functions over clever expressions. Comments explain why,
   not what.
 - Do not leave `TODO`, `FIXME`, dead code, or commented-out code.

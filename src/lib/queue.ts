@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises'
+import {t} from './i18n.js'
 import {
   audioChoice,
   audioFallbackChoice,
@@ -190,7 +191,7 @@ export async function runItem(
   }
   if (choice === 'pick') {
     // TTY-deferred — the app resolves the pick before calling runQueue (T5)
-    errors.push(`“${item.url}”: el selector interactivo no está disponible en este modo`)
+    errors.push(t('queue.pickUnavailable', {url: item.url}))
     return {filepaths, errors, cancelled}
   }
   const handlers: DownloadHandlers = {
@@ -202,12 +203,12 @@ export async function runItem(
     // extraction per entry. The option carries its own args — a per-entry
     // selector (360p or capped MAX) that yt-dlp re-evaluates for each video.
     if (!isPlaylistInfo(info)) {
-      errors.push(`“${item.url}”: no se pudo detectar una playlist`)
+      errors.push(t('queue.playlistMissing', {url: item.url}))
       return {filepaths, errors, cancelled}
     }
     const count = coercedPlaylistCount(info)
     if (count === 0) {
-      errors.push(`“${item.url}”: la playlist no tiene videos`)
+      errors.push(t('queue.playlistEmpty', {url: item.url}))
       return {filepaths, errors, cancelled}
     }
     // Per-entry quality: the option's own args carry a per-entry selector that
@@ -219,7 +220,7 @@ export async function runItem(
         ? choice
         : {
             kind: 'video',
-            label: 'máxima por entrada',
+            label: t('queue.maxPerEntry'),
             args: ['-f', 'bv*[height<=1080]+ba/b[height<=1080]/b', '--merge-output-format', 'mp4'],
             playlist: true,
           }

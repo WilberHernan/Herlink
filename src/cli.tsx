@@ -9,97 +9,26 @@ import {runScriptable} from './lib/queue.js'
 import {acquireWakeLock, isTermux, releaseWakeLock, resolveOutDir} from './lib/termux.js'
 import {effectiveNoUpdate, ensureYtDlp, findAria2c, isBundledBinary, maybeSelfUpdate} from './lib/ytdlp.js'
 import {configFilePath} from './lib/config.js'
-import {
-  SPONSORBLOCK_CATEGORIES,
-  SPONSORBLOCK_MARK_DEFAULT as SB_MARK_DEFAULT,
-  SPONSORBLOCK_REMOVE_DEFAULT as SB_REMOVE_DEFAULT,
-} from './lib/sponsorblock.js'
+import {helpText} from './lib/help.js'
+import {setActiveLocale, t} from './lib/i18n.js'
 
 // read at runtime from the shipped package.json so npm version bumps
 // can't drift from a hardcoded constant
 const VERSION: string = createRequire(import.meta.url)('../package.json').version
 
-const HELP = `
-  herlink
-
-  Uso
-    $ herlink [url...]
-
-  Ejemplos
-    $ herlink https://youtu.be/dQw4w9WgXcQ
-    $ herlink https://x.com/user/status/123456
-    $ herlink https://youtube.com/playlist?list=... --best
-    $ herlink --file urls.txt
-    $ herlink                 (pide una url)
-
-  Opciones
-    --theme <modo>    usa auto, light o dark en esta ejecución
-    --best            baja la mejor calidad sin interactividad (cada url)
-    --mp3             baja solo el audio (mp3) sin interactividad
-    -o <directorio>   carpeta de destino (reemplaza ~/Downloads)
-    --continue        reanuda descargas parciales (.part)
-    --cookies <archivo>  cookies Netscape para sitios que piden sesión
-    --cookies-from-browser <navegador>  usa cookies del navegador (ej. chrome, firefox)
-    --subs [idiomas]  baja subtítulos (--subs=es,en; vacío = todos)
-    --embed-metadata  incrusta título, miniatura y metadatos (requiere ffmpeg)
-    --no-embed-metadata  no incrustar metadata ni carátula (activo por defecto)
-    --no-update       no auto-actualizar yt-dlp en esta ejecución
-    --retries <n>     reintentos de descarga (def. 10)
-    --fragment-retries <n>  reintentos de fragmentos (def. 10)
-    --retry-sleep <val>     espera entre reintentos (def. 1, ej. fragment:exp=1:20)
-    --socket-timeout <n>    timeout de socket en segundos (def. 30)
-    --download-archive <archivo>  archivo de registro para evitar re-descargas (def. ~/.herlink/archive.txt)
-    --break-on-existing     detiene la cola si el archivo ya existe en el archive (requiere --download-archive)
-    --sponsorblock-remove [categorías] SponsorBlock: corta tramos del video (def. ${SB_REMOVE_DEFAULT})
-    --sponsorblock-mark [categorías]   SponsorBlock: marca los tramos como capítulos (def. ${SB_MARK_DEFAULT})
-    --file <archivo>  lee urls desde un archivo (una por línea)
-    --filename-template <patrón>  nombre del archivo, sin la extensión
-                        (def. "%(title).60s [%(height)sp]"). También se puede
-                        guardar en ~/.config/herlink/config.json
-    --embed-metadata / --no-embed-metadata   metadatos DENTRO del archivo (por default)
-    --embed-thumbnail / --no-embed-thumbnail  portada DENTRO del archivo, nunca un .jpg suelto
-                        (en mp3 va como frame APIC, en mp4 como cover)
-    --embed-subs / --no-embed-subs          subtítulos dentro del archivo.
-                        Solo video: un mp3 no tiene pista de subtítulos, así que
-                        en audio se guardan como archivo aparte y se te avisa
-    --aria2c         descarga con aria2c (más rápido en archivos grandes).
-                        OJO: sin barra de progreso en vivo, el avance aparece al final
-    --arg <opción>     pasa una opción extra a yt-dlp (repetible)
-    --template <nombre> aplica un template de ~/.config/herlink/templates.json
-    --list-templates   lista los templates disponibles y sale
-    --show-config      muestra la configuración en uso y sale
-    -h, --help        muestra esta ayuda
-    -v, --version     muestra la versión
-
-  Las descargas se guardan en ~/Downloads (~/storage/shared/Download/Downlink en Termux).
-  Impulsado por yt-dlp — YouTube, X, Instagram, TikTok y más de 1600 sitios.
-
-  SponsorBlock (solo YouTube, requiere ffmpeg)
-    categorías: ${Object.entries(SPONSORBLOCK_CATEGORIES)
-      .map(([key, label]) => `${key} (${label})`)
-      .join(', ')}
-    Ejemplos
-    $ herlink <url> --sponsorblock-remove sponsor,intro
-    $ herlink <url> --sponsorblock-remove                 #SponsorBlock: todo menos "ramble"
-    $ herlink <url> --sponsorblock-mark all               #solo capítulos, sin cortar
-
-  Templates y opciones extra
-    --arg pasa una opción cruda a yt-dlp, tal cual. Ej: --arg --user-agent "Mozilla/5.0"
-    --template aplica una lista guardada. Crea ~/.config/herlink/templates.json:
-      { "solo-audio": ["-f", "bestaudio", "--extract-audio"] }
-    --list-templates muestra los que tenés.
-    Los templates se aplican antes que --arg, así que un --arg pisa al template.
-`
 
 const args = await parseArgs(process.argv.slice(2))
+// parseArgs already set the active locale for its own errors; re-assert it here
+// so the lib layer and the TUI speak the language --lang/config asked for.
+setActiveLocale(args.language)
 
 if (args.error) {
-  console.error(`herlink: ${args.error}\nPrueba con “herlink --help” para ver el uso.`)
+  console.error(`herlink: ${args.error}\n${t('cli.helpHint')}`)
   process.exit(1)
 }
 
 if (args.help) {
-  console.log(HELP)
+  console.log(helpText(args.language))
   process.exit(0)
 }
 
@@ -124,7 +53,7 @@ if (args.config) {
   console.log(
     shown
       ? `filenameTemplate\t${shown}\t(${args.filenameTemplateSource ?? configFilePath()})`
-      : 'filenameTemplate\t(no definido — se usa el nombre por default)',
+      : t('cli.defaultName'),
   )
   process.exit(0)
 }
@@ -190,7 +119,7 @@ if (args.scriptable) {
 // choiceFor promise no terminal could ever resolve.
 if (!process.stdin.isTTY && !args.scriptable) {
   console.error(
-    'herlink: no hay terminal interactiva — agregá --best (video, mejor calidad) o --mp3 (solo audio) para ejecutar sin interfaz.',
+    `herlink: ${t('cli.noTty')}`,
   )
   process.exit(1)
 }
@@ -219,6 +148,7 @@ if (isTTY) {
 let outcome: Outcome = {}
 const {waitUntilExit, rerender} = render(
   <App
+    initialLanguage={args.language}
     initialUrls={args.urls}
     clipboardUrl={clipboardUrl}
     initialThemeMode={initialThemeMode}
@@ -262,6 +192,7 @@ setTimeout(() => {
       // the running queue state survives the prop refresh
       rerender(
         <App
+          initialLanguage={args.language}
           initialUrls={args.urls}
           clipboardUrl={clipboardUrl}
           initialThemeMode={initialThemeMode}
@@ -296,7 +227,7 @@ await waitUntilExit()
 
 if (isTTY) leaveAltScreen()
 for (const filepath of outcome.filepaths ?? []) {
-  console.log(`✓ descargado → ${filepath}`)
+  console.log(t('cli.downloaded', {path: filepath}))
 }
 // T5: a run with failures or a cancel exits non-zero so scripts can react,
 // mirroring the scriptable path (REQ-par-019/020)

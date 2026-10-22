@@ -5,9 +5,22 @@ import path from 'node:path'
 import test from 'node:test'
 import {parseArgs} from './args.js'
 import {isThemeMode, nextThemeMode, themeFor} from '../theme.js'
+import {getActiveLocale, setActiveLocale} from './i18n.js'
+
+// parseArgs reads config.json for the saved language, so a developer with a real
+// config would change every expectation below. Run the file in an empty HOME.
+const ORIGINAL_HOME = process.env.HOME
+const EMPTY_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-args-'))
+process.env.HOME = EMPTY_HOME
+test.after(() => {
+  if (ORIGINAL_HOME === undefined) delete process.env.HOME
+  else process.env.HOME = ORIGINAL_HOME
+  fs.rmSync(EMPTY_HOME, {recursive: true, force: true})
+})
 
 test('parses a url and a spaced theme option without confusing the value for the url', async () => {
   assert.deepEqual(await parseArgs(['--theme', 'light', 'https://example.com/video']), {
+    language: 'es',
     help: false,
     version: false,
     urls: ['https://example.com/video'],
@@ -27,6 +40,7 @@ test('parses a url and a spaced theme option without confusing the value for the
 
 test('parses an equals-style theme option after the url', async () => {
   assert.deepEqual(await parseArgs(['https://example.com/video', '--theme=dark']), {
+    language: 'es',
     help: false,
     version: false,
     urls: ['https://example.com/video'],
@@ -46,6 +60,7 @@ test('parses an equals-style theme option after the url', async () => {
 
 test('collects multiple positional urls in order', async () => {
   assert.deepEqual(await parseArgs(['https://a.example/v', 'https://b.example/v', 'https://c.example/v']), {
+    language: 'es',
     help: false,
     version: false,
     urls: ['https://a.example/v', 'https://b.example/v', 'https://c.example/v'],
@@ -518,3 +533,30 @@ test('--break-on-existing without --download-archive is rejected (LOW-4)', async
   assert.ok(r.error?.includes('requiere --download-archive'))
 })
 
+
+test('--lang en selects English and wins over the default', async () => {
+  const parsed = await parseArgs(['--lang', 'en', 'https://example.com/video'])
+  assert.equal(parsed.language, 'en')
+  assert.equal(getActiveLocale(), 'en')
+  setActiveLocale('es')
+})
+
+test('--lang=es keeps the output in Spanish', async () => {
+  const parsed = await parseArgs(['--lang=es', 'https://example.com/video'])
+  assert.equal(parsed.language, 'es')
+  assert.equal(getActiveLocale(), 'es')
+})
+
+test('--lang only accepts es or en, and says so', async () => {
+  const parsed = await parseArgs(['--lang', 'fr', 'https://example.com/video'])
+  assert.ok(parsed.error)
+  assert.match(parsed.error, /Idioma desconocido “fr”/)
+  setActiveLocale('es')
+})
+
+test('--lang without a value is a parse error, not a silent default', async () => {
+  const parsed = await parseArgs(['--lang'])
+  assert.ok(parsed.error)
+  assert.match(parsed.error, /--lang/)
+  setActiveLocale('es')
+})

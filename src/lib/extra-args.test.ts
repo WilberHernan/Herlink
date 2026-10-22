@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+import {setActiveLocale} from './i18n.js'
 import {
   loadTemplates,
   resolveExtraArgs,
@@ -204,4 +205,20 @@ test('the template resolves first and --arg after, so a later --arg wins (REQ-03
   assert.deepEqual(resolveExtraArgs(undefined, ['-k', '1M']), ['-k', '1M'])
   assert.deepEqual(resolveExtraArgs(['-f', 'bestaudio'], undefined), ['-f', 'bestaudio'])
   assert.deepEqual(resolveExtraArgs(undefined, undefined), [])
+})
+
+test('blocked flags explain themselves in the active locale', () => {
+  setActiveLocale('en')
+  try {
+    const result = validateExtraArg('-o')
+    assert.ok('error' in result)
+    assert.match(result.error, /already sets the destination folder/)
+    assert.doesNotMatch(result.error, /herlink ya define/)
+
+    const template = validateTemplateArgs('mine', ['--paths', '/tmp'])
+    assert.ok('error' in template)
+    assert.match(template.error, /template "mine" uses "--paths"/)
+  } finally {
+    setActiveLocale('es')
+  }
 })

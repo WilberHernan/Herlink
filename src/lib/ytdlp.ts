@@ -16,7 +16,8 @@ import {
 } from './facebook.js'
 import {sanitizeAnsi} from './sanitize.js'
 import {buildOutputPath} from './filename-template.js'
-import {FFMPEG_TERMUX_HINT, isSharedStorageDir, isTermux, releaseWakeLock, YTDLP_TERMUX_ERROR} from './termux.js'
+import {isSharedStorageDir, isTermux, releaseWakeLock, termuxFfmpegHint, termuxYtDlpError} from './termux.js'
+import {t} from './i18n.js'
 
 // read at call time, not module load — tests flip $HOME between cases and a
 // cached const would freeze the first answer forever (termux.ts convention)
@@ -67,18 +68,18 @@ export async function ensureYtDlp(onStatus: (message: string) => void, signal?: 
 
   // the standalone build is glibc and cannot exec on Termux's bionic libc —
   // PATH-only there, so fail with the install command instead of downloading
-  if (isTermux()) throw new Error(YTDLP_TERMUX_ERROR)
+  if (isTermux()) throw new Error(termuxYtDlpError())
 
   const local = path.join(herlinkBinDir(), process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp')
   if (await commandWorks(local, ['--version'])) return local
 
-  onStatus('primera ejecución: descargando yt-dlp…')
+  onStatus(t('ytdlp.firstRun'))
   await fs.mkdir(herlinkBinDir(), {recursive: true})
 
   const url = `${RELEASE_BASE}/${ytDlpAssetName()}`
   const response = await fetch(url, {signal})
   if (!response.ok || !response.body) {
-    throw new Error(`No se pudo descargar yt-dlp (${response.status}). Revisa tu conexión e inténtalo de nuevo.`)
+    throw new Error(t('ytdlp.downloadFailed', {status: response.status}))
   }
 
   // REQ-par-024: a fixed staging name let two herlink processes starting at once
@@ -213,7 +214,7 @@ export async function findFfmpeg(): Promise<FfmpegStatus> {
   // no ffmpeg-static fallback on Termux — hint instead of silently failing the
   // merge/extract step later
   if (isTermux()) {
-    process.stderr.write(FFMPEG_TERMUX_HINT + '\n')
+    process.stderr.write(termuxFfmpegHint() + '\n')
     return {available: false}
   }
   try {
@@ -233,16 +234,16 @@ export async function findFfmpeg(): Promise<FfmpegStatus> {
 // a download that had it.
 function warnFfmpegMissing(feature = 'las opciones de incrustado'): void {
   process.stderr.write(
-    (isTermux() ? FFMPEG_TERMUX_HINT : `Ffmpeg no está disponible — se omiten ${feature}`) + '\n',
+    (isTermux() ? termuxFfmpegHint() : t('ytdlp.ffmpegMissing', {feature})) + '\n',
   )
 }
 
 /** SponsorBlock is dropped for a reason; name which one, never assume ffmpeg. */
 function warnSponsorBlockDropped(opts: DownloadArgs): void {
-  const feature = opts.sponsorblockRemove ? 'SponsorBlock' : 'el marcado de SponsorBlock'
+  const feature = opts.sponsorblockRemove ? t('ytdlp.sponsorblockFeature') : t('ytdlp.sponsorblockMarkFeature')
   if (opts.choice.kind !== 'video') {
     // the honest case: ffmpeg is fine, the download just is not a video
-    process.stderr.write(`${feature} solo aplica a videos de YouTube — se omite en descargas de solo audio\n`)
+    process.stderr.write(`${t('ytdlp.sponsorblockAudioOnly', {feature})}\n`)
     return
   }
   warnFfmpegMissing(feature)
@@ -284,7 +285,7 @@ export function coercedPlaylistCount(info: VideoInfo): number | undefined {
   if (Number.isInteger(n) && n > 0) return n
   if (Number.isInteger(n) && n === 0) return 0
   // invalid (NaN, non-integer, negative) — warn and fallback to single-run
-  process.stderr.write(`playlist_count inválido "${String(raw)}" — usando descarga única (todos)\n`)
+  process.stderr.write(`${t('ytdlp.playlistCount', {raw: String(raw)})}\n`)
   return undefined
 }
 
@@ -653,7 +654,7 @@ export function buildChoices(info: VideoInfo, ffmpeg?: FfmpegStatus): DownloadCh
   if (choices.length === 0) {
     choices.push({
       kind: 'video',
-      label: 'Actual · MAX (1)',
+      label: t('ytdlp.currentChoice'),
       args: [
         '-f',
         // BUG-3: without ffmpeg use a pre-muxed file (b) — bv*+ba needs a merge
@@ -715,7 +716,7 @@ export function audioChoice(info: VideoInfo, ffmpeg?: FfmpegStatus): DownloadCho
  */
 export function audioFallbackChoice(info: VideoInfo, ffmpeg: FfmpegStatus): DownloadChoice {
   if (ffmpeg.available) return audioChoice(info)
-  return {kind: 'audio', label: 'solo audio', args: ['-f', 'ba/b']}
+  return {kind: 'audio', label: t('ytdlp.audioOnly'), args: ['-f', 'ba/b']}
 }
 
 export type DownloadProgress = {
@@ -978,7 +979,7 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
   // nothing, and beats silently dropping what they asked for.
   if (opts.subs !== undefined && opts.choice.kind === 'audio' && opts.embedSubs !== false) {
     process.stderr.write(
-      'En MP3 los subtítulos van como archivo aparte, no incrustados — no hay pista de subtítulos dentro de un audio\n',
+      `${t('ytdlp.mp3Subs')}\n`,
     )
   }
   // REQ-032: two things the user must be told about --aria2c, both verified in
@@ -986,8 +987,8 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
   if (opts.aria2c && !opts.aria2c.available) {
     // missing binary → nothing is used, say what to install and how
     process.stderr.write(
-      (isTermux() ? ARIA2C_TERMUX_HINT : 'aria2c no está disponible — se usa el downloader nativo de yt-dlp') +
-        (isTermux() ? '' : ' — instalalo con: apt install aria2 (o sudo dnf install aria2)') +
+      (isTermux() ? ARIA2C_TERMUX_HINT : t('ytdlp.aria2cMissing')) +
+        (isTermux() ? '' : t('ytdlp.aria2cInstall')) +
         '\n',
     )
   } else if (opts.aria2c?.available) {
@@ -1223,7 +1224,7 @@ export function download(
             if (fallback.kind === 'unavailable') {
               // Only reachable with a token configured, so silence here would
               // hide a configured fallback that is quietly broken.
-              process.stderr.write(`Cobalt no pudo resolver el link: ${fallback.reason}\n`)
+              process.stderr.write(`${t('ytdlp.cobaltFailed', {reason: fallback.reason})}\n`)
             }
             reject(
               new Error(
@@ -1231,7 +1232,7 @@ export function download(
                   code,
                   stderr,
                   opts.url,
-                  `Falló la descarga (código de salida de yt-dlp ${code}).`,
+                  t('ytdlp.exitCode', {code}),
                   Boolean(opts.cookies || opts.cookiesFromBrowser),
                 ),
               ),
@@ -1249,7 +1250,7 @@ export function download(
               code,
               stderr,
               opts.url,
-              `Falló la descarga (código de salida de yt-dlp ${code}).`,
+              t('ytdlp.exitCode', {code}),
               Boolean(opts.cookies || opts.cookiesFromBrowser),
             ),
           ),
@@ -1320,14 +1321,6 @@ export function isBotCheckError(message: string): boolean {
 //    wants a client that is not separately challenged, and web_safari is the
 //    pairing that comes up. Not baked in silently: that changes extraction
 //    behaviour, so it is offered as a next step instead.
-const BOT_CHECK_HINT =
-  'YouTube pide iniciar sesión para confirmar que no sos un bot — probá: --cookies-from-browser firefox' +
-  '  ·  o exportá cookies.txt (extensión "Get cookies.txt LOCALLY") y usá --cookies cookies.txt' +
-  '  ·  si sigue fallando: --arg --extractor-args=youtube:player_client=web_safari'
-const BOT_CHECK_HINT_WITH_COOKIES =
-  'YouTube pide iniciar sesión para confirmar que no sos un bot y ya le pasaste cookies —' +
-  ' probá con otro navegador (--cookies-from-browser firefox) o exportá un cookies.txt nuevo' +
-  '  ·  si sigue fallando: --arg --extractor-args=youtube:player_client=web_safari'
 
 // F12: ENOSPC arrives in half a dozen shapes depending on which layer failed —
 // the HTTP write, ffmpeg's merge, or yt-dlp's own resume bookkeeping. The raw
@@ -1358,13 +1351,12 @@ function cleanYtDlpError(stderr: string, cookiesProvided = false): string {
   if (isFacebookLoginRedirect(stderr)) return FACEBOOK_LOGIN_MESSAGE
   if (NO_SPACE_RE.test(raw)) return NO_SPACE_MESSAGE
   if (isBotCheckError(raw)) {
-    return cookiesProvided ? BOT_CHECK_HINT_WITH_COOKIES : BOT_CHECK_HINT
+    return cookiesProvided ? t('ytdlp.botCheckWithCookies') : t('ytdlp.botCheck')
   }
   return raw
 }
 
-const CONFIG_ERROR_MESSAGE =
-  'La configuración de la descarga no es válida (código de salida 2 de yt-dlp). Revisá las opciones de la descarga.'
+const CONFIG_ERROR_MESSAGE = () => t('ytdlp.configInvalid')
 
 /**
  * The message a failing extraction or download hands back.
@@ -1386,7 +1378,7 @@ function describeFailure(
   cookiesProvided = false,
 ): string {
   const cleaned = cleanYtDlpError(stderr, cookiesProvided)
-  if (code === 2) return cleaned || CONFIG_ERROR_MESSAGE
+  if (code === 2) return cleaned || CONFIG_ERROR_MESSAGE()
   if (!cleaned) return fallback
   if (cleaned === NO_SPACE_MESSAGE) return cleaned
   return annotateSkipUrl(stripExtractorId(cleaned), url)

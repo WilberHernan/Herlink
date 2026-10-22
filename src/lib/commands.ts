@@ -1,3 +1,5 @@
+import {getActiveLocale, t, type Locale} from './i18n.js'
+
 export type CommandScreen = 'history' | 'files'
 
 export type Command = {
@@ -7,14 +9,55 @@ export type Command = {
   /** Screen opened by the command; palette actions leave it undefined. */
   screen?: CommandScreen
   /** In-place action: runs without leaving the input screen. */
-  action?: 'cycle-theme'
+  action?: 'cycle-theme' | 'cycle-language'
+  /**
+   * Tokens other than the visible label that still match. `/historial` keeps
+   * working after switching to English (and `/history` before switching), so a
+   * muscle-memory command never dead-ends on a language change.
+   */
+  aliases?: readonly string[]
 }
 
-export const COMMANDS: readonly Command[] = [
-  {name: '/historial', label: 'historial', description: 'URLs descargadas anteriormente', screen: 'history'},
-  {name: '/descargas', label: 'descargas', description: 'archivos guardados en disco', screen: 'files'},
-  {name: '/tema', label: 'tema', description: 'alterna el tema de la interfaz', action: 'cycle-theme'},
-]
+/**
+ * The palette registry for one locale. Rebuilt per call instead of cached: the
+ * app is a single process, the list is four entries, and a module-level cache
+ * would freeze whatever locale happened to be active at import time.
+ */
+export function commands(locale: Locale = getActiveLocale()): readonly Command[] {
+  const label = (key: Parameters<typeof t>[0]) => t(key, undefined, locale)
+  const history: Command = {
+    name: locale === 'en' ? '/history' : '/historial',
+    label: label('cmd.history'),
+    description: label('cmd.historyDescription'),
+    screen: 'history',
+    aliases: [locale === 'en' ? '/historial' : '/history'],
+  }
+  const files: Command = {
+    name: locale === 'en' ? '/downloads' : '/descargas',
+    label: label('cmd.files'),
+    description: label('cmd.filesDescription'),
+    screen: 'files',
+    aliases: [locale === 'en' ? '/descargas' : '/downloads'],
+  }
+  const theme: Command = {
+    name: locale === 'en' ? '/theme' : '/tema',
+    label: label('cmd.theme'),
+    description: label('cmd.themeDescription'),
+    action: 'cycle-theme',
+    aliases: [locale === 'en' ? '/tema' : '/theme'],
+  }
+  const language: Command = {
+    name: locale === 'en' ? '/language' : '/idioma',
+    label: label('cmd.language'),
+    description: label('cmd.languageDescription'),
+    action: 'cycle-language',
+    aliases: [locale === 'en' ? '/idioma' : '/language'],
+  }
+  return [history, files, theme, language]
+}
+
+/** Spanish registry, kept as the default export shape tests and callers know. */
+export const COMMANDS: readonly Command[] = commands('es')
 
 /** A leading slash with no whitespace — "/" alone is a valid command query. */
 export function isCommandQuery(value: string): boolean {
@@ -22,13 +65,18 @@ export function isCommandQuery(value: string): boolean {
 }
 
 /**
- * Commands whose label starts with the typed query. The order is the registry
- * order, never the match order, so the menu does not reshuffle while typing.
+ * Commands whose label (or alias) starts with the typed query. The order is the
+ * registry order, never the match order, so the menu does not reshuffle while
+ * typing.
  */
-export function matchCommands(value: string): Command[] {
+export function matchCommands(value: string, locale: Locale = getActiveLocale()): Command[] {
   if (!isCommandQuery(value)) return []
   const query = value.slice(1).toLowerCase()
-  return COMMANDS.filter(command => command.label.toLowerCase().startsWith(query))
+  return commands(locale).filter(
+    command =>
+      command.label.toLowerCase().startsWith(query) ||
+      (command.aliases ?? []).some(alias => alias.slice(1).toLowerCase().startsWith(query)),
+  )
 }
 
 /** One ↑/↓ step with wrap-around; count === 0 has nowhere to move. */

@@ -9,6 +9,7 @@ import {
 } from './constants.js'
 import {configFilePath, loadConfig, type HerlinkConfig} from './config.js'
 import {validateFilenameTemplate} from './filename-template.js'
+import {isLocale, resolveLocale, setActiveLocale, t, type Locale} from './i18n.js'
 import {isProbablyUrl} from './platforms.js'
 import {parseSponsorBlockCategories} from './sponsorblock.js'
 import {
@@ -21,6 +22,8 @@ import {
 } from './extra-args.js'
 
 export type CliArgs = {
+  /** Resolved interface language: --lang > config.json > 'es'. */
+  language: Locale
   help: boolean
   version: boolean
   urls: string[] // positionals + --file survivors, in order
@@ -66,23 +69,41 @@ export type CliArgs = {
 
 // async on purpose: --file/--cookies need file reads at parse time (D1)
 function parsePositiveInt(value: string | undefined, flag: string): number | string {
-  if (value === undefined || value === '') return `${flag} necesita un valor numérico`
+  if (value === undefined || value === '') return t('args.needsNumeric', {flag})
   // allow only non-negative integers
-  if (!/^\d+$/.test(value)) return `${flag} necesita un entero no negativo (recibido “${value}”)`
+  if (!/^\d+$/.test(value)) return t('args.needsNonNegativeInt', {flag, value})
   const n = Number(value)
-  if (!Number.isFinite(n)) return `${flag} necesita un entero no negativo (recibido “${value}”)`
+  if (!Number.isFinite(n)) return t('args.needsNonNegativeInt', {flag, value})
   return n
 }
 
-function parseRetrySleep(value: string | undefined): string | string {
-  if (value === undefined || value === '') return '--retry-sleep necesita un valor (ej. 1 o fragment:exp=1:20)'
+function parseRetrySleep(value: string | undefined): {value: string} | {error: string} {
+  if (value === undefined || value === '') return {error: t('args.retrySleepNeedsValue')}
   // yt-dlp accepts: <number> or <type>:<strategy>=<n>:<n> etc. We accept any non-empty without spaces/leading dash.
-  if (value.startsWith('-')) return `--retry-sleep valor inválido “${value}”`
-  return value
+  if (value.startsWith('-')) return {error: t('args.retrySleep', {value})}
+  return {value}
+}
+
+/** Reads `--lang` before the scan so every parse error is already localized. */
+function langFromArgs(args: string[]): string | undefined {
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index]
+    if (arg === '--lang') return args[index + 1]
+    if (arg?.startsWith('--lang=')) return arg.slice('--lang='.length)
+  }
+  return undefined
 }
 
 export async function parseArgs(args: string[]): Promise<CliArgs> {
+  // The locale is resolved before anything can fail: a parse error has to come
+  // out in the language the user asked for, not the default one.
+  const preloadedConfig = await loadConfig()
+  const savedLanguage = 'config' in preloadedConfig ? preloadedConfig.config.language : undefined
+  const langFlag = langFromArgs(args)
+  const locale = resolveLocale(langFlag, savedLanguage)
+  setActiveLocale(locale)
   const result: CliArgs = {
+    language: locale,
     help: false,
     version: false,
     urls: [],
@@ -112,35 +133,44 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
       result.help = true
     } else if (arg === '-v' || arg === '--version') {
       result.version = true
+    } else if (arg === '--lang') {
+      const value = args[++index]
+      if (!value) return {...result, error: t('args.flagNeedsValue', {flag: '--lang'})}
+      if (!isLocale(value)) return {...result, error: t('args.langUnknown', {value})}
+      result.language = value
+    } else if (arg.startsWith('--lang=')) {
+      const value = arg.slice('--lang='.length)
+      if (!isLocale(value)) return {...result, error: t('args.langUnknown', {value})}
+      result.language = value
     } else if (arg === '--theme') {
       const value = args[++index]
-      if (!value) return {...result, error: '--theme necesita un valor: auto, light o dark'}
-      if (!isThemeMode(value)) return {...result, error: `Tema desconocido “${value}” — usa auto, light o dark`}
+      if (!value) return {...result, error: t('args.themeNeedsValue')}
+      if (!isThemeMode(value)) return {...result, error: t('args.themeUnknown', {value})}
       result.themeMode = value
     } else if (arg.startsWith('--theme=')) {
       const value = arg.slice('--theme='.length)
-      if (!isThemeMode(value)) return {...result, error: `Tema desconocido “${value}” — usa auto, light o dark`}
+      if (!isThemeMode(value)) return {...result, error: t('args.themeUnknown', {value})}
       result.themeMode = value
     } else if (arg === '--best' || arg === '--mp3') {
       const kind = arg === '--best' ? 'best' : 'mp3'
       if (result.scriptable && result.scriptable !== kind) {
-        return {...result, error: '--best y --mp3 son mutuamente excluyentes'}
+        return {...result, error: t('args.bestMp3Conflict')}
       }
       result.scriptable = kind
     } else if (arg === '-o' || arg === '--cookies' || arg === '--file') {
       const value = args[++index]
-      if (!value) return {...result, error: `“${arg}” necesita un valor`}
+      if (!value) return {...result, error: t('args.flagNeedsValue', {flag: arg})}
       if (arg === '-o') result.outDir = value
       else if (arg === '--cookies') result.cookies = value
       else result.file = value
     } else if (arg === '--cookies-from-browser') {
       const value = args[++index]
       if (!value || value.startsWith('-') || isProbablyUrl(value))
-        return {...result, error: '“--cookies-from-browser” necesita un valor (ej. chrome, firefox)'}
+        return {...result, error: t('args.cookiesFromBrowserNeedsValue')}
       result.cookiesFromBrowser = value
     } else if (arg.startsWith('--cookies-from-browser=')) {
       const value = arg.slice('--cookies-from-browser='.length)
-      if (!value) return {...result, error: '“--cookies-from-browser” necesita un valor (ej. chrome, firefox)'}
+      if (!value) return {...result, error: t('args.cookiesFromBrowserNeedsValue')}
       result.cookiesFromBrowser = value
     } else if (arg === '--subs') {
       // optional value: consume the next token only when it is neither a flag
@@ -173,18 +203,18 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
       result.embedSubs = false
     } else if (arg === '--filename-template') {
       const value = args[++index]
-      if (!value) return {...result, error: '--filename-template necesita un valor'}
+      if (!value) return {...result, error: t('args.filenameTemplateNeedsValue')}
       const parsed = validateFilenameTemplate(value)
       if ('error' in parsed) return {...result, error: parsed.error}
       filenameTemplate = parsed.template
       result.filenameTemplate = parsed.template
-      result.filenameTemplateSource = 'el flag'
+      result.filenameTemplateSource = t('args.fromFlag')
     } else if (arg.startsWith('--filename-template=')) {
       const parsed = validateFilenameTemplate(arg.slice('--filename-template='.length))
       if ('error' in parsed) return {...result, error: parsed.error}
       filenameTemplate = parsed.template
       result.filenameTemplate = parsed.template
-      result.filenameTemplateSource = 'el flag'
+      result.filenameTemplateSource = t('args.fromFlag')
     } else if (arg === '--continue') {
       result.resume = true
     } else if (arg === '--no-continue') {
@@ -217,13 +247,13 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
     } else if (arg === '--retry-sleep') {
       const value = args[++index]
       const parsed = parseRetrySleep(value)
-      if (parsed.startsWith('--retry-sleep')) return {...result, error: parsed}
-      result.retrySleep = parsed
+      if ('error' in parsed) return {...result, error: parsed.error}
+      result.retrySleep = parsed.value
     } else if (arg.startsWith('--retry-sleep=')) {
       const value = arg.slice('--retry-sleep='.length)
       const parsed = parseRetrySleep(value)
-      if (parsed.startsWith('--retry-sleep')) return {...result, error: parsed}
-      result.retrySleep = parsed
+      if ('error' in parsed) return {...result, error: parsed.error}
+      result.retrySleep = parsed.value
     } else if (arg === '--download-archive') {
       const next = args[index + 1]
       if (next && !next.startsWith('-') && !isProbablyUrl(next)) {
@@ -234,7 +264,7 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
       }
     } else if (arg.startsWith('--download-archive=')) {
       const value = arg.slice('--download-archive='.length)
-      if (!value) return {...result, error: '--download-archive necesita un valor'}
+      if (!value) return {...result, error: t('args.archiveNeedsValue')}
       result.downloadArchive = value
     } else if (arg === '--break-on-existing') {
       result.breakOnExisting = true
@@ -243,7 +273,7 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
       // a value is passed through exactly as written, so an argument containing
       // spaces or quotes survives intact
       const value = args[++index]
-      if (!value) return {...result, error: '--arg necesita un valor'}
+      if (!value) return {...result, error: t('args.argNeedsValue')}
       const parsed = validateExtraArg(value)
       if ('error' in parsed) return {...result, error: parsed.error}
       result.extraArgs.push(parsed.value)
@@ -251,7 +281,7 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
       // resolved at the end of the parse, once the file is read; the name is
       // validated here so an unknown template fails with the list of real ones
       templateName = args[++index]
-      if (!templateName) return {...result, error: '--template necesita un nombre'}
+      if (!templateName) return {...result, error: t('args.templateNeedsName')}
     } else if (arg === '--show-config') {
       listConfig = true
     } else if (arg === '--list-templates') {
@@ -280,12 +310,12 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
       if ('error' in parsed) return {...result, error: parsed.error}
       result.sponsorblockMark = parsed.value
     } else if (arg.startsWith('-')) {
-      return {...result, error: `Opción desconocida “${arg}”`}
+      return {...result, error: t('args.unknownOption', {arg})}
     } else if (isProbablyUrl(arg)) {
       result.urls.push(arg)
     } else {
       // positional that is not a url — fail at parse, no partial run (REQ-015)
-      return {...result, error: `“${arg}” no parece una url válida`}
+      return {...result, error: t('args.invalidUrl', {arg})}
     }
   }
 
@@ -296,26 +326,26 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
     try {
       content = await fs.readFile(result.file, 'utf8')
     } catch {
-      return {...result, error: `El archivo “${result.file}” no existe o no es legible`}
+      return {...result, error: t('args.fileUnreadable', {file: result.file})}
     }
     const fromFile = content
       .split('\n')
       .map(line => line.trim())
       .filter(isProbablyUrl)
     if (fromFile.length === 0) {
-      return {...result, error: `“${result.file}” no contiene urls válidas`}
+      return {...result, error: t('args.fileNoUrls', {file: result.file})}
     }
     result.urls.push(...fromFile)
   }
 
   // REQ-031: the config file is only read when the flag is absent, so the flag
   // always wins and a broken config.json never blocks a fully-flagged run
-  const config = await loadConfig()
+  const config = preloadedConfig
   if ('error' in config) return {...result, error: config.error}
   if (filenameTemplate === undefined && config.config.filenameTemplate !== undefined) {
     const parsed = validateFilenameTemplate(config.config.filenameTemplate)
     if ('error' in parsed) {
-      return {...result, error: `${configFilePath()}: "filenameTemplate" — ${parsed.error}`}
+      return {...result, error: t('args.configError', {file: configFilePath(), error: parsed.error})}
     }
     filenameTemplate = parsed.template
     result.filenameTemplate = parsed.template
@@ -323,7 +353,7 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
   }
   // --embed-subs with no --subs has nothing to embed; almost certainly a typo
   if (result.embedSubs === true && result.subs === undefined) {
-    return {...result, error: '--embed-subs necesita --subs: no hay subtítulos que incrustar'}
+    return {...result, error: t('args.embedSubsNeedsSubs')}
   }
 
   // REQ-031: --show-config reports what is actually in effect, so a user
@@ -341,7 +371,7 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
     if ('error' in loaded) return {...result, error: loaded.error}
     const names = Object.keys(loaded.templates)
     if (names.length === 0) {
-      return {...result, error: `no hay templates en ${templatesFilePath()}`}
+      return {...result, error: t('args.noTemplates', {file: templatesFilePath()})}
     }
     return {...result, templates: loaded.templates}
   }
@@ -354,9 +384,11 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
       const names = Object.keys(loaded.templates)
       return {
         ...result,
-        error: `template desconocido “${templateName}”${
-          names.length > 0 ? ` — disponibles: ${names.join(', ')}` : ` — no hay ninguno en ${templatesFilePath()}`
-        }`,
+        error:
+          t('args.templateUnknown', {name: templateName}) +
+          (names.length > 0
+            ? t('args.templateAvailable', {names: names.join(', ')})
+            : t('args.templateNone', {file: templatesFilePath()})),
       }
     }
     // P1: a template is a hand-editable file, so it needs the same blocklist
@@ -369,7 +401,7 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
   result.extraArgs = resolveExtraArgs(templateArgs, result.extraArgs)
 
   if (result.scriptable && result.urls.length === 0) {
-    return {...result, error: '--best/--mp3 necesitan una url o --file'}
+    return {...result, error: t('args.scriptableNeedsUrl')}
   }
   if (result.cookies) {
     // missing or unreadable cookies file fails at parse, before any probe or
@@ -377,13 +409,13 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
     try {
       await fs.access(result.cookies, fs.constants.R_OK)
     } catch {
-      return {...result, error: `El archivo de cookies “${result.cookies}” no existe o no es legible`}
+      return {...result, error: t('args.cookiesUnreadable', {file: result.cookies})}
     }
   }
   // LOW-4: --break-on-existing only has an effect together with
   // --download-archive (yt-dlp ignores it otherwise) — reject the silent no-op
   if (result.breakOnExisting && !result.downloadArchive) {
-    return {...result, error: '--break-on-existing requiere --download-archive'}
+    return {...result, error: t('args.breakOnExisting')}
   }
   return result
 }

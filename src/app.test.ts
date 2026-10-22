@@ -17,6 +17,7 @@ import {
   screenAfterPickerCancel,
   screenAfterPickerClose,
   splitSubmittedUrls,
+  statusLabel,
   usesCompactHeader,
   type ItemState,
 } from './app.js'
@@ -660,4 +661,26 @@ test('list screens keep the rose when it fits and drop it when it does not', () 
   assert.equal(usesCompactHeader('input', 24), true)
   assert.equal(usesCompactHeader('downloads', 60), false)
   assert.equal(usesCompactHeader('downloads', 24), true)
+})
+
+test('doneSummary(locale): English copy without touching the Spanish goldens', () => {
+  assert.deepEqual(doneSummary({filepaths: ['/a.mp4'], errors: [], cancelled: false}, 'en'), {
+    heading: '✓ Downloaded',
+    sub: 'Your file is in:',
+    errors: [],
+  })
+  assert.equal(doneSummary({filepaths: ['/a', '/b'], errors: [], cancelled: false}, 'en').heading, '✓ Downloaded 2 files')
+  assert.equal(doneSummary({filepaths: [], errors: ['boom'], cancelled: false}, 'en').heading, '✗ Could not download')
+  assert.equal(doneSummary({filepaths: [], errors: [], cancelled: true}, 'en').heading, '✗ Cancelled')
+  // the Spanish output is byte-identical to the pre-i18n goldens
+  assert.equal(doneSummary({filepaths: ['/a.mp4'], errors: [], cancelled: false}, 'es').sub, 'Tu archivo está en:')
+})
+
+test('statusLabel(locale): the processing caption and the glyphs', () => {
+  assert.equal(statusLabel('processing', 'es'), 'Convirtiendo…')
+  assert.equal(statusLabel('processing', 'en'), 'Converting…')
+  assert.equal(statusLabel('audio-fallback', 'en'), 'downloading audio only…')
+  assert.equal(statusLabel('queued', 'en'), 'queued')
+  assert.equal(statusLabel('done', 'en'), '✓')
+  assert.equal(statusLabel('error', 'en'), '✗')
 })

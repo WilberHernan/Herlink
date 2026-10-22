@@ -1,0 +1,166 @@
+import {
+  SPONSORBLOCK_CATEGORIES,
+  SPONSORBLOCK_MARK_DEFAULT,
+  SPONSORBLOCK_REMOVE_DEFAULT,
+} from './sponsorblock.js'
+import {t, type Locale} from './i18n.js'
+
+/**
+ * `--help` copy, one template per locale.
+ *
+ * Kept out of the message catalogue: the block is mostly example lines and
+ * column-aligned option descriptions, and splitting it into sixty keys would
+ * make the alignment impossible to read in source.
+ */
+export function helpText(locale: Locale): string {
+  const categories = Object.entries(SPONSORBLOCK_CATEGORIES)
+    .map(([key, label]) => `${key} (${t(label, undefined, locale)})`)
+    .join(', ')
+  return locale === 'en' ? EnglishHelp(categories) : SpanishHelp(categories)
+}
+
+function SpanishHelp(categories: string): string {
+  return `
+  herlink
+
+  Uso
+    $ herlink [url...]
+
+  Ejemplos
+    $ herlink https://youtu.be/dQw4w9WgXcQ
+    $ herlink https://x.com/user/status/123456
+    $ herlink https://youtube.com/playlist?list=... --best
+    $ herlink --file urls.txt
+    $ herlink                 (pide una url)
+
+  Opciones
+    --lang <idioma>   idioma de la interfaz: es o en (def. el guardado, si no es)
+    --theme <modo>    usa auto, light o dark en esta ejecución
+    --best            baja la mejor calidad sin interactividad (cada url)
+    --mp3             baja solo el audio (mp3) sin interactividad
+    -o <directorio>   carpeta de destino (reemplaza ~/Downloads)
+    --continue        reanuda descargas parciales (.part)
+    --cookies <archivo>  cookies Netscape para sitios que piden sesión
+    --cookies-from-browser <navegador>  usa cookies del navegador (ej. chrome, firefox)
+    --subs [idiomas]  baja subtítulos (--subs=es,en; vacío = todos)
+    --embed-metadata  incrusta título, miniatura y metadatos (requiere ffmpeg)
+    --no-embed-metadata  no incrustar metadata ni carátula (activo por defecto)
+    --no-update       no auto-actualizar yt-dlp en esta ejecución
+    --retries <n>     reintentos de descarga (def. 10)
+    --fragment-retries <n>  reintentos de fragmentos (def. 10)
+    --retry-sleep <val>     espera entre reintentos (def. 1, ej. fragment:exp=1:20)
+    --socket-timeout <n>    timeout de socket en segundos (def. 30)
+    --download-archive <archivo>  archivo de registro para evitar re-descargas (def. ~/.herlink/archive.txt)
+    --break-on-existing     detiene la cola si el archivo ya existe en el archive (requiere --download-archive)
+    --sponsorblock-remove [categorías] SponsorBlock: corta tramos del video (def. ${SPONSORBLOCK_REMOVE_DEFAULT})
+    --sponsorblock-mark [categorías]   SponsorBlock: marca los tramos como capítulos (def. ${SPONSORBLOCK_MARK_DEFAULT})
+    --file <archivo>  lee urls desde un archivo (una por línea)
+    --filename-template <patrón>  nombre del archivo, sin la extensión
+                        (def. "%(title).60s [%(height)sp]"). También se puede
+                        guardar en ~/.config/herlink/config.json
+    --embed-metadata / --no-embed-metadata   metadatos DENTRO del archivo (por default)
+    --embed-thumbnail / --no-embed-thumbnail  portada DENTRO del archivo, nunca un .jpg suelto
+                        (en mp3 va como frame APIC, en mp4 como cover)
+    --embed-subs / --no-embed-subs          subtítulos dentro del archivo.
+                        Solo video: un mp3 no tiene pista de subtítulos, así que
+                        en audio se guardan como archivo aparte y se te avisa
+    --aria2c         descarga con aria2c (más rápido en archivos grandes).
+                        OJO: sin barra de progreso en vivo, el avance aparece al final
+    --arg <opción>     pasa una opción extra a yt-dlp (repetible)
+    --template <nombre> aplica un template de ~/.config/herlink/templates.json
+    --list-templates   lista los templates disponibles y sale
+    --show-config      muestra la configuración en uso y sale
+    -h, --help        muestra esta ayuda
+    -v, --version     muestra la versión
+
+  Las descargas se guardan en ~/Downloads (~/storage/shared/Download/Downlink en Termux).
+  Impulsado por yt-dlp — YouTube, X, Instagram, TikTok y más de 1600 sitios.
+
+  SponsorBlock (solo YouTube, requiere ffmpeg)
+    categorías: ${categories}
+    Ejemplos
+    $ herlink <url> --sponsorblock-remove sponsor,intro
+    $ herlink <url> --sponsorblock-remove                 #SponsorBlock: todo menos "ramble"
+    $ herlink <url> --sponsorblock-mark all               #solo capítulos, sin cortar
+
+  Templates y opciones extra
+    --arg pasa una opción cruda a yt-dlp, tal cual. Ej: --arg --user-agent "Mozilla/5.0"
+    --template aplica una lista guardada. Crea ~/.config/herlink/templates.json:
+      { "solo-audio": ["-f", "bestaudio", "--extract-audio"] }
+    --list-templates muestra los que tenés.
+    Los templates se aplican antes que --arg, así que un --arg pisa al template.
+`
+}
+
+function EnglishHelp(categories: string): string {
+  return `
+  herlink
+
+  Usage
+    $ herlink [url...]
+
+  Examples
+    $ herlink https://youtu.be/dQw4w9WgXcQ
+    $ herlink https://x.com/user/status/123456
+    $ herlink https://youtube.com/playlist?list=... --best
+    $ herlink --file urls.txt
+    $ herlink                 (asks for a url)
+
+  Options
+    --lang <language>  interface language: es or en (def. the saved one, else es)
+    --theme <mode>    use auto, light or dark for this run
+    --best            download the best quality without interaction (each url)
+    --mp3             download audio only (mp3) without interaction
+    -o <directory>    destination folder (replaces ~/Downloads)
+    --continue        resume partial downloads (.part)
+    --cookies <file>  Netscape cookies for sites that require a session
+    --cookies-from-browser <browser>  use the browser's cookies (e.g. chrome, firefox)
+    --subs [languages]  download subtitles (--subs=es,en; empty = all)
+    --embed-metadata  embed title, thumbnail and metadata (requires ffmpeg)
+    --no-embed-metadata  do not embed metadata or cover art (on by default)
+    --no-update       do not auto-update yt-dlp for this run
+    --retries <n>     download retries (def. 10)
+    --fragment-retries <n>  fragment retries (def. 10)
+    --retry-sleep <val>     wait between retries (def. 1, e.g. fragment:exp=1:20)
+    --socket-timeout <n>    socket timeout in seconds (def. 30)
+    --download-archive <file>  log file to avoid re-downloads (def. ~/.herlink/archive.txt)
+    --break-on-existing     stop the queue when the file is already in the archive (requires --download-archive)
+    --sponsorblock-remove [categories] SponsorBlock: cut segments from the video (def. ${SPONSORBLOCK_REMOVE_DEFAULT})
+    --sponsorblock-mark [categories]   SponsorBlock: mark segments as chapters (def. ${SPONSORBLOCK_MARK_DEFAULT})
+    --file <file>     read urls from a file (one per line)
+    --filename-template <pattern>  file name without the extension
+                        (def. "%(title).60s [%(height)sp]"). It can also be
+                        saved in ~/.config/herlink/config.json
+    --embed-metadata / --no-embed-metadata   metadata INSIDE the file (by default)
+    --embed-thumbnail / --no-embed-thumbnail  cover INSIDE the file, never a loose .jpg
+                        (in mp3 it is an APIC frame, in mp4 a cover)
+    --embed-subs / --no-embed-subs          subtitles inside the file.
+                        Video only: an mp3 has no subtitle track, so for audio
+                        they are saved as a separate file and you are told
+    --aria2c         download with aria2c (faster on large files).
+                        NOTE: no live progress bar, progress appears at the end
+    --arg <option>     pass an extra option to yt-dlp (repeatable)
+    --template <name>  apply a template from ~/.config/herlink/templates.json
+    --list-templates   list the available templates and exit
+    --show-config      show the configuration in use and exit
+    -h, --help        show this help
+    -v, --version     show the version
+
+  Downloads are saved in ~/Downloads (~/storage/shared/Download/Downlink on Termux).
+  Powered by yt-dlp — YouTube, X, Instagram, TikTok and 1600+ sites.
+
+  SponsorBlock (YouTube only, requires ffmpeg)
+    categories: ${categories}
+    Examples
+    $ herlink <url> --sponsorblock-remove sponsor,intro
+    $ herlink <url> --sponsorblock-remove                 #SponsorBlock: everything but filler talk
+    $ herlink <url> --sponsorblock-mark all               #chapters only, no cutting
+
+  Templates and extra options
+    --arg passes a raw option to yt-dlp, as is. E.g.: --arg --user-agent "Mozilla/5.0"
+    --template applies a saved list. Create ~/.config/herlink/templates.json:
+      { "solo-audio": ["-f", "bestaudio", "--extract-audio"] }
+    --list-templates shows the ones you have.
+    Templates are applied before --arg, so an --arg overrides the template.
+`
+}

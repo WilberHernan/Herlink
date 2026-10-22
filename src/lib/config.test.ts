@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import {configFilePath, loadConfig, saveConfig} from './config.js'
+
+/** Points HOME at a scratch dir for the duration of `run`. */
+async function withTempHome(run: (dir: string) => Promise<void>): Promise<void> {
+  const previous = process.env.HOME
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-config-'))
+  process.env.HOME = dir
+  try {
+    await run(dir)
+  } finally {
+    if (previous === undefined) delete process.env.HOME
+    else process.env.HOME = previous
+    fs.rmSync(dir, {recursive: true, force: true})
+  }
+}
+
+test('loadConfig: no file is the normal empty state, not an error', async () => {
+  await withTempHome(async () => {
+    assert.deepEqual(await loadConfig(), {config: {}})
+  })
+})
+
+test('saveConfig: writes the language and creates the config dir', async () => {
+  await withTempHome(async dir => {
+    await saveConfig({language: 'en'})
+    const file = configFilePath()
+    assert.equal(file, path.join(dir, '.config', 'herlink', 'config.json'))
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), {language: 'en'})
+    assert.deepEqual(await loadConfig(), {config: {language: 'en'}})
+  })
+})
+
+test('saveConfig: merges into the existing file instead of replacing it', async () => {
+  await withTempHome(async () => {
+    await saveConfig({filenameTemplate: '%(title)s', cobalt: {instance: 'https://cobalt.example/'}})
+    await saveConfig({language: 'en'})
+    assert.deepEqual(await loadConfig(), {
+      config: {
+        filenameTemplate: '%(title)s',
+        cobalt: {instance: 'https://cobalt.example/', token: undefined},
+        language: 'en',
+      },
+    })
+  })
+})
+
+test('loadConfig: a language other than es/en is a typed error, not a crash', async () => {
+  await withTempHome(async () => {
+    fs.mkdirSync(path.dirname(configFilePath()), {recursive: true})
+    fs.writeFileSync(configFilePath(), JSON.stringify({language: 'fr'}), 'utf8')
+    const loaded = await loadConfig()
+    assert.ok('error' in loaded)
+    assert.match(loaded.error, /"language"/)
+  })
+})

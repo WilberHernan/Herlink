@@ -11,19 +11,26 @@
  * Every category SponsorBlock can report, with the human label herlink shows.
  * Mirrors SponsorBlockPP.CATEGORIES.
  */
+import {t} from './i18n.js'
+
 export const SPONSORBLOCK_CATEGORIES = {
-  sponsor: 'Patrocinio',
-  intro: 'Intro',
-  outro: 'Outro / créditos',
-  selfpromo: 'Autopromoción',
-  preview: 'Avance / resumen',
-  filler: 'Ramble',
-  interaction: 'Recordatorio de interacción',
-  music_offtopic: 'Tramo sin música',
-  hook: 'Gancho / saludo',
-  poi_highlight: 'Momentos destacados',
-  chapter: 'Capítulo',
+  sponsor: 'sb.cat.sponsor',
+  intro: 'sb.cat.intro',
+  outro: 'sb.cat.outro',
+  selfpromo: 'sb.cat.selfpromo',
+  preview: 'sb.cat.preview',
+  filler: 'sb.cat.filler',
+  interaction: 'sb.cat.interaction',
+  music_offtopic: 'sb.cat.music_offtopic',
+  hook: 'sb.cat.hook',
+  poi_highlight: 'sb.cat.poi_highlight',
+  chapter: 'sb.cat.chapter',
 } as const
+
+/** Human label for a category, in the active locale. */
+export function categoryLabel(name: SponsorBlockCategory): string {
+  return t(SPONSORBLOCK_CATEGORIES[name])
+}
 
 export type SponsorBlockCategory = keyof typeof SPONSORBLOCK_CATEGORIES
 
@@ -62,7 +69,7 @@ export function parseSponsorBlockCategories(
   // pattern --subs already uses
   const input = (raw ?? (mode === 'remove' ? SPONSORBLOCK_REMOVE_DEFAULT : SPONSORBLOCK_MARK_DEFAULT)).trim()
   if (input === '') {
-    return {error: `--sponsorblock-${mode} necesita al menos una categoría (o quitá el flag)`}
+    return {error: t('sb.needsCategory', {mode})}
   }
 
   const allowed: readonly SponsorBlockCategory[] = Object.keys(SPONSORBLOCK_CATEGORIES) as SponsorBlockCategory[]
@@ -121,9 +128,11 @@ export function parseSponsorBlockCategories(
     // a valid category that this mode cannot use is an error, not a silent skip
     if (allowed.includes(name as SponsorBlockCategory) && !permitted.includes(name as SponsorBlockCategory)) {
       return {
-        error: `--sponsorblock-remove no acepta "${name}" (${SPONSORBLOCK_CATEGORIES[name as SponsorBlockCategory]}) — solo se pueden quitar ${
-          SPONSORBLOCK_NON_SKIPPABLE.map(c => `"${c}"`).join(' y ')
-        }, que no son tramos cortables. Usá --sponsorblock-mark para marcarlos.`,
+        error: t('sb.modeRejects', {
+          name,
+          label: categoryLabel(name as SponsorBlockCategory),
+          nonSkippable: SPONSORBLOCK_NON_SKIPPABLE.map(c => `"${c}"`).join(', '),
+        }),
       }
     }
     expand(name)
@@ -131,7 +140,7 @@ export function parseSponsorBlockCategories(
 
   if (unknown.length > 0) {
     return {
-      error: `categoría de SponsorBlock desconocida: ${unknown.join(', ')} — disponibles: ${permitted.join(', ')}`,
+      error: t('sb.unknownCategory', {unknown: unknown.join(', '), permitted: permitted.join(', ')}),
     }
   }
 
@@ -139,7 +148,7 @@ export function parseSponsorBlockCategories(
   // set always produces the same argv
   const value = permitted.filter(category => included.has(category) && !excluded.has(category))
   if (value.length === 0) {
-    return {error: `--sponsorblock-${mode} quedó sin categorías: "${input}" solo excluía todo`}
+    return {error: t('sb.excludedAll', {mode, input})}
   }
   return {value: value.join(',')}
 }
@@ -150,7 +159,11 @@ export function describeSponsorBlock(
   value: string,
 ): string {
   const names = value.split(',').filter(Boolean)
-  const labels = names.map(name => SPONSORBLOCK_CATEGORIES[name as SponsorBlockCategory] ?? name)
-  const verb = mode === 'remove' ? 'corta' : 'marca'
-  return `${verb} ${labels.length === 1 ? labels[0]! : `${labels.slice(0, -1).join(', ')} y ${labels.at(-1)}`}`
+  const labels = names.map(name => categoryLabel(name as SponsorBlockCategory))
+  const verb = t(mode === 'remove' ? 'sb.verbRemove' : 'sb.verbMark')
+  const list =
+    labels.length === 1
+      ? labels[0]!
+      : `${labels.slice(0, -1).join(', ')} ${t('sb.and')} ${labels.at(-1)}`
+  return `${verb} ${list}`
 }

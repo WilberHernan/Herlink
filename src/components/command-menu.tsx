@@ -1,6 +1,7 @@
 import {Box, Text} from 'ink'
 import {truncate} from '../lib/format.js'
 import type {Command} from '../lib/commands.js'
+import {t} from '../lib/i18n.js'
 import {useTheme} from '../theme.js'
 
 /**
@@ -10,8 +11,8 @@ import {useTheme} from '../theme.js'
  */
 export const COMMAND_SLOT_ROWS = 4
 
-/** Max command rows the menu shows; the registry has three commands. */
-export const COMMAND_ROWS = 3
+/** Max command rows the menu shows; the registry has four commands. */
+export const COMMAND_ROWS = 4
 
 /** Two-cell marker, then the name in a fixed column so descriptions align.
  *  Four cells of air after the longest name (/historial) keep the label and
@@ -33,7 +34,7 @@ export function CommandMenu({
   if (commands.length === 0) {
     return (
       <Box width={width} height={1} overflow="hidden">
-        <Text color={theme.muted}>sin coincidencias</Text>
+        <Text color={theme.muted}>{t('ui.noMatches')}</Text>
       </Box>
     )
   }

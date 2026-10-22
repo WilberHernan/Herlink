@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import {isLocale, t, type Locale} from './i18n.js'
 
 /**
  * Persistent herlink settings (REQ-031).
@@ -19,6 +20,11 @@ export function configFilePath(): string {
 export type HerlinkConfig = {
   /** Filename pattern without the extension; see filename-template.ts. */
   filenameTemplate?: string
+  /**
+   * Interface language chosen in the palette. Absent means Spanish (herlink's
+   * default), so an existing config keeps behaving exactly as before.
+   */
+  language?: Locale
   /**
    * Cobalt instance used as a fallback extractor for Facebook links (REQ-041).
    *
@@ -42,33 +48,63 @@ export async function loadConfig(): Promise<{config: HerlinkConfig} | {error: st
   try {
     parsed = JSON.parse(raw)
   } catch (error) {
-    return {error: `${file} no es JSON válido (${error instanceof Error ? error.message : String(error)})`}
+    return {error: t('config.invalidJson', {file, error: error instanceof Error ? error.message : String(error)})}
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return {error: `${file} debe ser un objeto, por ejemplo {"filenameTemplate": "%(title)s"}`}
+    return {error: t('config.notObject', {file})}
   }
-  const {filenameTemplate, cobalt} = parsed as Record<string, unknown>
+  const {filenameTemplate, cobalt, language} = parsed as Record<string, unknown>
   if (filenameTemplate !== undefined && typeof filenameTemplate !== 'string') {
-    return {error: `${file}: "filenameTemplate" debe ser un texto`}
+    return {error: t('config.filenameTemplateType', {file})}
+  }
+  if (language !== undefined && !isLocale(language)) {
+    return {error: t('config.languageType', {file})}
   }
   let parsedCobalt: {instance?: string; token?: string} | undefined
   if (cobalt !== undefined) {
     if (cobalt === null || typeof cobalt !== 'object' || Array.isArray(cobalt)) {
-      return {error: `${file}: "cobalt" debe ser un objeto, por ejemplo {"instance": "https://api.cobalt.tools/", "token": "..."}`}
+      return {error: t('config.cobaltType', {file})}
     }
     const {instance, token} = cobalt as Record<string, unknown>
     if (instance !== undefined && typeof instance !== 'string') {
-      return {error: `${file}: "cobalt.instance" debe ser un texto`}
+      return {error: t('config.cobaltInstanceType', {file})}
     }
     if (token !== undefined && typeof token !== 'string') {
-      return {error: `${file}: "cobalt.token" debe ser un texto`}
+      return {error: t('config.cobaltTokenType', {file})}
     }
     parsedCobalt = {instance: instance as string | undefined, token: token as string | undefined}
   }
   return {
     config: {
       ...(filenameTemplate === undefined ? {} : {filenameTemplate: filenameTemplate as string}),
+      ...(language === undefined ? {} : {language: language as Locale}),
       ...(parsedCobalt === undefined ? {} : {cobalt: parsedCobalt}),
     },
   }
+}
+
+/**
+ * Merge `patch` into config.json without dropping the keys it does not name.
+ *
+ * The palette writes `language` here while the filename template and cobalt
+ * settings may already be there; replacing the file wholesale would silently
+ * lose them. Write-then-rename keeps a crash mid-write from leaving a truncated
+ * config that the next startup cannot parse.
+ */
+export async function saveConfig(patch: Partial<HerlinkConfig>): Promise<void> {
+  const file = configFilePath()
+  let current: Record<string, unknown> = {}
+  try {
+    const parsed = JSON.parse(await fs.readFile(file, 'utf8'))
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      current = parsed as Record<string, unknown>
+    }
+  } catch {
+    // missing or unparsable config: the patch becomes the new file
+  }
+  const next = {...current, ...patch}
+  await fs.mkdir(path.dirname(file), {recursive: true})
+  const tmp = `${file}.${process.pid}-${Date.now()}.tmp`
+  await fs.writeFile(tmp, `${JSON.stringify(next, null, 2)}\n`, 'utf8')
+  await fs.rename(tmp, file)
 }

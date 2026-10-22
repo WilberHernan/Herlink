@@ -3,13 +3,16 @@ import {constants, accessSync} from 'node:fs'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import {t} from './i18n.js'
 
 const TERMUX_PREFIX = '/data/data/com.termux/files/usr'
 
-export const YTDLP_TERMUX_ERROR = 'yt-dlp no está instalado. Instálalo con: pkg install python-yt-dlp'
-export const FFMPEG_TERMUX_HINT = 'ffmpeg no encontrado. Instálalo con: pkg install ffmpeg'
-export const TERMUX_API_HINT = 'El portapapeles necesita la app Termux:API. Instálala con: pkg install termux-api'
-export const TERMUX_STORAGE_HINT = 'Ejecuta termux-setup-storage para habilitar el almacenamiento compartido (~/storage/shared/Download/Downlink)'
+// Functions, not constants: the copy depends on the active locale, and a
+// module-level constant would freeze whatever locale was active at import time.
+export const termuxYtDlpError = () => t('termux.ytdlpMissing')
+export const termuxFfmpegHint = () => t('termux.ffmpegHint')
+export const termuxApiHint = () => t('termux.apiHint')
+export const termuxStorageHint = () => t('termux.storageHint')
 // relative to ~/storage — shared → /sdcard (root of Android's internal
 // storage), so shared/Download/Downlink maps to the real /sdcard/Download/
 // folder, visible in the file manager under Downloads/Downlink
@@ -44,7 +47,7 @@ export async function resolveOutDir(baseDir = os.homedir()): Promise<{dir: strin
       if (!(await fs.stat(storage)).isDirectory()) throw new Error('not a directory')
     } catch {
       // shared storage not set up — fall through to ~/Downloads
-      return {dir: path.join(baseDir, 'Downloads'), hint: TERMUX_STORAGE_HINT}
+      return {dir: path.join(baseDir, 'Downloads'), hint: termuxStorageHint()}
     }
     const shared = path.join(storage, TERMUX_VIDEOS_DIR)
     await fs.mkdir(shared, {recursive: true})

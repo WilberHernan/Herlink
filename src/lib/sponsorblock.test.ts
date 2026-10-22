@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import {setActiveLocale} from './i18n.js'
 import {
   SPONSORBLOCK_CATEGORIES,
   SPONSORBLOCK_NON_SKIPPABLE,
   SPONSORBLOCK_REMOVE_DEFAULT,
+  categoryLabel,
+  describeSponsorBlock,
   parseSponsorBlockCategories,
 } from './sponsorblock.js'
 
@@ -107,4 +110,17 @@ test('duplicates and casing are normalised away', () => {
 test('a value that excludes everything is refused instead of silently disabling the flag', () => {
   const empty = parseSponsorBlockCategories('   ', 'remove')
   assert.ok('error' in empty)
+})
+
+test('category labels and rejections follow the active locale', () => {
+  setActiveLocale('en')
+  try {
+    assert.equal(categoryLabel('selfpromo'), 'Self-promotion')
+    const rejected = parseSponsorBlockCategories('chapter', 'remove')
+    assert.ok('error' in rejected)
+    assert.match(rejected.error, /does not accept "chapter" \(Chapter\)/)
+    assert.match(describeSponsorBlock('remove', 'sponsor,filler'), /^cuts Sponsorship and Filler talk$/)
+  } finally {
+    setActiveLocale('es')
+  }
 })
