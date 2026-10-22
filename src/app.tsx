@@ -132,7 +132,11 @@ export const Gap = ({lines = 1}: {lines?: number}) => (
  * blank lines between the filepath and the shortcuts that the user asked for,
  * while the block's top edge sits one line higher.
  */
-export const footerGapLines = (screen: Screen): number => (screen === 'done' ? 0 : 4)
+export const footerGapLines = (screen: Screen): number =>
+  // The input keeps six blank lines, not four: that is the palette slot (one
+  // line of air, four rows, one more), so opening the menu fills space that was
+  // already blank and neither the URL row nor the shortcuts move.
+  screen === 'done' ? 0 : screen === 'input' ? COMMAND_SLOT_ROWS : 4
 
 /**
  * Terminal height below which the rose logo (17 rows) is replaced by a single
@@ -1770,16 +1774,19 @@ function AppContent({
               spacers collapse and the path sat flush against the footer keys —
               the same collapse REQ-044 fixed above the filepath. One real line
               is enough; the other screens keep the four. */}
-          {/* The menu deploys downward into the four blank lines the input
-              already keeps before the footer, so opening it never moves the
-              input row or the shortcuts. */}
+          {/* The menu deploys into the blank lines the input already keeps
+              before the footer, with one line of air above and below: rows
+              touching the input read as part of the URL, rows touching the
+              footer read as shortcuts. */}
           {screen === 'input' && commandMenuOpen ? (
             <Box flexDirection="column" height={COMMAND_SLOT_ROWS} width={columns} alignItems="center" flexShrink={0}>
+              <Gap lines={1} />
               {paletteMenu ? (
                 <ChoiceMenu choices={paletteChoices} selectedIndex={activeChoiceIndex} width={boxWidth} />
               ) : (
                 <CommandMenu commands={commandMatches} selectedIndex={activeCommandIndex} width={boxWidth} />
               )}
+              <Gap lines={1} />
             </Box>
           ) : (
             <Gap lines={footerGapLines(screen)} />

@@ -5,11 +5,11 @@ import {t} from '../lib/i18n.js'
 import {useTheme} from '../theme.js'
 
 /**
- * Slot height the menu deploys into: the four blank lines the input already
- * keeps between itself and the footer. Using them keeps the footer on the
- * same row whether the menu is open or closed.
+ * Slot height the menu deploys into: four command rows and one blank line above
+ * and below. The air is not decoration — with the rows touching the input row
+ * and the footer, the list read as part of the URL line instead of as a menu.
  */
-export const COMMAND_SLOT_ROWS = 4
+export const COMMAND_SLOT_ROWS = 6
 
 /** Max command rows the menu shows; the registry has four commands. */
 export const COMMAND_ROWS = 4
