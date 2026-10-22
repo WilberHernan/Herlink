@@ -357,17 +357,66 @@ export function itemStateTransition(
 }
 
 /**
+ * Paints one item event onto the downloads rows — but only for the run that
+ * currently owns the screen.
+ *
+ * A cancelled (or replaced) queue keeps emitting while its children abort: the
+ * item ids restart at `item-0` for every queue, so a late `cancelled` from the
+ * dead run landed on the *new* run's first row and stole its URL. That is how
+ * resubmitting after a cancel ended up showing "✗ Cancelado" for a link the
+ * user had just asked for. Events from a superseded run are dropped whole.
+ */
+export function applyItemState(
+  prev: Map<string, ItemState>,
+  event: {itemId: string; status: ItemStateStatus},
+  opts: {current: boolean; takeUrl?: () => string | undefined},
+): Map<string, ItemState> {
+  if (!opts.current) return prev
+  const row = prev.get(event.itemId)
+  if (!row) {
+    const url = opts.takeUrl?.()
+    if (url === undefined) return prev
+    return new Map(prev).set(event.itemId, {status: event.status, url})
+  }
+  return new Map(prev).set(event.itemId, itemStateTransition(row, event.status))
+}
+
+/** An init attempt was aborted by the user (ESC), not failed. */
+export class InitCancelled extends Error {
+  name = 'InitCancelled'
+  constructor() {
+    super('Inicialización cancelada.')
+  }
+}
+
+/**
  * Init-once memoization (D9, REQ-par-021): get() caches the run() promise, so
  * a second submit mid-init awaits the SAME pending promise (one yt-dlp
  * download / self-update per startup). A rejected init clears the cache (next
  * get() retries fresh); reset() forces a fresh run on demand.
+ *
+ * Cancellation is owned HERE, not by a controller the caller keeps around.
+ * The caller used to hold the AbortController and abort it on every ESC, which
+ * broke the second submit for good: init had already finished and was cached,
+ * so the factory never ran again to hand out a fresh signal, and the stale
+ * aborted controller made every later submit look cancelled. Now cancel() can
+ * only ever touch an attempt that is still in flight, and a settled attempt
+ * clears its controller immediately.
  */
-export function createCachedInit<T>(run: () => Promise<T>): {get: () => Promise<T>; reset: () => void} {
+export function createCachedInit<T>(
+  run: (signal: AbortSignal) => Promise<T>,
+): {get: () => Promise<T>; reset: () => void; cancel: () => void} {
   let cached: Promise<T> | undefined
+  let inFlight: AbortController | undefined
   return {
     get: () => {
       if (!cached) {
-        const promise = run()
+        const controller = new AbortController()
+        inFlight = controller
+        const promise = run(controller.signal).finally(() => {
+          // a settled attempt has nothing left to abort
+          if (inFlight === controller) inFlight = undefined
+        })
         cached = promise
         // identity guard: an older rejection must not clear a newer promise
         // started after an explicit reset()
@@ -379,6 +428,9 @@ export function createCachedInit<T>(run: () => Promise<T>): {get: () => Promise<
     },
     reset: () => {
       cached = undefined
+    },
+    cancel: () => {
+      inFlight?.abort()
     },
   }
 }
@@ -750,9 +802,10 @@ function AppContent({
   // onAllDone must NOT yank the user back to a done screen. Every other finish
   // (mid-run join, ESC-cancel, natural drain) surfaces the done summary.
   const stayOnInputRef = useRef(false)
-  // A3: ESC during init aborts the pending init attempt instead of being
-  // swallowed — cancelRun has nothing to abort while queueRef is undefined
-  const initAbortRef = useRef<AbortController | undefined>(undefined)
+  // which run owns the downloads rows: a cancelled queue keeps emitting for a
+  // moment while its children abort, and those events must not paint over a
+  // run the user has already started again
+  const runGenRef = useRef(0)
 
   const columns = termCols > 0 ? termCols : 80
   const boxWidth = Math.max(14, Math.min(64, columns - 6))
@@ -803,16 +856,12 @@ function AppContent({
   // binary + ffmpeg init happens once per process, cached across runs
   const getInit = useCallback((): CachedInit<InitContext> => {
     if (!initRef.current) {
-      initRef.current = createCachedInit<InitContext>(async () => {
-        // A3: ESC during init aborts this attempt; an aborted controller is
-        // replaced by the next attempt so a retry starts with a fresh signal.
-        // The controller stays in the ref after a rejection so startItems can
-        // tell an abort (silent, restore input) from a real failure (warning).
-        const fresh = initAbortRef.current?.signal.aborted ? undefined : initAbortRef.current
-        const controller = fresh ?? (initAbortRef.current = new AbortController())
-        const signal = controller.signal
+      // A3: ESC during init aborts this attempt. The signal belongs to the
+      // attempt (createCachedInit owns the controller), so a finished init can
+      // never leave an aborted signal behind for the next submit to trip over.
+      initRef.current = createCachedInit<InitContext>(async signal => {
         const checkAborted = () => {
-          if (signal.aborted) throw new Error('Inicialización cancelada.')
+          if (signal.aborted) throw new InitCancelled()
         }
         // init status is no longer surfaced to the UI (quiet startup); the
         // CLI path still streams it to stderr via its own onStatus callback
@@ -877,15 +926,23 @@ function AppContent({
       }
       startingRef.current = true
       setScreen('downloads')
+      // a new run starts from a clean sheet: the previous run's rows are not
+      // part of it. Without this, "✗ Cancelado" from the last cancelled run
+      // stayed on screen under every retry and read as a fresh failure.
+      setItems(new Map())
+      setDoneInfo(undefined)
+      submittedRef.current = []
+      pendingUrlsRef.current = []
       try {
+        // A3: an ESC during init aborts the attempt itself, so this rejects
+        // with InitCancelled and the catch below restores the input. No flag to
+        // inspect here: a finished init can no longer be "cancelled" at all.
         const init = await getInit().get()
-        // A3: an ESC during init aborts it — never create a queue from a run
-        // the user cancelled; the catch below restores the input
-        if (initAbortRef.current?.signal.aborted) throw new Error('Inicialización cancelada.')
         const merged = pendingJoinRef.current.length > 0 ? dedupeUrls([...urls, ...pendingJoinRef.current]) : dedupeUrls(urls)
         pendingJoinRef.current = []
         submittedRef.current.push(...merged)
         ffmpegRef.current = init.ffmpeg
+        const gen = ++runGenRef.current
         const queue = createParallelQueue({
           ytdlp: init.ytdlp,
           outDir: init.outDir,
@@ -910,32 +967,34 @@ function AppContent({
           sponsorblockMark,
           extraArgs,
           onItemState: (itemId, status) => {
+            if (runGenRef.current !== gen) return
             // the 'picking' event precedes the choiceFor callback; stash the
             // itemId so choiceFor knows which row its picker belongs to
             if (status === 'picking') pickForRef.current = itemId
-            setItems(prev => {
-              const row = prev.get(itemId)
-              if (!row) {
-                const url = pendingUrlsRef.current.shift()
-                if (url === undefined) return prev
-                return new Map(prev).set(itemId, {status, url})
-              }
-              return new Map(prev).set(itemId, itemStateTransition(row, status))
-            })
+            setItems(prev =>
+              applyItemState(prev, {itemId, status}, {
+                current: runGenRef.current === gen,
+                takeUrl: () => pendingUrlsRef.current.shift(),
+              }),
+            )
           },
-          onTitle: (itemId, title) =>
+          onTitle: (itemId, title) => {
+            if (runGenRef.current !== gen) return
             setItems(prev => {
               const row = prev.get(itemId)
               if (!row) return prev
               // B8: yt-dlp titles can carry ANSI color — strip before storing
               return new Map(prev).set(itemId, itemStateTransition(row, {type: 'title', title: sanitizeAnsi(title)}))
-            }),
-          onProgress: (itemId, progress) =>
+            })
+          },
+          onProgress: (itemId, progress) => {
+            if (runGenRef.current !== gen) return
             setItems(prev => {
               const row = prev.get(itemId)
               if (!row) return prev
               return new Map(prev).set(itemId, itemStateTransition(row, {type: 'progress', progress}))
-            }),
+            })
+          },
           choiceFor: async info => {
             const itemId = pickForRef.current
             pickForRef.current = undefined
@@ -991,7 +1050,7 @@ function AppContent({
         pendingJoinRef.current = []
         // A3: an ESC abort during init is a silent cancel — restore the input
         // without a scary raw AbortError warning
-        if (!initAbortRef.current?.signal.aborted) {
+        if (!(error instanceof InitCancelled)) {
           setWarning(error instanceof Error ? error.message : String(error))
         }
         setScreen(prev => (prev === 'input' ? prev : 'input'))
@@ -1078,8 +1137,26 @@ function AppContent({
   const cancelRun = useCallback(() => {
     // A3: an ESC during init has no queue to cancel — abort the pending init
     // instead; the aborted init reject path restores the input silently
-    initAbortRef.current?.abort()
+    initRef.current?.cancel()
+    // mark the rows cancelled first (that is the feedback the user gets), then
+    // silence the dying run: its children keep settling for a moment and their
+    // late events would land on the rows of the next run
     queueRef.current?.cancelAll()
+    // Running items only report back after their child process dies — and now
+    // that the run is silenced below, that report would be dropped. Paint the
+    // cancelled status here so the screen answers the ESC immediately.
+    // Finished rows keep their ✓/✗: they are not what the user cancelled.
+    setItems(prev => {
+      let changed = false
+      const next = new Map(prev)
+      for (const [id, row] of next) {
+        if (row.status === 'done' || row.status === 'error') continue
+        next.set(id, {...row, status: 'cancelled'})
+        changed = true
+      }
+      return changed ? next : prev
+    })
+    runGenRef.current++
     // MED-2: the cancelled queue is closing — detach it immediately so a submit
     // during the settle window starts a FRESH queue instead of joining the
     // dying one (its items are already being cancelled → new links would land

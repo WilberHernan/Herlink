@@ -3,7 +3,9 @@ import path from 'node:path'
 import test from 'node:test'
 import {
   cappedFilepaths,
+  applyItemState,
   createCachedInit,
+  InitCancelled,
   dedupeUrls,
   doneSummary,
   downloadMeta,
@@ -325,6 +327,42 @@ test('pickerOptions: a plain video shows the single-video choices and no playlis
   assert.equal(playlists.length, 0, 'no playlist options for a plain video')
 })
 
+// ── the downloads rows belong to one run only ───────────────────────────────
+
+test('applyItemState: a superseded run cannot create or overwrite a row', () => {
+  // the bug this pins: item ids restart at item-0 for every queue, so the
+  // dying run's late "cancelado" landed on the next run's first row
+  const before = new Map<string, ItemState>([
+    ['item-0', {status: 'downloading', url: 'https://a.example/v'}],
+  ])
+  let stole = 0
+  const stale = applyItemState(
+    before,
+    {itemId: 'item-0', status: 'cancelled'},
+    {current: false, takeUrl: () => (stole++, 'https://a.example/v')},
+  )
+  assert.equal(stale, before, 'the map must come back untouched')
+  assert.equal(stale.get('item-0')?.status, 'downloading', 'the live row keeps its status')
+  assert.equal(stole, 0, 'a dead run must not steal the next run\'s URL')
+
+  // and it cannot invent a row for an id it no longer owns
+  const invented = applyItemState(new Map(), {itemId: 'item-3', status: 'cancelled'}, {current: false})
+  assert.equal(invented.size, 0)
+})
+
+test('applyItemState: the owning run still creates rows and advances them', () => {
+  const urls = ['https://a.example/v']
+  const first = applyItemState(new Map(), {itemId: 'item-0', status: 'queued'}, {
+    current: true,
+    takeUrl: () => urls.shift(),
+  })
+  assert.deepEqual(first.get('item-0'), {status: 'queued', url: 'https://a.example/v'})
+
+  const second = applyItemState(first, {itemId: 'item-0', status: 'probing'}, {current: true})
+  assert.equal(second.get('item-0')?.status, 'probing')
+  assert.equal(second.get('item-0')?.url, 'https://a.example/v', 'the url survives the transition')
+})
+
 // ── T4a: createCachedInit (REQ-par-021, D9) ─────────────────────────────────
 
 test('createCachedInit: two get() calls share one promise — run executes once (REQ-par-021)', async () => {
@@ -349,6 +387,49 @@ test('createCachedInit: resolved value is cached — later get() does not re-run
   assert.equal(await init.get(), 'run-1')
   assert.equal(await init.get(), 'run-1')
   assert.equal(runs, 1)
+})
+
+test('createCachedInit: cancel() after a finished init changes nothing', async () => {
+  // the regression this pins: the caller owned the AbortController and aborted
+  // it on every ESC. Init had already resolved and was cached, so the factory
+  // never ran again to hand out a fresh signal — and the stale aborted
+  // controller made every later submit look cancelled. A finished init must be
+  // uncancellable and must stay cached.
+  let runs = 0
+  const init = createCachedInit(async () => {
+    runs++
+    return 'ready'
+  })
+  assert.equal(await init.get(), 'ready')
+  init.cancel()
+  const afterCancel = await init.get()
+  assert.equal(afterCancel, 'ready', 'a settled init is still usable after a stale cancel')
+  assert.equal(runs, 1, 'the cached value must be served, not re-initialised')
+})
+
+test('createCachedInit: cancel() aborts only an attempt still in flight', async () => {
+  let runs = 0
+  const init = createCachedInit<string>(async signal => {
+    runs++
+    if (runs === 1) {
+      return new Promise<string>((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new InitCancelled()))
+      })
+    }
+    return 'recovered'
+  })
+  const pending = init.get()
+  init.cancel()
+  await assert.rejects(pending, InitCancelled)
+  // the aborted attempt is not cached: the next submit starts a fresh one
+  assert.equal(await init.get(), 'recovered')
+  assert.equal(runs, 2)
+})
+
+test('createCachedInit: cancel() with no attempt in flight is a no-op', () => {
+  const init = createCachedInit(async () => 'ready')
+  init.cancel()
+  assert.doesNotThrow(() => init.cancel())
 })
 
 test('createCachedInit: rejection does not poison the cache — next get() retries fresh (REQ-par-021 s2)', async () => {
