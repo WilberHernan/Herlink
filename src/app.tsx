@@ -1507,7 +1507,10 @@ function AppContent({
             <Text color={theme.muted}>{t('ui.tagline1')}</Text>
             <Text color={theme.muted}>{t('ui.tagline2')}</Text>
           </Box>
-          <Gap lines={3} />
+          {/* the tagline is a caption for the screen, not part of the control:
+              four lines keep the input from sitting on the sentence (three read
+              as "attached" once the palette needed its own air) */}
+          <Gap lines={4} />
         </>
       )}
 
