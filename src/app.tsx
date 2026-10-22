@@ -28,7 +28,7 @@ import {
   t,
   type Locale,
 } from './lib/i18n.js'
-import {formatDownloadRow, listDownloads, type DownloadFile} from './lib/downloads.js'
+import {deleteDownload, formatDownloadRow, listDownloads, type DownloadFile} from './lib/downloads.js'
 import {formatBytes, formatDuration, formatSpeed, shortenPath, truncate, wrapText} from './lib/format.js'
 import {addToHistory, loadHistory} from './lib/history.js'
 import {detectPlatform, isProbablyUrl} from './lib/platforms.js'
@@ -763,6 +763,11 @@ function AppContent({
   const [listIndex, setListIndex] = useState(0)
   const [files, setFiles] = useState<DownloadFile[]>([])
   const [filesDir, setFilesDir] = useState('')
+  // one-file delete is a two-step action: `d` arms the selected row, Enter
+  // deletes it, Esc backs out. Destroying a file by accident is not recoverable
+  // here, so the second step is not optional. (There is no delete-all.)
+  const [armedDelete, setArmedDelete] = useState<string>()
+  const [deleteNotice, setDeleteNotice] = useState<string>()
   // -o override wins; ~/Downloads default, then shared storage on Termux once
   // resolveOutDir lands (effect below is skipped when the override is set)
   const [outDir, setOutDir] = useState(() => resolveInitialOutDir(outDirOverride, os.homedir()))
@@ -1219,10 +1224,31 @@ function AppContent({
       const dir = outDirOverride ?? (await resolveOutDir()).dir
       setFilesDir(dir)
       setFiles(listDownloads(dir))
+      setArmedDelete(undefined)
+      setDeleteNotice(undefined)
       setScreen('files')
     }
     void openFiles()
   }
+  /**
+   * Delete the armed file and re-read the folder from disk. The listing is the
+   * source of truth: a successful unlink drops the row, a refused one keeps it
+   * and leaves the reason on the confirm line — the screen never claims a file
+   * is gone when it is still there.
+   */
+  const removeFile = (filePath: string) => {
+    const result = deleteDownload(filePath, filesDir)
+    if (!result.ok) {
+      setDeleteNotice(result.reason)
+      return
+    }
+    const next = listDownloads(filesDir)
+    setFiles(next)
+    setListIndex(index => Math.min(index, Math.max(0, next.length - 1)))
+    setArmedDelete(undefined)
+    setDeleteNotice(undefined)
+  }
+
   const handleInputKey = (_input: string, key: Key): boolean => {
     if (!commandMenuOpen) return false
     // Inside a submenu the arrows move through the options, Enter picks one and
@@ -1270,6 +1296,12 @@ function AppContent({
   useInput(
     (_input, key) => {
       if (key.escape) {
+        // arming a delete is a mode: Esc leaves that mode, not the screen
+        if (screen === 'files' && armedDelete) {
+          setArmedDelete(undefined)
+          setDeleteNotice(undefined)
+          return
+        }
         if (screen === 'history' || screen === 'files') {
           setScreen('input')
           return
@@ -1283,7 +1315,19 @@ function AppContent({
         else if (screen === 'done') resetToInput()
         return
       }
+      if (screen === 'files' && _input === 'd' && !key.ctrl && !key.meta) {
+        const selected = files[Math.min(listIndex, files.length - 1)]
+        if (selected) {
+          setArmedDelete(selected.path)
+          setDeleteNotice(undefined)
+        }
+        return
+      }
       if (key.return) {
+        if (screen === 'files' && armedDelete) {
+          removeFile(armedDelete)
+          return
+        }
         if (screen === 'done') resetToInput()
         else if (screen === 'downloads') {
           if (!hasActiveProbe) setScreen('input')
@@ -1377,17 +1421,25 @@ function AppContent({
   // for an action that does nothing (or that promises "all" over one link) is
   // worse than no row. See lib/footer.ts for the rules.
   const listRows = listLimit(termRows, usesCompactHeader(screen, termRows))
-  const hintRows: Array<[string, string]> = footerHints({
-    screen,
-    locale: language,
-    palette: screen === 'input' && commandMenuOpen ? (paletteMenu ? 'menu' : 'list') : 'closed',
-    historyCount: history.length,
-    runActive: Boolean(queueRef.current),
-    runItems: items.size,
-    listRows,
-    rowCount: screen === 'history' ? history.length : screen === 'files' ? files.length : 0,
-    activeProbe: hasActiveProbe,
-  })
+  // the confirm replaces the footer whole: while a file is armed the only two
+  // keys that matter are "delete it" and "forget it"
+  const armedFile = armedDelete ? files.find(file => file.path === armedDelete) : undefined
+  const hintRows: Array<[string, string]> = armedFile
+    ? [
+        ['↵', t('hint.delete', undefined, language)],
+        ['esc', t('hint.cancel', undefined, language)],
+      ]
+    : footerHints({
+        screen,
+        locale: language,
+        palette: screen === 'input' && commandMenuOpen ? (paletteMenu ? 'menu' : 'list') : 'closed',
+        historyCount: history.length,
+        runActive: Boolean(queueRef.current),
+        runItems: items.size,
+        listRows,
+        rowCount: screen === 'history' ? history.length : screen === 'files' ? files.length : 0,
+        activeProbe: hasActiveProbe,
+      })
 
   // Anything a mouse user would expect to press is clickable. Targets are
   // found by their text in the rendered frame (see lib/click-map.ts), so
@@ -1395,6 +1447,13 @@ function AppContent({
   const hintAction = (key: string): (() => void) | undefined => {
     if (key === '^c') return () => exit()
     if (key === 'esc') {
+      // a click on the confirm line must undo the arm, not the screen
+      if (screen === 'files' && armedDelete) {
+        return () => {
+          setArmedDelete(undefined)
+          setDeleteNotice(undefined)
+        }
+      }
       if (screen === 'history' || screen === 'files') return () => setScreen('input')
       if (screen === 'picker') return cancelPendingPick
       if (screen === 'downloads') return cancelRun
@@ -1413,7 +1472,17 @@ function AppContent({
       if (screen === 'done') return resetToInput
       return undefined
     }
+    if (key === 'd' && screen === 'files') {
+      return () => {
+        const selected = files[Math.min(listIndex, files.length - 1)]
+        if (selected) {
+          setArmedDelete(selected.path)
+          setDeleteNotice(undefined)
+        }
+      }
+    }
     if (key === '↵') {
+      if (screen === 'files' && armedDelete) return () => removeFile(armedDelete)
       if (screen === 'input') {
         // with the palette open, Enter opens the highlighted command instead
         // of submitting the query as a url
@@ -1851,7 +1920,16 @@ function AppContent({
           ) : (
             <Gap lines={footerGapLines(screen)} />
           )}
-          <Shortcuts items={fitShortcuts(hintRows, columns)} />
+          <Shortcuts
+            items={fitShortcuts(hintRows, columns)}
+            leading={
+              armedFile ? (
+                <Text color={deleteNotice ? theme.error : theme.warning}>
+                  {deleteNotice ? `✗ ${deleteNotice}` : `⌫ ${truncate(armedFile.name, 24)}`}
+                </Text>
+              ) : undefined
+            }
+          />
         </>
       ) : null}
       </>

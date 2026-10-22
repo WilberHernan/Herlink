@@ -94,3 +94,17 @@ test('the palette describes itself and nothing else', () => {
   assert.deepEqual(labels(menu), ['mover', 'elegir', 'volver'])
   assert.equal(keys(menu).includes('^c'), false, 'quitting is not a palette action')
 })
+
+test('files offers the one-file delete, and only when there is a file', () => {
+  const withFiles = footerHints({screen: 'files', locale: 'es', listRows: 8, rowCount: 3})
+  assert.equal(labelOf(withFiles, 'd'), 'borrar')
+  // it is a per-row action: Enter confirms, so ↵ is never advertised as a
+  // generic "open" — the screen has nothing to open
+  assert.equal(withFiles.some(([key]) => key === '↵'), false)
+  // and there is no batch delete anywhere, by design
+  assert.equal(withFiles.some(([, label]) => label.includes('todo')), false)
+
+  const empty = footerHints({screen: 'files', locale: 'es', listRows: 8, rowCount: 0})
+  assert.equal(keys(empty).includes('d'), false, 'nothing to delete, nothing to promise')
+})
+

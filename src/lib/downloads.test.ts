@@ -9,6 +9,7 @@ import {
   isMediaFile,
   listDownloads,
   MEDIA_EXTENSIONS,
+  deleteDownload,
 } from './downloads.js'
 
 const withTempDir = (run: (dir: string) => void) => {
@@ -108,4 +109,60 @@ test('formatDownloadRow: a long name is shortened but keeps the extension', () =
   )
   assert.equal(row, 'una pelicu….mp4  5 B')
   assert.equal(row.length, 20)
+})
+
+test('deleteDownload: removes exactly the file the row points at', () => {
+  withTempDir(dir => {
+    write(dir, 'keep.mp4')
+    write(dir, 'drop.mp4')
+
+    assert.deepEqual(deleteDownload(path.join(dir, 'drop.mp4'), dir), {ok: true})
+    assert.equal(fs.existsSync(path.join(dir, 'drop.mp4')), false)
+    assert.equal(fs.existsSync(path.join(dir, 'keep.mp4')), true, 'its neighbour is untouched')
+  })
+})
+
+test('deleteDownload: refuses a path outside the download folder', () => {
+  // a row must never be able to aim the delete somewhere else
+  withTempDir(root => {
+    const dir = path.join(root, 'dl')
+    fs.mkdirSync(dir)
+    const outside = path.join(root, 'precious.mp4')
+    write(root, 'precious.mp4')
+
+    assert.equal(deleteDownload(outside, dir).ok, false)
+    assert.equal(fs.existsSync(outside), true, 'the file outside the folder survives')
+  })
+})
+
+test('deleteDownload: refuses a symlink that resolves outside the folder', () => {
+  withTempDir(root => {
+    const dir = path.join(root, 'dl')
+    fs.mkdirSync(dir)
+    const outside = path.join(root, 'precious.mp4')
+    write(root, 'precious.mp4')
+    fs.symlinkSync(outside, path.join(dir, 'link.mp4'))
+
+    assert.equal(deleteDownload(path.join(dir, 'link.mp4'), dir).ok, false)
+    assert.equal(fs.existsSync(outside), true, 'the symlink target is never unlinked')
+  })
+})
+
+test('deleteDownload: an already-missing file counts as deleted', () => {
+  withTempDir(dir => {
+    assert.deepEqual(deleteDownload(path.join(dir, 'gone.mp4'), dir), {ok: true})
+  })
+})
+
+test('deleteDownload: never unlinks a folder or a non-media file', () => {
+  withTempDir(dir => {
+    const folder = path.join(dir, 'season.mp4')
+    fs.mkdirSync(folder)
+    write(dir, 'notes.txt')
+
+    assert.equal(deleteDownload(folder, dir).ok, false)
+    assert.equal(deleteDownload(path.join(dir, 'notes.txt'), dir).ok, false)
+    assert.equal(fs.existsSync(folder), true)
+    assert.equal(fs.existsSync(path.join(dir, 'notes.txt')), true)
+  })
 })

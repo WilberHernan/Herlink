@@ -74,6 +74,12 @@ export function footerHints(state: FooterState): Array<[string, string]> {
     out.unshift(['↑↓', t('hint.move', undefined, locale)])
   }
 
+  // a file row can be deleted one at a time — and only while there is a row to
+  // delete. There is no "delete all" on purpose.
+  if (screen === 'files' && (state.rowCount ?? 0) > 0) {
+    out.splice(overflows ? 1 : 0, 0, ['d', t('hint.delete', undefined, locale)])
+  }
+
   if (screen === 'input') {
     if ((state.historyCount ?? 0) > 0) {
       // recall lives on ↑ only while the field has something to recall

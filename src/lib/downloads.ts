@@ -72,3 +72,37 @@ export function formatDownloadRow(file: DownloadFile, width: number): string {
   const name = formatFileLabel(file.name, nameMax)
   return name.padEnd(Math.max(0, width - size.length - 2)) + '  ' + size
 }
+
+export type DeleteResult = {ok: true} | {ok: false; reason: string}
+
+/**
+ * Delete ONE downloaded file.
+ *
+ * `dir` is the folder the row was listed from, and a path that is not a direct
+ * child of its realpath is refused: a row can never walk the delete outside the
+ * download folder, whatever the entry claims. Symlinks resolve to their target
+ * and land outside, so they are refused for free. A file that is already gone
+ * counts as deleted — a stale row heals itself instead of erroring.
+ *
+ * There is deliberately no "delete all": losing a folder of downloads to one
+ * keystroke is not a risk worth taking to save a few presses.
+ */
+export function deleteDownload(filePath: string, dir: string): DeleteResult {
+  let root: string
+  let target: string
+  try {
+    root = fs.realpathSync(dir)
+    target = fs.realpathSync(filePath)
+  } catch {
+    return {ok: true}
+  }
+  if (path.dirname(target) !== root) return {ok: false, reason: 'outside the download folder'}
+  if (!isMediaFile(target)) return {ok: false, reason: 'not a media file'}
+  try {
+    if (!fs.lstatSync(target).isFile()) return {ok: false, reason: 'not a regular file'}
+    fs.unlinkSync(target)
+    return {ok: true}
+  } catch (error) {
+    return {ok: false, reason: error instanceof Error ? error.message : String(error)}
+  }
+}

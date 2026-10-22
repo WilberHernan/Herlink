@@ -125,6 +125,8 @@ The main loop:
    <kbd>/tema</kbd> and <kbd>/idioma</kbd> open a list of their options in the same
    spot — arrows to move, <kbd>↵</kbd> to pick, <kbd>Esc</kbd> to go back to the
    commands.
+6. In `/descargas`, <kbd>d</kbd> arms the highlighted file and <kbd>↵</kbd> deletes it
+   (one file at a time — there is no delete-all); <kbd>Esc</kbd> backs out of the confirm.
 
 #### Reading the size column
 
