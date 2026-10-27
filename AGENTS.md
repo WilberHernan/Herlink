@@ -5,6 +5,10 @@ Herlink is a terminal video downloader for YouTube, X, Instagram, TikTok and
 tsup. The interface ships in Spanish (default) and English; code, comments, tests
 and documentation are English.
 
+This is the only rules file for the project. It also carries the workspace
+discipline, because a second contract in a parent directory is how two rules
+files end up disagreeing.
+
 ## Commands
 
 Run these from the repository root. They are the source of truth.
@@ -33,24 +37,46 @@ A change is finished only when all of this is true:
       test renderer cannot see them.
 - [ ] `git diff` contains only the intended change: no debug output, no
       temporary files, no unrequested refactors.
-- [ ] The commit message follows the rules below.
+- [ ] The commit is proposed with its message and file list, not written.
 
 ## Research first
 
-- Look it up before deciding: official documentation, source code, release
-  notes, or upstream issues. Use Context7 for library APIs and Firecrawl for
-  web research.
+- Look it up before diagnosing, designing, or changing behaviour: official
+  documentation, source code, release notes, upstream issues, and how mature
+  projects solve it. Use Context7 for library APIs and Firecrawl for web
+  research.
+- Read more than one source and compare them. Copying the first answer is how a
+  project inherits someone else's mistake.
+- Produce evidence, not vibes: a link, a code path, a released version, a
+  reproduced command. "I think" is not an answer.
 - Never guess when a documented answer exists. If no source is available, say
-  so and propose how to verify it.
-- Record non-obvious findings in Engram (`mem_save`) before writing code.
+  so and propose how to verify it before writing code.
+- Record what changed your decision in Engram (`mem_save`) before writing code.
+  The research is part of the task, not a preamble to it.
 
 ## Commits
 
+The human decides when history is written. Work until a unit is coherent, then
+propose it.
+
 - English, Conventional Commits: `feat:`, `fix:`, `refactor:`, `test:`,
   `docs:`, `chore:`.
-- One logical change per commit. Subject in the imperative mood, no period,
-  no emoji, no "we".
-- Describe the change and its effect, never the session or the process.
+- One reason to exist per commit, not one file and not one edit. The test is a
+  sentence without "and"; when a change is one unit (a file rewritten whole), one
+  commit is the honest shape.
+- Batch while a unit is still moving. Do not commit each fix, test, and copy
+  tweak as they happen: commit when the unit is coherent, and say so instead of
+  committing on your own.
+- Every commit must compile and pass `npm test` on its own. A split that leaves
+  intermediate commits broken is not a split, it is a bisect trap.
+- Do not split a change into fragments that cannot stand alone, and do not bundle
+  unrelated concerns to reach a round number.
+- Subject in the imperative mood, no period, no emoji, no "we", no AI
+  attribution of any kind. The body explains why and what breaks without it; it
+  never narrates the session.
+- A diff above ~400 lines is a signal to ask whether to split, not to split
+  automatically.
+- Do not commit, push, or open a PR on your own.
 
 Good:
 
@@ -63,6 +89,42 @@ Bad:
 - `fix: improve the done screen`
 - `update files`
 - `here we fixed the truncation`
+
+## Memory (Engram)
+
+- Search before work that may already exist: `mem_search`, `mem_context`.
+- Save decisions, bug fixes with their root cause, discoveries, and conventions —
+  immediately, without being asked. One stable `topic_key` per evolving topic.
+- Save the narrative that will not survive in the code: why an approach was
+  rejected, what the terminal actually showed, which version broke it.
+- Never store secrets, tokens, cookies, or private paths.
+
+## Learn from failure — one artifact per class
+
+A failure that cost time is not finished until it cannot happen again.
+
+| What it taught | Where it goes |
+| --- | --- |
+| A fact about this repo, device, or environment | Engram memory |
+| A rule every future task must respect | Rule in this file |
+| A repeatable procedure that prevents a class of failure | Skill (`skill-creator`) |
+
+- One artifact per class of failure, never one per incident. A skill library that
+  grows per bug becomes noise the model stops reading.
+- No artifact without a prevention link: which check would have caught it
+  earlier. Without that link it is a note, not a lesson.
+- Search the skills registry first; if a skill covers the class, update it
+  instead of adding a sibling.
+- After fixing something non-obvious, run `learn-from-failure` and follow it.
+
+## Hygiene
+
+- Fakes, probes, and captures live in the temp directory; `tmux kill-server`
+  after a verification.
+- Nothing untracked at commit time. `dist/` and `node_modules/` are build output,
+  not source.
+- A file or directory nothing references is waste: say so before removing it, and
+  check `git grep`, the README, and the package scripts first.
 
 ## Code conventions
 
@@ -79,16 +141,26 @@ Bad:
 ## Tools
 
 - Load the relevant skill from the registry before a non-trivial task.
+- `termux-tui-verification` before claiming anything about layout, centring, or
+  keybindings: the Ink test renderer has no real terminal height.
+- `learn-from-failure` after a bug that cost time.
 - Search Engram before work that may already exist; save decisions, bug fixes,
   and discoveries after.
 - Use the MCPs for documentation and research instead of memory.
+- Gentle AI orchestrator: SDD when a change has real ambiguity worth durable
+  specs; the native status command before routing an SDD change; the receipt
+  review when the user has it enabled; delegation for broad reading (4+ files)
+  and for writes across 2+ files.
 
 ## Safety and scope
 
 - Change only what the request needs. No drive-by refactors, no new
-  dependencies without a reason.
+  dependencies without a reason and a source.
+- Preserve behaviour when simplifying: same input, same output, same errors.
+  Understand why code exists (Chesterton's fence) before removing it.
+- Never weaken a test, skip a hook, or use `--no-verify` to make a change pass.
 - Never commit secrets, cookies, tokens, or signing material.
-- Do not weaken tests, skip hooks, or use `--no-verify` to make a change pass.
+- Refactors above ~500 lines use automation, not hand edits.
 
 ## When in doubt
 
