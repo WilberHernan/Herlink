@@ -1002,15 +1002,16 @@ test('buildDownloadArgs() passes both --cookies and --cookies-from-browser throu
   }
 })
 
-test('findFfmpeg() on Termux without ffmpeg reports unavailable and hints pkg install ffmpeg (D4)', async () => {
+test('findFfmpeg() on Termux without ffmpeg reports unavailable and stays silent (D4)', async () => {
+  // it runs while Ink owns the terminal: a hint printed to stderr lands on top
+  // of the frame. The picker carries the same hint inline instead.
   const restoreTermux = termuxEnv(true)
   const restorePath = withPath('/nonexistent')
   const writeMock = mock.method(process.stderr, 'write', () => true)
   try {
     const status = await findFfmpeg()
     assert.deepEqual(status, {available: false})
-    assert.equal(writeMock.mock.callCount(), 1)
-    assert.match(String(writeMock.mock.calls[0]?.arguments[0]), /pkg install ffmpeg/)
+    assert.equal(writeMock.mock.callCount(), 0)
   } finally {
     writeMock.mock.restore()
     restorePath()
@@ -1157,27 +1158,101 @@ test('buildChoices() labels VP9-only heights as mkv not mp4 (BUG-1: no H.264 abo
   assert.ok(h264!.args.includes('mp4'), 'H.264 choice must merge to mp4')
 })
 
-test('buildChoices() without ffmpeg offers pre-muxed video and native audio (BUG-3)', () => {
+test('buildChoices() is identical whether or not ffmpeg answers (BUG-3 regression)', () => {
+  // A half-upgraded ffmpeg exits non-zero, and gating the picker on that
+  // emptied it down to audio for EVERY video. Availability is a warning; it
+  // must never subtract a choice or rewrite an argument.
   const info: VideoInfo = {
-    title: 'no-ffmpeg',
+    title: 'same-list',
     formats: [
       {format_id: '1', vcodec: 'avc1', acodec: 'mp4a', height: 720, ext: 'mp4'},
       {format_id: '3', acodec: 'mp4a', vcodec: 'none', abr: 128, ext: 'm4a'},
     ],
   }
-  const choices = buildChoices(info, {available: false})
-  const video = choices.find(c => c.kind === 'video')!
-  // without ffmpeg the video must use a pre-muxed leg (b), not bv*+ba (merge)
-  const fIdx = video.args.indexOf('-f')
-  assert.ok(video.args[fIdx + 1]!.includes('/b'), `video must avoid merge without ffmpeg: ${video.args[fIdx + 1]}`)
-  assert.ok(!video.args[fIdx + 1]!.includes('+'), `video must not request a merge without ffmpeg: ${video.args[fIdx + 1]}`)
-  const audio = choices.find(c => c.kind === 'audio')!
-  assert.ok(!audio.args.includes('-x'), 'no ffmpeg means no mp3 transcode (-x)')
-  assert.ok(!audio.label.includes('mp3'), 'audio label must not claim mp3 without ffmpeg')
-  // with ffmpeg the normal merge/mp3 behavior is preserved
-  const withFmpeg = buildChoices(info, {available: true})
-  const audioWith = withFmpeg.find(c => c.kind === 'audio')!
-  assert.ok(audioWith.args.includes('-x') && audioWith.label.includes('mp3'), 'ffmpeg present keeps mp3')
+  assert.deepEqual(buildChoices(info, {available: false}), buildChoices(info, {available: true}))
+  assert.deepEqual(buildChoices(info, {available: false}), buildChoices(info))
+})
+
+test('buildChoices() keeps a split-only video resolution even with ffmpeg unreachable', () => {
+  // the real shape of a modern YouTube video: every stream is either video-only
+  // or audio-only. The resolution still belongs in the list — hiding it turned
+  // a repairable environment problem into "this video has no video".
+  const dashOnly: VideoInfo = {
+    title: 'dash',
+    formats: [
+      {format_id: '137', vcodec: 'avc1.640028', acodec: 'none', height: 1080, ext: 'mp4'},
+      {format_id: '140', vcodec: 'none', acodec: 'mp4a.40.2', abr: 128, ext: 'm4a'},
+    ],
+  }
+  for (const ffmpeg of [{available: false}, {available: true}, undefined]) {
+    const choices = buildChoices(dashOnly, ffmpeg)
+    assert.ok(
+      choices.some(choice => choice.kind === 'video' && choice.label.startsWith('1080p')),
+      `1080p must stay on offer (ffmpeg=${JSON.stringify(ffmpeg)})`,
+    )
+    assert.ok(choices.some(choice => choice.kind === 'audio'))
+  }
+})
+
+test('buildChoices() labels the merge target, not the source container', () => {
+  const progressive: VideoInfo = {
+    title: 'progressive',
+    formats: [
+      {format_id: '18', vcodec: 'avc1', acodec: 'mp4a', height: 360, ext: 'mp4'},
+      {format_id: '43', vcodec: 'vp8', acodec: 'vorbis', height: 360, ext: 'webm'},
+    ],
+  }
+  const mergeTarget = (args: readonly string[]) =>
+    args[args.indexOf('--merge-output-format') + 1]
+  for (const ffmpeg of [{available: false}, {available: true}]) {
+    const [video] = buildChoices(progressive, ffmpeg)
+    // the H.264/mp4 candidate beats VP9/webm at equal height, so this height
+    // really does land in mp4 — the label has to say so, ffmpeg or not
+    assert.equal(video!.label, '360p · mp4')
+    assert.equal(mergeTarget(video!.args), 'mp4')
+  }
+  // no H.264 at this height (YouTube above 1080p): VP9 cannot go into MP4, so
+  // the label and the flag both switch to mkv instead of promising a broken file
+  const vp9Only: VideoInfo = {
+    title: 'vp9',
+    formats: [{format_id: '308', vcodec: 'vp9', acodec: 'none', height: 1440, ext: 'webm'}],
+  }
+  const [vp9] = buildChoices(vp9Only, {available: false})
+  assert.equal(vp9!.label, '1440p · mkv')
+  assert.equal(mergeTarget(vp9!.args), 'mkv')
+})
+
+test('a selector failure without ffmpeg names the missing muxer and the command', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-dl-'))
+  const message =
+    'ERROR: [youtube] 5wgnAEL3Cls: Requested format is not available. Use --list-formats for a list of available formats'
+  try {
+    fs.writeFileSync(path.join(bin, 'fake-ytdlp'), `#!/bin/sh\nprintf '%s\\n' '${message.replace(/'/g, "'\\''")}' >&2\nexit 1\n`, {
+      mode: 0o755,
+    })
+    const fake = path.join(bin, 'fake-ytdlp')
+    const run = (available: boolean) =>
+      download(
+        {ytdlp: fake, url: 'https://youtu.be/5wgnAEL3Cls', choice, outDir, ffmpeg: {available}},
+        {onProgress: noop, onProcessing: noop},
+      ).then(
+        () => '',
+        (error: Error) => error.message,
+      )
+
+    const without = await run(false)
+    assert.match(without, /ffmpeg/i, `the reason must name ffmpeg, got: ${without}`)
+    assert.match(without, /pkg install ffmpeg/, `the message must carry the fix, got: ${without}`)
+
+    // with ffmpeg installed the same text means something else entirely — a
+    // changed site, not a missing tool — so it is passed through untouched
+    const withFfmpeg = await run(true)
+    assert.match(withFfmpeg, /Requested format is not available/)
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+    fs.rmSync(outDir, {recursive: true, force: true})
+  }
 })
 
 test('buildDownloadArgs() adds --restrict-filenames on Termux shared storage', () => {
@@ -1500,7 +1575,7 @@ test('buildDownloadArgs() embeds metadata + thumbnail with ffmpeg and passes --f
   }
 })
 
-test('buildDownloadArgs() skips embed flags without ffmpeg and warns on stderr (REQ-011)', () => {
+test('buildDownloadArgs() skips embed flags without ffmpeg and says nothing on stderr (REQ-011)', () => {
   const restoreTermux = termuxEnv(false)
   const writeMock = mock.method(process.stderr, 'write', () => true)
   try {
@@ -1513,13 +1588,10 @@ test('buildDownloadArgs() skips embed flags without ffmpeg and warns on stderr (
     })
     assert.ok(!args.includes('--embed-metadata'), 'embed flags must be skipped, not passed to yt-dlp')
     assert.ok(!args.includes('--embed-thumbnail'))
-    // REQ-031: one line per dropped feature, so the user learns WHICH. The
-    // thumbnail follows metadata, so dropping metadata drops both — and the
-    // single old "se omiten las opciones de incrustado" matched neither.
-    assert.equal(writeMock.mock.callCount(), 2, 'metadata and thumbnail are two separate drops')
-    const said = writeMock.mock.calls.map(call => String(call.arguments[0])).join('')
-    assert.match(said, /metadatos/)
-    assert.match(said, /portada/)
+    // stderr is not a place to talk during a render: the write lands on top of
+    // the Ink frame and the screen tears. The picker explains the missing
+    // ffmpeg before the run, which is where the user can still act on it.
+    assert.equal(writeMock.mock.callCount(), 0, 'no stderr chatter while the interface is drawing')
   } finally {
     writeMock.mock.restore()
     restoreTermux()
@@ -1594,7 +1666,7 @@ test('buildDownloadArgs() --subs with no langs writes --write-subs only plus --e
   }
 })
 
-test('buildDownloadArgs() omits --embed-subs without ffmpeg and warns (REQ-013)', () => {
+test('buildDownloadArgs() omits --embed-subs without ffmpeg and says nothing on stderr (REQ-013)', () => {
   const restoreTermux = termuxEnv(false)
   const writeMock = mock.method(process.stderr, 'write', () => true)
   try {
@@ -1610,8 +1682,8 @@ test('buildDownloadArgs() omits --embed-subs without ffmpeg and warns (REQ-013)'
     assert.ok(args.includes('--sub-langs'))
     assert.equal(args[args.indexOf('--sub-langs') + 1], 'es')
     assert.ok(!args.includes('--embed-subs'))
-    assert.equal(writeMock.mock.callCount(), 1)
-    assert.match(String(writeMock.mock.calls[0]?.arguments[0]), /Ffmpeg/)
+    // same rule as the embed flags: the frame is never written over
+    assert.equal(writeMock.mock.callCount(), 0)
   } finally {
     writeMock.mock.restore()
     restoreTermux()

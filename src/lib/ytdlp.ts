@@ -214,7 +214,9 @@ export async function findFfmpeg(): Promise<FfmpegStatus> {
   // no ffmpeg-static fallback on Termux — hint instead of silently failing the
   // merge/extract step later
   if (isTermux()) {
-    process.stderr.write(termuxFfmpegHint() + '\n')
+    // never write to stderr here: findFfmpeg runs while the TUI owns the
+    // terminal, and a warning printed mid-frame corrupts it. The picker
+    // surfaces the same hint inline instead.
     return {available: false}
   }
   try {
@@ -313,10 +315,8 @@ export function playlistOptions(info: VideoInfo, ffmpeg?: FfmpegStatus): Downloa
   if (!isPlaylistInfo(info)) return []
   const coerced = coercedPlaylistCount(info)
   const countShort = coerced !== undefined && coerced > 0 ? `(${coerced})` : coerced === 0 ? '(0)' : '(todos)'
-  const hasFfmpeg = ffmpeg?.available !== false
-  const audioArgs = hasFfmpeg
-    ? ['-f', 'ba/b', '-x', '--audio-format', 'mp3', '--audio-quality', '0']
-    : ['-f', 'ba/b']
+  void ffmpeg // the picker never hides a choice because of ffmpeg — see buildChoices
+  const audioArgs = ['-f', 'ba/b', '-x', '--audio-format', 'mp3', '--audio-quality', '0']
   return [
     {
       kind: 'video',
@@ -326,6 +326,12 @@ export function playlistOptions(info: VideoInfo, ffmpeg?: FfmpegStatus): Downloa
       // the video has it, otherwise its top height (720/480/...). NEVER
       // bestChoice(playlistInfo): the probe's formats are the FIRST video's,
       // which would clamp every entry to that one video's resolution.
+      // BUG-3: bv*+ba is a merge, and yt-dlp aborts the whole entry when
+      // ffmpeg is missing (YoutubeDL.py: "You have requested merging of
+      // multiple formats but ffmpeg is not installed. Aborting due to
+      // --abort-on-error"). Without ffmpeg only a pre-muxed stream can be
+      // downloaded, so ask for one and let the entry fail loudly if the site
+      // does not offer it.
       args: [
         '-f',
         'bv*[height<=1080]+ba/b[height<=1080]/b',
@@ -592,10 +598,25 @@ function sizeLabel(video: SizeEstimate): string {
   return ` · ${formatBytes(video.bytes)}`
 }
 
+/**
+ * Chrome 127 and later encrypt cookie databases with a key bound to the running
+ * browser, so a hand-copied file decrypts to nothing; Firefox is the browser
+ * that still works without a fight. Also the UA that makes Facebook serve H.264
+ * instead of VP9-in-MP4 (yt-dlp issue #11326) — safe on every site.
+ */
+const BROWSER_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0'
+
 export function buildChoices(info: VideoInfo, ffmpeg?: FfmpegStatus): DownloadChoice[] {
   const formats = info.formats ?? []
   const choices: DownloadChoice[] = []
 
+  // Every height yt-dlp reported is offered. Filtering by ffmpeg availability was
+  // a mistake: a broken ffmpeg (exit != 0, e.g. Termux's half-upgraded libx265)
+  // emptied the picker down to audio-only for EVERY video, which is exactly the
+  // choice the user lost. Availability is reported as a warning and never
+  // subtracts options — the picker's job is to show what the site offers.
+  void ffmpeg
   const videos = formats.filter(f => f.vcodec && f.vcodec !== 'none' && f.height)
   const heights = [...new Set(videos.map(f => f.height as number))].sort((a, b) => b - a)
 
@@ -616,65 +637,59 @@ export function buildChoices(info: VideoInfo, ffmpeg?: FfmpegStatus): DownloadCh
     const mp4Compatible = /avc1?\b|h264|av01/i.test(vcodec)
     const mergeFormat = mp4Compatible ? 'mp4' : 'mkv'
     const extLabel = mergeFormat === 'mp4' ? 'mp4' : 'mkv'
-    // BUG-3: bv*+ba requires ffmpeg to merge; without ffmpeg the download would
-    // fail at runtime. yt-dlp itself falls back to -f best (a pre-muxed file)
-    // when ffmpeg is unavailable, so mirror that here: use a pre-muxed leg.
-    const hasFfmpeg = ffmpeg?.available !== false
-    const formatSpec = hasFfmpeg
-      ? `bv*[height=${height}]+ba/b[height=${height}]/bv*[height<=${height}]+ba/b`
-      : `b[height=${height}]/b[height<=${height}]/b`
+    const formatSpec = `bv*[height=${height}]+ba/b[height=${height}]/bv*[height<=${height}]+ba/b`
     choices.push({
       kind: 'video',
       label: `${height}p · ${extLabel}${size}`,
       args: [
-        '-f',
-        formatSpec,
-        '-S',
-        // REQ-037: yt-dlp's own `mp4` preset pairs --merge-output-format mp4
-        // with acodec:aac (yt_dlp/options.py:156), because Opus inside an MP4
-        // container is a compatibility trap: plenty of players, phones,
-        // browsers and editors will not decode it, and the file is then
-        // reported as broken rather than as exotic. herlink merged to mp4
-        // without that preference, so a 1080p download came out as
-        // H.264 + Opus in MP4 — verified on a real download. mkv carries Opus
-        // fine, so the preference is only added when the target is mp4, and the
-        // bitrate is identical either way: no re-encode, just a codec the
-        // container and the player can both handle.
-        mergeFormat === 'mp4' ? 'vcodec:avc,acodec:aac' : 'vcodec:avc',
-        '--merge-output-format',
-        mergeFormat,
-        // Facebook serves VP9 in MP4 which breaks playback — a Firefox UA
-        // makes it serve H.264 instead (yt-dlp issue #11326). Safe for all sites.
-        '--user-agent',
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0',
-      ],
+            '-f',
+            formatSpec,
+            '-S',
+            // REQ-037: yt-dlp's own `mp4` preset pairs --merge-output-format mp4
+            // with acodec:aac (yt_dlp/options.py:156), because Opus inside an MP4
+            // container is a compatibility trap: plenty of players, phones,
+            // browsers and editors will not decode it, and the file is then
+            // reported as broken rather than as exotic. herlink merged to mp4
+            // without that preference, so a 1080p download came out as
+            // H.264 + Opus in MP4 — verified on a real download. mkv carries Opus
+            // fine, so the preference is only added when the target is mp4, and the
+            // bitrate is identical either way: no re-encode, just a codec the
+            // container and the player can both handle.
+            mergeFormat === 'mp4' ? 'vcodec:avc,acodec:aac' : 'vcodec:avc',
+            '--merge-output-format',
+            mergeFormat,
+            // Facebook serves VP9 in MP4 which breaks playback — a Firefox UA
+            // makes it serve H.264 instead (yt-dlp issue #11326). Safe for all sites.
+            '--user-agent',
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0',
+          ],
     })
   }
 
+  // nothing to pick per height (no video stream at all, e.g. audio-only upload):
+  // fall back to whatever yt-dlp considers best
   if (choices.length === 0) {
     choices.push({
       kind: 'video',
       label: t('ytdlp.currentChoice'),
       args: [
         '-f',
-        // BUG-3: without ffmpeg use a pre-muxed file (b) — bv*+ba needs a merge
-        ffmpeg?.available === false ? 'b/best' : 'bv*+ba/b',
+        'bv*+ba/b',
         '-S',
         'vcodec:avc',
         '--merge-output-format',
         'mp4',
         '--user-agent',
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0',
+        BROWSER_USER_AGENT,
       ],
     })
   }
-  // BUG-3: mp3 transcoding (-x --audio-format mp3) requires ffmpeg. Without it
-  // offer the best native audio stream instead (ba/b) so the choice still works.
-  const hasFfmpeg2 = ffmpeg?.available !== false
+  // mp3 needs ffmpeg to transcode; when it is missing the download fails with a
+  // message that names the package, which beats silently changing the format
   choices.push({
     kind: 'audio',
-    label: hasFfmpeg2 ? 'Audio · mp3' : 'Audio',
-    args: hasFfmpeg2 ? ['-f', 'ba/b', '-x', '--audio-format', 'mp3', '--audio-quality', '0'] : ['-f', 'ba/b'],
+    label: 'Audio · mp3',
+    args: ['-f', 'ba/b', '-x', '--audio-format', 'mp3', '--audio-quality', '0'],
   })
 
   return choices
@@ -964,16 +979,12 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
   // extension stay hers, so a pattern can never re-point the destination.
   buildOutputPath(opts.outDir, opts.choice.kind === 'audio' ? 'audio' : 'video', opts.filenameTemplate),
   ]
-  // warn-skip instead of failing: embed flags requested but ffmpeg absent.
-  // REQ-031: one line per feature, so the user learns WHICH one was dropped
-  // instead of a single "las opciones de incrustado" that matches nothing.
-  if (!opts.ffmpeg.available) {
-    if (opts.embedMetadata) warnFfmpegMissing('los metadatos')
-    if (opts.embedThumbnail ?? Boolean(opts.embedMetadata)) warnFfmpegMissing('la portada')
-    if ((opts.embedSubs ?? opts.subs !== undefined) && opts.choice.kind === 'video') {
-      warnFfmpegMissing('los subtítulos')
-    }
-  }
+  // Embed flags are simply not passed when ffmpeg is absent (REQ-011), and
+  // nothing is written to stderr: a write during a render lands ON TOP of the
+  // Ink frame — verified, the logo came out as "He>==nk" — and the picker
+  // already names the missing piece before the run starts. Metadata and cover
+  // art are a default, not a request, so there is nothing to apologise for on
+  // every single download.
   // REQ-031: an mp3 carries no subtitle track, so the files ARE written — just
   // not inside the audio. Saying so beats a flag the user passed appearing to do
   // nothing, and beats silently dropping what they asked for.
@@ -1234,6 +1245,7 @@ export function download(
                   opts.url,
                   t('ytdlp.exitCode', {code}),
                   Boolean(opts.cookies || opts.cookiesFromBrowser),
+                  opts.ffmpeg.available,
                 ),
               ),
             )
@@ -1252,6 +1264,7 @@ export function download(
               opts.url,
               t('ytdlp.exitCode', {code}),
               Boolean(opts.cookies || opts.cookiesFromBrowser),
+              opts.ffmpeg.available,
             ),
           ),
         )
@@ -1337,7 +1350,16 @@ function stripExtractorId(message: string): string {
   return message.replace(EXTRACTOR_ID_PREFIX_RE, '')
 }
 
-function cleanYtDlpError(stderr: string, cookiesProvided = false): string {
+// Research: yt-dlp (YoutubeDL.py) aborts a merge with "You have requested
+// merging of multiple formats but ffmpeg is not installed. Aborting due to
+// --abort-on-error", and answers a selector that matches nothing with
+// "Requested format is not available". To someone without ffmpeg on Termux
+// both are the same fact — no muxer, so no merged file — and neither names the
+// command that fixes it.
+const MERGE_IMPOSSIBLE_RE =
+  /merging of multiple formats|ffmpeg is not installed|Requested format is not available/i
+
+function cleanYtDlpError(stderr: string, cookiesProvided = false, ffmpegAvailable = true): string {
   const raw = errorLines(stderr).at(-1) ?? ''
   if (!raw) return raw
   // REQ-041, before the bot check on purpose. Both mean "Facebook wants a
@@ -1350,6 +1372,7 @@ function cleanYtDlpError(stderr: string, cookiesProvided = false): string {
   // two never co-occur in a way that would make the other advice wrong
   if (isFacebookLoginRedirect(stderr)) return FACEBOOK_LOGIN_MESSAGE
   if (NO_SPACE_RE.test(raw)) return NO_SPACE_MESSAGE
+  if (!ffmpegAvailable && MERGE_IMPOSSIBLE_RE.test(raw)) return t('ytdlp.needsFfmpeg')
   if (isBotCheckError(raw)) {
     return cookiesProvided ? t('ytdlp.botCheckWithCookies') : t('ytdlp.botCheck')
   }
@@ -1376,10 +1399,11 @@ function describeFailure(
   url: string,
   fallback: string,
   cookiesProvided = false,
+  ffmpegAvailable = true,
 ): string {
-  const cleaned = cleanYtDlpError(stderr, cookiesProvided)
+  const cleaned = cleanYtDlpError(stderr, cookiesProvided, ffmpegAvailable)
   if (code === 2) return cleaned || CONFIG_ERROR_MESSAGE()
   if (!cleaned) return fallback
-  if (cleaned === NO_SPACE_MESSAGE) return cleaned
+  if (cleaned === NO_SPACE_MESSAGE || cleaned === t('ytdlp.needsFfmpeg')) return cleaned
   return annotateSkipUrl(stripExtractorId(cleaned), url)
 }

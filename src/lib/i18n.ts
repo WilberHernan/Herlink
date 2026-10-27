@@ -47,6 +47,8 @@ const es = {
   'ui.link': 'enlace',
 
   // ── panels and list screens ───────────────────────────────────────────────
+  'picker.ffmpegBroken':
+    'Aviso: ffmpeg no está funcionando en este Termux, así que unir audio y video va a fallar. Reparalo con: pkg install --reinstall ffmpeg',
   'ui.format': 'Formato',
   'ui.noMatches': 'sin coincidencias',
   'ui.historyTitle': 'Historial',
@@ -241,6 +243,8 @@ const es = {
   'ft.warnHeight': 'el template no incluye %(height)s: si bajás el mismo video en dos resoluciones, yt-dlp va a ver un choque de nombres y no va a descargar la segunda',
   'ytdlp.firstRun': 'primera ejecución: descargando yt-dlp…',
   'ytdlp.downloadFailed': 'No se pudo descargar yt-dlp ({status}). Revisa tu conexión e inténtalo de nuevo.',
+  'ytdlp.needsFfmpeg':
+    'Este video solo existe en partes: el video y el audio van por separado, y unirlos necesita ffmpeg. Instalalo con: pkg install ffmpeg',
   'ytdlp.ffmpegMissing': 'Ffmpeg no está disponible — se omiten {feature}',
   'ytdlp.sponsorblockAudioOnly': '{feature} solo aplica a videos de YouTube — se omite en descargas de solo audio',
   'ytdlp.mp3Subs': 'En MP3 los subtítulos van como archivo aparte, no incrustados — no hay pista de subtítulos dentro de un audio',
@@ -294,6 +298,8 @@ const en: Record<MessageKey, string> = {
   'ui.moreFiles': '+{count} more — check the download folder',
   'ui.link': 'link',
 
+  'picker.ffmpegBroken':
+    'Heads up: ffmpeg is not working on this Termux, so merging audio and video will fail. Repair it with: pkg install --reinstall ffmpeg',
   'ui.format': 'Format',
   'ui.noMatches': 'no matches',
   'ui.historyTitle': 'History',
@@ -480,6 +486,8 @@ const en: Record<MessageKey, string> = {
   'ft.warnHeight': 'the template does not include %(height)s: downloading the same video at two resolutions makes yt-dlp see a name clash and skip the second',
   'ytdlp.firstRun': 'first run: downloading yt-dlp…',
   'ytdlp.downloadFailed': 'Could not download yt-dlp ({status}). Check your connection and try again.',
+  'ytdlp.needsFfmpeg':
+    'This video only exists in parts: the video and the audio are served separately, and joining them needs ffmpeg. Install it with: pkg install ffmpeg',
   'ytdlp.ffmpegMissing': 'Ffmpeg is not available — {feature} will be skipped',
   'ytdlp.sponsorblockAudioOnly': '{feature} only applies to YouTube videos — skipped for audio-only downloads',
   'ytdlp.mp3Subs': 'For MP3, subtitles are saved as a separate file, not embedded — an audio file has no subtitle track',

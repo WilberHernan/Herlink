@@ -84,10 +84,12 @@ const choiceLabel = (choice: DownloadChoice) => `${choice.kind === 'audio' ? '�
 export function pickerOptions(
   info: VideoInfo,
   ffmpeg?: FfmpegStatus,
-): {choices: DownloadChoice[]; playlists: DownloadChoice[]} {
+): {choices: DownloadChoice[]; playlists: DownloadChoice[]; ffmpegBroken: boolean} {
+  // a warning, never a filter: ffmpeg's absence must not remove choices
+  const ffmpegBroken = ffmpeg?.available === false
   const playlists = playlistOptions(info, ffmpeg)
-  if (playlists.length > 0) return {choices: [], playlists}
-  return {choices: buildChoices(info, ffmpeg), playlists: []}
+  if (playlists.length > 0) return {choices: [], playlists, ffmpegBroken}
+  return {choices: buildChoices(info, ffmpeg), playlists: [], ffmpegBroken}
 }
 
 function ChoiceIndicator() {
@@ -452,8 +454,44 @@ export function createCachedInit<T>(
  * picker returning to the run leaves the picker frame — an empty picker
  * screen would render just the logo and hints with no progress rows.
  */
-export function screenAfterPickerClose(remainingPickers: number, current: Screen): Screen {
-  return remainingPickers === 0 && current === 'picker' ? 'downloads' : current
+/**
+ * ^c with work in flight asks once. The rule is small enough to test and too
+ * important to leave inside a handler: a background job is invisible work, and
+ * the first keypress must not be the decision that destroys it.
+ */
+export function exitAction(armed: boolean, busy: number): 'exit' | 'arm' {
+  return armed || busy === 0 ? 'exit' : 'arm'
+}
+
+/**
+ * Where the screen goes when a run drains. Three rules, and each one is a
+ * regression waiting to happen:
+ *
+ * - a run the user aborted before a single file landed goes HOME: "No se
+ *   descargó ningún archivo" over something they just cancelled reads as a
+ *   failure they caused, and there is nothing to read;
+ * - a run left in the background never takes the screen back — the tray is
+ *   where it reports;
+ * - anything else surfaces the done summary, including a run that finished
+ *   while the user was typing.
+ */
+export function finishScreen(
+  done: {cancelled: boolean; aborted?: boolean; filepaths: readonly string[]},
+  state: {background: boolean; stayOnInput: boolean},
+): Screen | 'keep' {
+  if (done.cancelled && done.aborted && done.filepaths.length === 0) return 'input'
+  return state.background || state.stayOnInput ? 'keep' : 'done'
+}
+
+export function screenAfterPickerClose(
+  remainingPickers: number,
+  current: Screen,
+  origin: Screen = 'downloads',
+): Screen {
+  // a pick answered from the home screen goes back home: the run was left in
+  // the background on purpose, and closing the picker is not a reason to
+  // reopen the progress screen the user walked away from
+  return remainingPickers === 0 && current === 'picker' ? origin : current
 }
 
 /**

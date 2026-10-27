@@ -25,7 +25,7 @@ import {
 } from './app.js'
 import type {DoneInfo, ItemStateStatus} from './lib/queue.js'
 import {matchCommands} from './lib/commands.js'
-import type {DownloadProgress} from './lib/ytdlp.js'
+import type {DownloadProgress, VideoInfo} from './lib/ytdlp.js'
 import {formatBytes, formatSpeed} from './lib/format.js'
 
 test('-o outDir override wins over the default Downloads dir', () => {
@@ -286,6 +286,30 @@ test('itemStateTransition: a second retry may announce itself again', () => {
   const first = itemStateTransition(itemState('downloading'), 'refreshing')
   const second = itemStateTransition(first, 'refreshing')
   assert.equal(second.status, 'refreshing')
+})
+
+test('pickerOptions: a broken ffmpeg warns but never removes resolutions', () => {
+  // Regression: filtering by ffmpeg availability emptied the picker down to
+  // "Audio" only for every video on a machine whose ffmpeg exits non-zero —
+  // the user lost resolution choice entirely. A warning is the whole contract.
+  const dashOnly: VideoInfo = {
+    title: 'dash',
+    formats: [{format_id: '137', vcodec: 'avc1', acodec: 'none', height: 1080, ext: 'mp4'}],
+  }
+  const broken = pickerOptions(dashOnly, {available: false})
+  assert.equal(broken.ffmpegBroken, true)
+  assert.deepEqual(
+    broken.choices.map(choice => choice.label.split(' · ')[0]),
+    ['1080p', 'Audio'],
+    'the 1080p stream is still offered, and the audio choice is still last',
+  )
+  const working = pickerOptions(dashOnly, {available: true})
+  assert.equal(working.ffmpegBroken, false)
+  assert.deepEqual(
+    working.choices.map(choice => choice.label),
+    broken.choices.map(choice => choice.label),
+    'ffmpeg presence changes the warning, not the list',
+  )
 })
 
 test('screenAfterPickerClose: a sibling picker stays open — screen keeps the picker', () => {
