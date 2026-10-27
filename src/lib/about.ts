@@ -11,9 +11,9 @@ import {platformLabels} from './platforms.js'
  * runs past the end — all of it is testable as pure text before ink draws
  * anything.
  *
- * The signature slot: the rose above this document is the placeholder for the
- * author's own signature art. When it arrives it replaces the logo, not this
- * text.
+ * The signature above this document is the author's own art (SIGNATURE_ART),
+ * and it lives on this screen only — every other screen keeps the product
+ * logo. It is the letterhead of the page, not navigation.
  */
 export const REPO_URL = 'https://github.com/WilberHernan/Herlink'
 
@@ -32,6 +32,7 @@ export type AboutLine =
   | {kind: 'section'; text: string}
   | {kind: 'body'; text: string}
   | {kind: 'fact'; label: string; text: string}
+  | {kind: 'factLabel'; text: string}
   | {kind: 'sites'; text: string}
 
 export type AboutDoc = {lines: AboutLine[]; labelWidth: number}
@@ -45,7 +46,34 @@ export const aboutDocWidth = (columns: number): number => Math.max(28, Math.min(
  * the confirm line they need.
  */
 export const aboutLimit = (termRows: number, compactHeader: boolean): number =>
+  // The page is centred as one block, so the full header's cost is every row
+  // above the document and below it: the air above the mark, the 13-row
+  // signature, the signature gap, the air before the footer and the footer
+  // itself. The compact header costs less because it has no art.
+  //   1 + 13 + 8 + doc + 4 + 1  ->  doc = rows - 27, plus one row of slack so a
+  //   rounding never pushes the footer off the last line.
   Math.max(6, Math.min(20, termRows - (compactHeader ? 13 : 28)))
+
+/**
+ * Rows of air between the signature and the document. A signature is a
+ * letterhead: the first line of the text belongs to the page below it, not to
+ * the mark above it.
+ *
+ * Five, not eight. Eight was the first answer to "there is no space between the
+ * signature and the text", and it overcorrected: the block then floated with a
+ * void under the footer. What reads as elegant is not the largest possible
+ * margin, it is a margin that is clearly bigger than the one above the mark and
+ * no bigger than it needs to be.
+ */
+export const ABOUT_SIGNATURE_GAP = 5
+
+/**
+ * Rows of air above the signature. Since the whole page is centred, this is no
+ * longer the thing that keeps the mark off the ceiling — it is the block's own
+ * top padding, matched by the gap above the keys so the document sits between
+ * two equal margins.
+ */
+export const ABOUT_TOP_AIR = 4
 
 /** A scroll offset that can be shown: never negative, never past the end. */
 export const clampScroll = (scroll: number, total: number, limit: number): number =>
@@ -143,9 +171,12 @@ export function layoutAbout(blocks: AboutBlock[], width: number): AboutDoc {
       // in a narrow pane the value moves under its label instead of beside it.
       // Those lines are body lines, not indented continuations: there is no
       // gutter to align to once the label has the row to itself.
+      // the label becomes its own line, left-aligned like the prose: a label
+      // right-aligned over a value that no longer sits beside it points at a
+      // gutter that is not there
       add(
         [
-          {kind: 'fact', label: block.label, text: ''},
+          {kind: 'factLabel', text: block.label},
           ...wrapColumn(block.value, width).map((text): AboutLine => ({kind: 'body', text})),
         ],
         'fact',
@@ -165,14 +196,17 @@ export function layoutAbout(blocks: AboutBlock[], width: number): AboutDoc {
 export function aboutBlocks(locale: Locale): AboutBlock[] {
   const label = (key: Parameters<typeof t>[0]) => t(key, undefined, locale)
   return [
-    {kind: 'section', text: label('about.whyTitle')},
-    {kind: 'body', text: label('about.whyBody1')},
-    {kind: 'body', text: label('about.whyBody2')},
-    {kind: 'section', text: label('about.madeTitle')},
+    {kind: 'section', text: label('about.ideaTitle')},
+    {kind: 'body', text: label('about.ideaBody1')},
+    {kind: 'section', text: label('about.howTitle')},
+    {kind: 'body', text: label('about.howBody1')},
+    {kind: 'body', text: label('about.howBody2')},
+    {kind: 'section', text: label('about.piecesTitle')},
     {kind: 'fact', label: label('about.factLanguage'), value: label('about.valueLanguage')},
     {kind: 'fact', label: label('about.factUi'), value: label('about.valueUi')},
     {kind: 'fact', label: label('about.factEngine'), value: label('about.valueEngine')},
     {kind: 'fact', label: label('about.factMedia'), value: label('about.valueMedia')},
+    {kind: 'fact', label: label('about.factRuntime'), value: label('about.valueRuntime')},
     {kind: 'section', text: label('about.sitesTitle')},
     {kind: 'sites', items: platformLabels()},
     {kind: 'body', text: label('about.sitesNote')},
@@ -182,3 +216,34 @@ export function aboutBlocks(locale: Locale): AboutBlock[] {
     {kind: 'fact', label: label('about.factState'), value: label('about.valueState')},
   ]
 }
+
+/**
+ * The author's signature, as braille art — 40 columns x 13 rows, copied
+ * byte-for-byte from the artist's file. It is the about screen's header, and
+ * the only place it appears: every other screen keeps the product logo.
+ *
+ * Never hand-edit it. The empty cells are U+2800 BRAILLE PATTERN BLANK, part of
+ * the drawing rather than padding, so an editor that turns them into spaces,
+ * trims the trailing cells of a row or re-wraps one has corrupted the art. The
+ * byte-for-byte test below is the guard: it fails before a corrupted signature
+ * can ship.
+ */
+export const SIGNATURE_ART: readonly string[] = [
+  '⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⡴⡇⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀',
+  '⠀⠀⠀⠀⢠⡆⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⡼⠀⡇⣀⣀⠤⠤⠔⠒⠒⠂⠉⠁⠁⠀',
+  '⠀⠀⠀⠀⠸⡇⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣀⡠⠤⣶⠓⢹⠉⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀',
+  '⠀⠀⠀⠀⠀⡇⠀⠀⠀⢸⠀⠀⠀⠀⠀⠀⠀⠀⠐⠛⢛⢒⡒⢲⠧⡀⡸⠠⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀',
+  '⠀⠀⠀⠀⠀⡇⠀⠀⠀⢸⠀⠀⠀⡀⠀⣀⣤⢀⣞⣦⠾⠃⣓⠯⠄⢳⡇⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀',
+  '⠀⠀⠀⠀⠀⡇⠀⠀⠀⢸⠀⣾⢪⢻⡶⢟⣘⠯⠝⠒⠉⠁⠎⠀⠀⠸⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀',
+  '⠀⠀⠀⠀⠀⡇⠀⠀⠀⢸⢈⡳⠧⠒⠊⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀',
+  '⠀⠀⠀⠀⠀⣇⣠⠤⠒⢹⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀',
+  '⢀⣀⣤⡶⠮⡧⣀⣀⠀⢸⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀',
+  '⠉⠀⠀⠀⠀⠃⠀⠈⢳⢸⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀',
+  '⠀⠀⠀⠀⠀⠀⠀⠀⠈⣾⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀',
+  '⠀⠀⠀⠀⠀⠀⠀⠀⠀⣿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀',
+  '⠀⠀⠀⠀⠀⠀⠀⠀⠀⡏⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀',
+]
+
+export const SIGNATURE_ROWS = SIGNATURE_ART.length
+
+export const SIGNATURE_WIDTH = Math.max(...SIGNATURE_ART.map(row => row.length))

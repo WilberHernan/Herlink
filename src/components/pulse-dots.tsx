@@ -25,6 +25,10 @@ const SPEED = 0.8
 const STAGGER = 1 / 8
 /** Animation cadence — ~16 fps, `auto_refresh = 1/16` in Textual. */
 const FRAME_MS = 62
+/** How long one full pass of the gradient takes. The pattern repeats at
+ *  exactly this period (DOTS * STAGGER === 1 / SPEED), so the phase can be
+ *  read from the wall clock and stay continuous across a remount. */
+const LOOP_MS = 1000 / SPEED
 
 // ── colour helpers (hex only, the shape herlink's theme uses) ─────────────
 // No colour library is present, so blending/lightening is a tiny pure
@@ -120,7 +124,11 @@ export function PulseDots({color}: {color?: string}) {
     return () => clearInterval(id)
   }, [animated])
 
-  const dots = pulseFrame(now - start, base, accent)
+  // Phase comes from the clock, not from this instance's age: a row that is
+  // replaced by the row it turns into (placeholder -> probing -> real item)
+  // must not restart the gradient. That restart is the "it loaded twice"
+  // flicker. Non-TTY keeps the mount-relative phase so snapshots are stable.
+  const dots = pulseFrame(animated ? now % LOOP_MS : now - start, base, accent)
   // assemble like Textual's `Text.assemble(*dots)` then rstrip the trailing
   // space so five dots sit flush against the message that follows
   return (

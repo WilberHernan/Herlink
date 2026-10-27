@@ -24,11 +24,23 @@ test('a real batch does say "cancel all"', () => {
   assert.equal(labelOf(footerHints({screen: 'downloads', locale: 'en', runItems: 2}), 'esc'), 'cancel all')
 })
 
-test('while the probe runs, ↵ says wait instead of promising a return', () => {
-  const probing = footerHints({screen: 'downloads', locale: 'es', activeProbe: true, runItems: 1})
-  assert.equal(labelOf(probing, '↵'), 'espere…')
-  // and the way out is still on screen
-  assert.equal(labelOf(probing, 'esc'), 'cancelar')
+test('on the progress screen ↵ says what it does: the run goes to the background', () => {
+  // once a download exists, leaving hands it to the background and the label
+  // says exactly that — queueing five links and going back to work is the case
+  // this screen exists for.
+  const running = footerHints({screen: 'downloads', locale: 'es', runItems: 1, downloading: true})
+  assert.equal(labelOf(running, '↵'), 'segundo plano')
+  assert.equal(labelOf(footerHints({screen: 'downloads', locale: 'en', runItems: 1, downloading: true}), '↵'), 'background')
+  assert.equal(labelOf(running, 'esc'), 'cancelar')
+})
+
+test('while nothing downloads yet, ↵ is only the way back', () => {
+  // probing/queued/picking: there is no work to send anywhere, so promising
+  // "segundo plano" would be a lie. The key still leaves — stopped is worse —
+  // it just says what it actually does.
+  const probing = footerHints({screen: 'downloads', locale: 'es', runItems: 1})
+  assert.equal(labelOf(probing, '↵'), 'volver')
+  assert.equal(labelOf(footerHints({screen: 'downloads', locale: 'en', runItems: 1}), '↵'), 'back')
 })
 
 test('no screen advertises the same action twice', () => {
@@ -63,14 +75,16 @@ test('the arrows appear only when the list is longer than the window', () => {
   assert.equal(keys(files).includes('↑↓'), false)
 })
 
-test('esc on the input appears only while a run can be cancelled', () => {
+test('home reaches the background module with ^f, and never offers to cancel it', () => {
   const idle = footerHints({screen: 'input', locale: 'es', historyCount: 0})
-  assert.equal(keys(idle).includes('esc'), false, 'with nothing running esc does nothing here')
+  assert.equal(keys(idle).includes('^f'), false, 'with nothing running there is nothing to see')
 
-  const one = footerHints({screen: 'input', locale: 'es', runActive: true, runItems: 1})
-  assert.equal(labelOf(one, 'esc'), 'cancelar')
-  const many = footerHints({screen: 'input', locale: 'es', runActive: true, runItems: 4})
-  assert.equal(labelOf(many, 'esc'), 'cancelar todo')
+  const running = footerHints({screen: 'input', locale: 'es', runActive: true, runItems: 4})
+  // the label names the place the key goes to, not a hidden screen
+  assert.equal(labelOf(running, '^f'), 'fondo')
+  // the old row here was "esc cancelar todo": one reflex keypress on the home
+  // screen away from losing the whole run. Cancel lives on the progress screen.
+  assert.equal(keys(running).includes('esc'), false)
 })
 
 test('recall is announced only when there is history to recall', () => {
@@ -124,7 +138,7 @@ test('about: the repo key is always there, the arrows only when the doc scrolls'
 
 test('no screen promises an action it does not have: keys are unique per screen', () => {
   for (const screen of ['input', 'picker', 'downloads', 'done', 'history', 'files', 'about'] as const) {
-    const rows = footerHints({screen, locale: 'es', listRows: 5, rowCount: 9, runItems: 2, activeProbe: true, historyCount: 3, runActive: true})
+    const rows = footerHints({screen, locale: 'es', listRows: 5, rowCount: 9, runItems: 2, historyCount: 3, runActive: true})
     const seen = new Set(rows.map(([key]) => key))
     assert.equal(seen.size, rows.length, `duplicate key on ${screen}: ${JSON.stringify(rows)}`)
   }

@@ -2,6 +2,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import os from 'node:os'
 import path from 'node:path'
 import {Box, Text, useApp, useInput, useWindowSize, type Key} from 'ink'
+import {BackgroundScreen} from './components/background-screen.js'
 import {ChoiceMenu, CommandMenu, COMMAND_SLOT_ROWS, type PaletteChoice} from './components/command-menu.js'
 import {FullScreen} from './components/fullscreen.js'
 import {ListScreen, listLimit} from './components/list-screen.js'
@@ -10,7 +11,7 @@ import {Logo, ROSE_ROWS} from './components/logo.js'
 import {Panel} from './components/panel.js'
 import {ProgressBar} from './components/progress-bar.js'
 import {ScrollableList, type ItemProps} from './components/scrollable-list.js'
-import {AboutScreen} from './components/about-screen.js'
+import {AboutScreen, Signature} from './components/about-screen.js'
 import {fitShortcuts, Shortcuts} from './components/shortcuts.js'
 import {TextInput} from './components/text-input.js'
 import {UnderlineInput, underlineButtonWidth} from './components/underline-input.js'
@@ -31,7 +32,18 @@ import {
 } from './lib/i18n.js'
 import {deleteDownload, formatDownloadRow, listDownloads, type DownloadFile} from './lib/downloads.js'
 import {formatBytes, formatDuration, formatSpeed, shortenPath, truncate, wrapText} from './lib/format.js'
-import {aboutBlocks, aboutDocWidth, aboutLimit, clampScroll, layoutAbout, REPO_URL} from './lib/about.js'
+import {
+  aboutBlocks,
+  aboutDocWidth,
+  aboutLimit,
+  ABOUT_SIGNATURE_GAP,
+  ABOUT_TOP_AIR,
+  clampScroll,
+  layoutAbout,
+  REPO_URL,
+} from './lib/about.js'
+import {isFinished} from './lib/status.js'
+import {backgroundLimit, splitViews} from './lib/tray.js'
 import {openUrl} from './lib/open-url.js'
 import {addToHistory, loadHistory} from './lib/history.js'
 import {detectPlatform, isProbablyUrl} from './lib/platforms.js'
@@ -133,16 +145,19 @@ export const Gap = ({lines = 1}: {lines?: number}) => (
  * pinning — REQ-029 set this to zero on done, and the reason it gave
  * ("the block already grows into the air") turned out to be false.
  *
- * REQ-049: done is now 0, because the done block supplies the space itself at
- * its own bottom (DONE_BLOCK_LIFT_LINES). Together they leave the same two
- * blank lines between the filepath and the shortcuts that the user asked for,
- * while the block's top edge sits one line higher.
+ * The done screen used to be the exception (zero, with the block supplying its
+ * own tail). It is not one anymore: identical gaps are what makes the shortcuts
+ * land in the same place on every screen.
  */
 export const footerGapLines = (screen: Screen): number =>
-  // The input keeps six blank lines, not four: that is the palette slot (one
-  // line of air, four rows, one more), so opening the menu fills space that was
+  // The input keeps one slot more than the rest: that is the palette area (one
+  // line of air, the rows, one more), so opening the menu fills space that was
   // already blank and neither the URL row nor the shortcuts move.
-  screen === 'done' ? 0 : screen === 'input' ? COMMAND_SLOT_ROWS : 4
+  //
+  // Every other screen gets the same four lines. The done screen used to get
+  // zero and supply its own tail inside the block, which left its shortcuts in
+  // a different place from every other screen — it read as misaligned.
+  screen === 'input' ? COMMAND_SLOT_ROWS : 4
 
 /**
  * Terminal height below which the rose logo (17 rows) is replaced by a single
@@ -163,7 +178,7 @@ export const logoIsCompact = (termRows: number): boolean => termRows < LOGO_MIN_
  * only when the room it costs leaves enough lines for the content.
  */
 export const isListScreen = (screen: Screen): boolean =>
-  screen === 'history' || screen === 'files' || screen === 'about'
+  screen === 'history' || screen === 'files' || screen === 'background' || screen === 'about'
 
 /**
  * Below this height a list screen drops the rose. The full layout needs the
@@ -180,10 +195,6 @@ export const LIST_FULL_MIN_ROWS = 36
  */
 export const usesCompactHeader = (screen: Screen, termRows: number): boolean =>
   logoIsCompact(termRows) || (isListScreen(screen) && termRows < LIST_FULL_MIN_ROWS)
-
-/** REQ-049: trailing lines inside the done block. Centred content rises by
- *  half of this, so 2 lifts the block by one line. */
-const DONE_BLOCK_LIFT_LINES = 2
 
 // C9/C10/C11: the compact per-item progress line — percentage, downloaded/total
 // bytes, speed and a live ETA — centered under the title|bar row.
@@ -218,7 +229,31 @@ const META_SLOT_WIDTH = 10
 // pulse's own inter-dot rhythm, so a single space made the group read as one
 // more dot slot glued to the last word. Four columns give the pulse a clear
 // breath of its own without turning it into a separate column.
+/** Every run item occupies three rows, whatever its status: a probing dot is
+ *  one row and a downloading item is three, and the centred page would lift
+ *  and drop the whole screen on every transition. */
+const ITEM_ROWS = 3
+
 const PULSE_TEXT_GAP = '    '
+
+/**
+ * The pulse that means "working, nothing to show yet". It is rendered from two
+ * places — the placeholder that covers the gap between a submit and the queue's
+ * first event, and the real row once that event lands — and both must be the
+ * SAME element. Anything two pixels off (a centred box instead of a top-aligned
+ * one, a different width) turns the hand-off into a visible second load: the
+ * dots blink out and reappear one row higher.
+ */
+function ProbingRow({width}: {width: number}) {
+  const theme = useTheme()
+  return (
+    <Box alignItems="center" justifyContent="center" width={width}>
+      <Text color={theme.accent}>
+        <PulseDots color={theme.accent} />
+      </Text>
+    </Box>
+  )
+}
 
 export function downloadMeta(progress: DownloadProgress): string {
   // REQ-050: formatBytes(0) is '' on purpose — an empty progress cell reads
@@ -263,7 +298,7 @@ export function resolveInitialOutDir(outDirOverride: string | undefined, homeDir
 
 /** Screen model replacing the phase enum (D4) — 'error' is gone: failures are
  * per-item rows in done (REQ-par-016). */
-export type Screen = 'input' | 'picker' | 'downloads' | 'done' | 'history' | 'files' | 'about'
+export type Screen = 'input' | 'picker' | 'downloads' | 'done' | 'history' | 'files' | 'background' | 'about'
 
 /** One row of the downloads screen, keyed by itemId in insertion order (D5). */
 export type ItemState = {
@@ -570,26 +605,10 @@ export function restoreAfterRejectedSubmit(current: string, rejectedValue: strin
   return current.trim() === '' ? rejectedValue : current
 }
 
-/** Short label per item status on the downloads screen (D4, REQ-par-006). */
-const STATUS_KEY: Record<ItemStateStatus, Parameters<typeof t>[0] | undefined> = {
-  queued: 'status.queued',
-  probing: 'status.probing',
-  picking: 'status.picking',
-  downloading: 'status.downloading',
-  processing: 'status.processing',
-  refreshing: 'status.refreshing',
-  'audio-fallback': 'status.audioFallback',
-  done: undefined,
-  error: undefined,
-  cancelled: 'status.cancelled',
-}
-
-const STATUS_GLYPH: Partial<Record<ItemStateStatus, string>> = {done: '✓', error: '✗'}
-
-export function statusLabel(status: ItemStateStatus, locale: Locale = getActiveLocale()): string {
-  const key = STATUS_KEY[status]
-  return key ? t(key, undefined, locale) : (STATUS_GLYPH[status] ?? '')
-}
+// The words for a job's state live in lib/status.ts: the downloads screen and
+// the background tray must not invent two vocabularies for the same job.
+export {statusLabel} from './lib/status.js'
+import {statusLabel} from './lib/status.js'
 
 // Exported for its test: the hint rows are user-facing copy, and they drifted
 // once already (REQ-042). A render test cannot reach the picker without a full
@@ -728,14 +747,6 @@ export function DoneBlock({doneInfo, termRows}: {doneInfo: DoneInfo; termRows: n
           </>
         )
       })()}
-      {/* REQ-049: the user asked for the whole block to sit one line higher.
-          A centred block moves up by HALF the height it gains, so two trailing
-          blank lines lift the visible content by exactly one. The footer's own
-          gap drops by the same two — footerGapLines('done') is now 0 — so the
-          space between the filepath and the shortcuts is exactly what it was.
-          The lines are added below and taken from below; the top edge is what
-          rises. */}
-      <Gap lines={DONE_BLOCK_LIFT_LINES} />
     </Box>
   )
 }
@@ -801,6 +812,11 @@ function AppContent({
   const [screen, setScreen] = useState<Screen>(initialUrls?.length ? 'downloads' : 'input')
   // one row per link, keyed by itemId in insertion order (D5)
   const [items, setItems] = useState<Map<string, ItemState>>(new Map())
+  // Ids that belong to the background module (/fondo). The queue is one, the
+  // views are two: a run you sent behind the home screen is not part of the
+  // next run you watch, and it must never paint a row there. Everything in
+  // `items` minus this set is the current run; this set alone is /fondo.
+  const [detachedIds, setDetachedIds] = useState<ReadonlySet<string>>(() => new Set<string>())
   const [doneInfo, setDoneInfo] = useState<DoneInfo>()
   const [urlInput, setUrlInput] = useState('')
   // slash palette: cursor inside the match list, cursor inside a list screen,
@@ -831,7 +847,15 @@ function AppContent({
   // wheel and the keys; highlightRef mirrors it for the click/↵-hint paths
   const [pickerActiveIndex, setPickerActiveIndex] = useState(0)
   const [warning, setWarning] = useState<string>()
+  // ^c with work in flight arms instead of exiting: background jobs are
+  // invisible work, and killing them on the first keypress is not a decision
+  // the user can take back
+  const [exitArmed, setExitArmed] = useState(false)
 
+  const itemsRef = useRef(items)
+  itemsRef.current = items
+  const detachedRef = useRef<ReadonlySet<string>>(detachedIds)
+  detachedRef.current = detachedIds
   const queueRef = useRef<ReturnType<typeof createParallelQueue> | undefined>(undefined)
   const initRef = useRef<CachedInit<InitContext> | undefined>(undefined)
   // resolved once init completes — the picker reads it to know if ffmpeg is
@@ -860,6 +884,23 @@ function AppContent({
   // onAllDone must NOT yank the user back to a done screen. Every other finish
   // (mid-run join, ESC-cancel, natural drain) surfaces the done summary.
   const stayOnInputRef = useRef(false)
+  // the run left the downloads screen, so its finish belongs to the tray and
+  // must never take the screen away from what the user is typing
+  const backgroundRef = useRef(false)
+  // where the picker was opened from: a pick answered while the user is home
+  // returns home, not to the progress screen they walked away from
+  const pickerOriginRef = useRef<Screen>('input')
+  const screenRef = useRef<Screen>(screen)
+  screenRef.current = screen
+  // work that is still moving: what ^c would destroy, and what the tray exists
+  // to keep visible
+  const busyCount = Array.from(items.values()).filter(item => !isFinished(item.status)).length
+  // Two views of one queue. The run screen owns what the user is watching;
+  // /fondo owns what they sent behind it. A row is in exactly one of them, so
+  // a background job can never paint a row over the run in front of you.
+  const views = splitViews(items, detachedIds)
+  const runEntries = views.run
+  const trayEntries = views.background.map(([id, item]) => ({id, ...item}))
   // which run owns the downloads rows: a cancelled queue keeps emitting for a
   // moment while its children abort, and those events must not paint over a
   // run the user has already started again
@@ -970,8 +1011,11 @@ function AppContent({
       const existing = queueRef.current
       if (existing) {
         // REQ-par-001: back at the input mid-run, more links join the SAME pool.
-        // A1: always show the queue — a fresh picker must render or its choiceFor
-        // promise never resolves and the run deadlocks waiting on pendingPicks
+        // A1: a submit is a foreground action — the loader has to show while the
+        // link is probed, exactly like the first submit of the run did. The row
+        // then joins the queue on screen; detaching with ↵ or ^f sends it back
+        // to the tray.
+        backgroundRef.current = false
         setScreen('downloads')
         submittedRef.current.push(...urls)
         enqueue(existing, dedupeUrls(urls))
@@ -983,11 +1027,13 @@ function AppContent({
         return true
       }
       startingRef.current = true
+      backgroundRef.current = false
       setScreen('downloads')
       // a new run starts from a clean sheet: the previous run's rows are not
       // part of it. Without this, "✗ Cancelado" from the last cancelled run
-      // stayed on screen under every retry and read as a fresh failure.
-      setItems(new Map())
+      // stayed on screen under every retry and read as a fresh failure. The
+      // background rows stay: they are a different run, still moving.
+      setItems(keepBackgroundRows)
       setDoneInfo(undefined)
       submittedRef.current = []
       pendingUrlsRef.current = []
@@ -1036,6 +1082,16 @@ function AppContent({
               }),
             )
           },
+          onItemError: (itemId, message) => {
+            if (runGenRef.current !== gen) return
+            setItems(prev => {
+              const row = prev.get(itemId)
+              if (!row) return prev
+              // the tray prints this under the ✗: a failure with no reason is
+              // a dead end, and there is no done screen to go read
+              return new Map(prev).set(itemId, {...row, error: sanitizeAnsi(message)})
+            })
+          },
           onTitle: (itemId, title) => {
             if (runGenRef.current !== gen) return
             setItems(prev => {
@@ -1067,6 +1123,7 @@ function AppContent({
             // fresh picker means the user is answering a pick, not staying home,
             // so onAllDone must surface the done summary when the run finishes.
             stayOnInputRef.current = false
+            pickerOriginRef.current = screenRef.current
             setScreen('picker')
             return new Promise(resolve => {
               pickersRef.current.set(itemId, resolve)
@@ -1090,10 +1147,16 @@ function AppContent({
             setDoneInfo(done)
             // A1: onAllDone surfaces the done summary even when the run finished
             // while on input (mid-run join); the picker-cancel path explicitly
-            // went home (stayOnInputRef) and must stay there
-            const stay = stayOnInputRef.current
+            // went home (stayOnInputRef) and must stay there.
+            // A run the user aborted before a single byte landed has nothing to
+            // report: "No se descargó ningún archivo" over a run they just
+            // cancelled is noise, and it reads as a failure they caused.
+            const target = finishScreen(done, {
+              background: backgroundRef.current,
+              stayOnInput: stayOnInputRef.current,
+            })
             stayOnInputRef.current = false
-            setScreen(prev => (stay ? prev : 'done'))
+            setScreen(prev => (target === 'keep' ? prev : target))
           },
         })
         queueRef.current = queue
@@ -1149,12 +1212,72 @@ function AppContent({
     setPickerActiveIndex(0)
   }, [pickerItemId])
 
+  // Leaving the progress screen stops nothing: the run keeps working and its
+  // result belongs to the tray from then on. It never takes the screen back —
+  // a done summary arriving over a half-typed URL is the bug this exists to
+  // prevent.
+  const detachRun = useCallback(() => {
+    backgroundRef.current = true
+    // Every row on screen moves to the background module with the gesture.
+    // Marking them (instead of hiding the screen) is what lets a later submit
+    // join the same queue without dragging the older rows back into view.
+    setDetachedIds(prev => {
+      const next = new Set(prev)
+      for (const id of itemsRef.current.keys()) next.add(id)
+      return next
+    })
+    setScreen('input')
+  }, [])
+
+  // ...and the same gesture in reverse: it does not re-foreground anything —
+  // it opens the module where the background work actually lives.
+  const openBackground = useCallback(() => {
+    setScreen('background')
+  }, [])
+
+  // A finished foreground run must not take the background rows down with it:
+  // those jobs may still be downloading, and /fondo is the only place they are
+  // visible now.
+  const keepBackgroundRows = useCallback((prev: Map<string, ItemState>): Map<string, ItemState> => {
+    let changed = false
+    const next = new Map(prev)
+    for (const id of prev.keys()) {
+      if (!detachedRef.current.has(id)) {
+        next.delete(id)
+        changed = true
+      }
+    }
+    return changed ? next : prev
+  }, [])
+
+  // Leaving /fondo retires the ✓ rows it was showing: the module answers "what
+  // is still moving", and a graveyard of finished jobs answers the opposite.
+  // A job that ends while nobody is looking is swept on the next visit.
+  const sweepBackground = useCallback(() => {
+    const finished = Array.from(itemsRef.current).filter(
+      ([id, row]) => detachedRef.current.has(id) && isFinished(row.status),
+    )
+    if (finished.length === 0) return
+    const gone = new Set(finished.map(([id]) => id))
+    setItems(prev => {
+      const next = new Map(prev)
+      for (const id of gone) next.delete(id)
+      return next
+    })
+    setDetachedIds(prev => {
+      const next = new Set(prev)
+      for (const id of gone) next.delete(id)
+      return next
+    })
+  }, [])
+
   const resetToInput = useCallback(() => {
     // safe only from 'done' — the queue drained, nothing is running
     setScreen('input')
     // A1: a fresh start — the next run's onAllDone surfaces the done summary
     stayOnInputRef.current = false
-    setItems(new Map())
+    backgroundRef.current = false
+    setItems(keepBackgroundRows)
     setDoneInfo(undefined)
     setWarning(undefined)
     setPickerItemId(undefined)
@@ -1164,7 +1287,7 @@ function AppContent({
     submittedRef.current = []
     pickersRef.current.clear()
     pickInfosRef.current.clear()
-  }, [])
+  }, [keepBackgroundRows])
 
   // cancels only the oldest open picker — siblings' signals stay untouched.
   // ESC aborts the current pick and returns to the START (input), not to the
@@ -1270,6 +1393,10 @@ function AppContent({
       setScreen('history')
       return
     }
+    if (command.screen === 'background') {
+      setScreen('background')
+      return
+    }
     if (command.screen === 'about') {
       setAboutScroll(0)
       setRepoNotice(undefined)
@@ -1316,6 +1443,7 @@ function AppContent({
     [language, columns],
   )
   const aboutRows = aboutLimit(termRows, usesCompactHeader('about', termRows))
+  const aboutCompact = usesCompactHeader('about', termRows)
   // a language switch re-wraps the copy; the offset must stay inside the doc
   useEffect(() => {
     setAboutScroll(scroll => clampScroll(scroll, aboutDoc.lines.length, aboutRows))
@@ -1371,8 +1499,34 @@ function AppContent({
     return false
   }
 
+  const requestExit = useCallback(() => {
+    if (exitAction(exitArmed, busyCount) === 'exit') exit()
+    else setExitArmed(true)
+  }, [busyCount, exitArmed, exit])
+
   useInput(
     (_input, key) => {
+      // ^c with work in flight arms first: background jobs are invisible work,
+      // and the second press is the decision. Any other key disarms, so the
+      // arm can never outlive the moment that asked for it.
+      if (key.ctrl && _input === 'c') {
+        requestExit()
+        return
+      }
+      if (exitArmed) setExitArmed(false)
+      // one gesture, both directions: ^f sends the run behind the home screen
+      // and opens it from there. ↵ on the progress screen does the same, but
+      // this one works from home, where the run is otherwise unreachable.
+      //
+      // F, not B: ^b is tmux's default prefix, so anyone running the app inside
+      // tmux never reaches the app with it — the mux eats it first. ^f is
+      // nobody's prefix and no signal (^c, ^d, ^z, ^\\), no flow control
+      // (^s, ^q), so it arrives intact everywhere. It also matches /fondo.
+      if (key.ctrl && _input === 'f') {
+        if (screen === 'downloads') detachRun()
+        else if (screen === 'input' && trayEntries.length > 0 && !commandMenuOpen) openBackground()
+        return
+      }
       if (key.escape) {
         // arming a delete is a mode: Esc leaves that mode, not the screen
         if (screen === 'files' && armedDelete) {
@@ -1380,17 +1534,18 @@ function AppContent({
           setDeleteNotice(undefined)
           return
         }
-        if (screen === 'history' || screen === 'files' || screen === 'about') {
+        if (screen === 'history' || screen === 'files' || screen === 'background' || screen === 'about') {
+          if (screen === 'background') sweepBackground()
           setScreen('input')
           setRepoNotice(undefined)
           return
         }
         if (screen === 'picker') cancelPendingPick()
         else if (screen === 'downloads') cancelRun()
-        // A1: ESC on input while a run is still active cancels it — every
-        // escape path exits the run, none is swallowed. While the palette is
-        // open Esc only closes it, so a live run is never cancelled by it.
-        else if (screen === 'input' && queueRef.current && !commandMenuOpen) cancelRun()
+        // Home has nothing to escape from. Esc used to cancel the live run
+        // here, which made the most common keypress on the most common screen
+        // a way to destroy an hour of downloading by accident. Cancel lives on
+        // the progress screen, where the job being killed is on screen.
         else if (screen === 'done') resetToInput()
         return
       }
@@ -1412,9 +1567,11 @@ function AppContent({
           return
         }
         if (screen === 'done') resetToInput()
-        else if (screen === 'downloads') {
-          if (!hasActiveProbe) setScreen('input')
-        }
+        // detaching is allowed even while items are still probing or queued —
+        // that is exactly the case this exists for (queue five, keep working).
+        // A picker that opens later still renders: it is a decision, not a
+        // screen state.
+        else if (screen === 'downloads') detachRun()
         return
       }
     },
@@ -1450,9 +1607,11 @@ function AppContent({
   const pickerInfo = pickerItemId ? pickInfosRef.current.get(pickerItemId) : undefined
   const pickerUrl = pickerItemId ? items.get(pickerItemId)?.url : undefined
   const pickerPlatform = pickerUrl ? detectPlatform(pickerUrl) : undefined
-  const {choices: pickerChoices, playlists: pickerPlaylists} = pickerInfo
-    ? pickerOptions(pickerInfo, ffmpegRef.current)
-    : {choices: [], playlists: []}
+  const {
+    choices: pickerChoices,
+    playlists: pickerPlaylists,
+    ffmpegBroken: pickerFfmpegBroken,
+  } = pickerInfo ? pickerOptions(pickerInfo, ffmpegRef.current) : {choices: [], playlists: [], ffmpegBroken: false}
 
   // keep the click/↵-hint cursor (highlightRef) aligned with the controlled
   // index — the wheel and the keys both move the state, so the ref is derived
@@ -1488,15 +1647,8 @@ function AppContent({
     resolve(choice)
     setPickerItemId(pickersRef.current.keys().next().value as string | undefined)
     // no sibling pickers left → show the run so progress rows become visible
-    setScreen(screenAfterPickerClose(pickersRef.current.size, screen))
+    setScreen(screenAfterPickerClose(pickersRef.current.size, screen, pickerOriginRef.current))
   }
-
-  // B7: ↵ on the downloads screen is a no-op while any item is still probing/
-  // picking/queued — hoisted once so the key path, the hint/click path and the
-  // cue itself agree on the same truth
-  const hasActiveProbe = Array.from(items.values()).some(
-    item => item.status === 'probing' || item.status === 'picking' || item.status === 'queued',
-  )
 
   // The theme lives in the palette now (/tema); the footer no longer carries a
   // theme key, so the shortcut is gone rather than merely hidden.
@@ -1517,8 +1669,14 @@ function AppContent({
         locale: language,
         palette: screen === 'input' && commandMenuOpen ? (paletteMenu ? 'menu' : 'list') : 'closed',
         historyCount: history.length,
-        runActive: Boolean(queueRef.current),
-        runItems: items.size,
+        // ^f exists only while /fondo has something in it: the row used to
+        // promise "the run you left behind", and a run behind the home screen
+        // is now the module's business, not the queue ref's.
+        runActive: trayEntries.length > 0,
+        runItems: runEntries.length,
+        // "to the background" is only offered once a download exists: during
+        // the probe the same key leaves the screen, and the label says that.
+        downloading: runEntries.some(([, item]) => PROGRESS_STATUSES.includes(item.status)),
         // the about document scrolls by line; its window is rows, like a list
         listRows: screen === 'about' ? aboutRows : listRows,
         rowCount:
@@ -1529,14 +1687,18 @@ function AppContent({
               : screen === 'about'
                 ? aboutDoc.lines.length
                 : 0,
-        activeProbe: hasActiveProbe,
       })
 
   // Anything a mouse user would expect to press is clickable. Targets are
   // found by their text in the rendered frame (see lib/click-map.ts), so
   // there is no layout math to keep in sync.
   const hintAction = (key: string): (() => void) | undefined => {
-    if (key === '^c') return () => exit()
+    if (key === '^c') return requestExit
+    if (key === '^f') {
+      if (screen === 'downloads') return detachRun
+      if (screen === 'input' && trayEntries.length > 0) return openBackground
+      return undefined
+    }
     if (key === 'esc') {
       // a click on the confirm line must undo the arm, not the screen
       if (screen === 'files' && armedDelete) {
@@ -1546,11 +1708,13 @@ function AppContent({
         }
       }
       if (screen === 'history' || screen === 'files') return () => setScreen('input')
+      if (screen === 'background')
+        return () => {
+          sweepBackground()
+          setScreen('input')
+        }
       if (screen === 'picker') return cancelPendingPick
       if (screen === 'downloads') return cancelRun
-      // A1: ESC on input cancels the active run — the hint/click and the key
-      // path stay in sync (the palette's own Esc only closes it)
-      if (screen === 'input' && queueRef.current && !commandMenuOpen) return cancelRun
       // the palette owns Esc while it is open: back one level, or close
       if (screen === 'input' && commandMenuOpen) {
         return paletteMenu
@@ -1588,9 +1752,7 @@ function AppContent({
         return () => handleUrlSubmit(urlInput)
       }
       if (screen === 'picker') return () => handlePick({value: highlightRef.current})
-      if (screen === 'downloads') return () => {
-        if (!hasActiveProbe) setScreen('input')
-      }
+      if (screen === 'downloads') return detachRun
       if (screen === 'done') return resetToInput
     }
     // ↑↓ / ↑ / jk / 1-9 stay keyboard-only: a click already lands on the exact
@@ -1687,7 +1849,6 @@ function AppContent({
     Boolean(process.stdin.isTTY),
   )
 
-  const queuedCount = Array.from(items.values()).filter(item => item.status === 'queued').length
 
   const rowColor = (status: ItemStateStatus) => {
     switch (status) {
@@ -1710,6 +1871,29 @@ function AppContent({
     }
   }
 
+  // The keys are the frame's footer, not the page's body: on a screen whose
+  // body changes height (a run that grows as items start) a centred footer
+  // walks upward with it. Those screens hand the keys to FullScreen, which
+  // pins them; the rest keep the keys inside the centred page.
+  const keysBlock = (
+    <>
+      {exitArmed ? (
+        <Text color={theme.warning}>{t('ui.exitBusy', {count: busyCount})}</Text>
+      ) : null}
+      <Shortcuts
+        items={fitShortcuts(hintRows, columns)}
+        leading={
+          armedFile ? (
+            <Text color={deleteNotice ? theme.error : theme.warning}>
+              {deleteNotice ? `✗ ${deleteNotice}` : `⌫ ${truncate(armedFile.name, 24)}`}
+            </Text>
+          ) : repoNotice ? (
+            <Text color={theme.error}>{`✗ ${repoNotice}`}</Text>
+          ) : undefined
+        }
+      />
+    </>
+  )
   return (
     <FullScreen>
       {columns < 40 ? (
@@ -1719,12 +1903,22 @@ function AppContent({
         </Box>
       ) : (
       <>
+      {/* the air above the mark is a full-header luxury: on a compact screen
+          those rows belong to the document */}
+      {screen === 'about' && !aboutCompact ? <Gap lines={ABOUT_TOP_AIR} /> : null}
       {usesCompactHeader(screen, termRows) ? (
         <Text bold color={theme.accent}>Herlink</Text>
+      ) : screen === 'about' ? (
+        // the author's signature replaces the product logo here, and only here
+        <Signature />
       ) : (
         <Logo />
       )}
-      <Gap />
+      {/* the signature is a letterhead, so the document starts below a real
+          margin: one row while the header is the compact name, eight under the
+          art. The gap is not decoration — it is what keeps the mark from
+          reading as the first line of the text. */}
+      <Gap lines={screen === 'about' && !aboutCompact ? ABOUT_SIGNATURE_GAP : 1} />
       {/* List screens go straight to their title. The tagline is welcome copy,
           and on a browse screen the rose needs those rows for entries. */}
       {!isListScreen(screen) && (
@@ -1770,20 +1964,15 @@ function AppContent({
           ) : clipboardAccepted ? (
             <Text color={theme.muted}>{t('ui.clipboardAccepted')}</Text>
           ) : null}
-          {/* REQ-par-025: cancelPendingPick sets stayOnInputRef so onAllDone never
-              yanks the user to a done screen — but the run KEEPS GOING, and when
-              it drains the summary was suppressed for good: the user came back to
-              the input and files had silently landed with no signal at all. Reuse
-              the doneInfo state that resetToInput already clears, so it can never
-              go stale across runs. */}
-          {!warning && doneInfo && (doneInfo.filepaths.length > 0 || doneInfo.errors.length > 0) && (
-            <Text color={doneInfo.cancelled ? theme.warning : doneSummary(doneInfo).errors.length > 0 ? theme.error : theme.success}>
-              {doneInfo.cancelled ? '✗ ' : '✓ '}
-              {doneSummary(doneInfo).heading.replace(/^[✓✗]\s*/, '')}
-            </Text>
-          )}
+          {/* REQ-par-025 asked for a summary line here because a run that
+              finished while the user was home had no signal at all. The tray
+              below the footer answers that better: it shows the ✓ per file and
+              stays put, instead of a sentence that looks like part of the
+              input. */}
         </Box>
       )}
+
+      {screen === 'done' && doneInfo ? <DoneBlock doneInfo={doneInfo} termRows={termRows} /> : null}
 
       {screen === 'picker' && pickerItemId && pickerInfo && (
         <Box width={contentWidth}>
@@ -1826,21 +2015,43 @@ function AppContent({
               onActiveIndexChange={updatePickerIndex}
               onSelect={handlePick}
             />
+            {/* without ffmpeg a merge is impossible (yt-dlp aborts), so the
+                picker says what is missing BEFORE the download fails with a
+                selector error nobody can act on */}
+            {pickerFfmpegBroken ? (
+              <Text color={theme.muted}>{t('picker.ffmpegBroken', undefined, language)}</Text>
+            ) : null}
           </Panel>
         </Box>
       )}
 
       {screen === 'downloads' && (
         <Box flexDirection="column" alignItems="center" width={contentWidth}>
-          {items.size === 0 ? (
-            /* static loader while the first submission fetches item info */
-            <Text color={theme.accent}>
-              <PulseDots color={theme.accent} />
-            </Text>
+          {runEntries.length === 0 ? (
+            /* The gap between submit and the queue's first row: init, ffmpeg
+               detection and the probe start. Same three rows, same box width,
+               same pulse component as the probing row that replaces it — the
+               hand-off has to be invisible, not a second loader. */
+            <Box flexDirection="column" width={boxWidth} height={ITEM_ROWS}>
+              <ProbingRow width={boxWidth} />
+            </Box>
           ) : (
             <>
-              {Array.from(items.entries()).map(([itemId, item]) => (
+              {runEntries.map(([itemId, item], itemIndex) => (
                 <Box key={itemId} flexDirection="column" width={boxWidth}>
+                  {/* one blank line between jobs: a probing row's pulse sits
+                      one line under the previous job's numbers and the two
+                      read as a single block without it */}
+                  {itemIndex > 0 ? <Gap /> : null}
+                  {/* Every item is the same three rows whether it is fetching
+                      info, downloading, ffmpeg-merging or already done. The
+                      page is centred, so an item that grows from one row to
+                      three lifts the whole screen and lets it fall back when
+                      the download ends: the dots cost two rows and the numbers
+                      buy them back. Reserving the rows here keeps the page
+                      still — the content of the slot changes, its height does
+                      not. */}
+                  <Box flexDirection="column" width={boxWidth} height={ITEM_ROWS}>
                   {item.status === 'downloading' && item.title ? (
                     /* downloading: title + bar on the SAME line; the compact
                        progress labels sit centered one row below (C9/C10/C11) —
@@ -1895,14 +2106,9 @@ function AppContent({
                       ) : null}
                     </Box>
                   ) : item.status === 'probing' ? (
-                    /* probing: mirror the empty-state first loader — same accent
-                       color, same centering — so it reads as one continuous
-                       pulse (no url, no text). */
-                    <Box alignItems="center" justifyContent="center" width={boxWidth}>
-                      <Text color={theme.accent}>
-                        <PulseDots color={theme.accent} />
-                      </Text>
-                    </Box>
+                    /* probing: the same element the placeholder used, so the
+                       pulse continues instead of restarting (no url, no text). */
+                    <ProbingRow width={boxWidth} />
                   ) : item.status === 'processing' ? (
                     /* REQ-054: the ffmpeg merge is the tail of the same download,
                        not a second stage. Keep the downloading geometry — title
@@ -1944,17 +2150,27 @@ function AppContent({
                       </Text>
                     </Box>
                   )}
+                  </Box>
                 </Box>
               ))}
-              {queuedCount > 0 && (
-                <>
-                  <Gap lines={1} />
-                  <Text color={theme.muted}>{t('ui.queued', {count: queuedCount})}</Text>
-                </>
-              )}
+              {/* No queue summary line: every queued job already says
+                  "En cola" in its own row, and a summary that appears and
+                  disappears costs the centred page two rows of drift. */}
             </>
           )}
         </Box>
+      )}
+
+      {screen === 'background' && (
+        <BackgroundScreen
+          entries={trayEntries}
+          width={contentWidth}
+          limit={backgroundLimit(termRows)}
+          columns={columns}
+          title={t('ui.backgroundTitle', undefined, language)}
+          subtitle={truncate(t('ui.backgroundSubtitle', undefined, language), listWidth - 2)}
+          empty={t('ui.backgroundEmpty', undefined, language)}
+        />
       )}
 
       {screen === 'history' && (
@@ -2007,8 +2223,6 @@ function AppContent({
         />
       )}
 
-      {screen === 'done' && doneInfo ? <DoneBlock doneInfo={doneInfo} termRows={termRows} /> : null}
-
       {hintRows.length > 0 ? (
         <>
           {/* REQ-par-029 put this at 0 on done, reasoning that the block already
@@ -2034,20 +2248,9 @@ function AppContent({
           ) : (
             <Gap lines={footerGapLines(screen)} />
           )}
-          <Shortcuts
-            items={fitShortcuts(hintRows, columns)}
-            leading={
-              armedFile ? (
-                <Text color={deleteNotice ? theme.error : theme.warning}>
-                  {deleteNotice ? `✗ ${deleteNotice}` : `⌫ ${truncate(armedFile.name, 24)}`}
-                </Text>
-              ) : repoNotice ? (
-                <Text color={theme.error}>{`✗ ${repoNotice}`}</Text>
-              ) : undefined
-            }
-          />
         </>
       ) : null}
+      {keysBlock}
       </>
       )}
     </FullScreen>

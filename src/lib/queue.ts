@@ -567,6 +567,12 @@ export type ParallelQueueOptions = {
     info: VideoInfo,
   ) => DownloadChoice | 'cancel' | Promise<DownloadChoice | 'cancel'>
   onItemState: (itemId: string, status: ItemStateStatus) => void
+  /**
+   * Why an item failed, per item. The done screen aggregates every error at the
+   * end of the run; the background tray needs the reason WHILE the job sits
+   * there as a ✗, because there is no done screen to open.
+   */
+  onItemError?: (itemId: string, message: string) => void
   onTitle: (itemId: string, title: string) => void
   onProgress: (itemId: string, progress: DownloadProgress) => void
   /** Fires once when the pool drains — aggregation lands with T3b (REQ-par-004). */
@@ -676,10 +682,13 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
           : result.errors.length > 0
             ? 'error'
             : 'done'
+        if (status === 'error') opts.onItemError?.(entry.itemId, result.errors[0] ?? '')
         opts.onItemState(entry.itemId, status)
       } catch (error) {
         // runItem catches its own failures; this guards a rejecting choiceFor
-        outcome.errors.push(error instanceof Error ? error.message : String(error))
+        const message = error instanceof Error ? error.message : String(error)
+        outcome.errors.push(message)
+        opts.onItemError?.(entry.itemId, message)
         opts.onItemState(entry.itemId, 'error')
       } finally {
         active.delete(entry.itemId)

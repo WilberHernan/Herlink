@@ -123,19 +123,18 @@ test('DoneBlock keeps the blank line on a failed run, errors first (REQ-044, B6)
   assert.ok(fileAt === -1 || fileAt > errorAt, 'B6: the filepath still follows the error')
 })
 
-test('the done screen keeps a blank line above the footer keys (REQ-044)', async () => {
-  // REQ-029 set this to zero on done, on the reasoning that the block already
-  // grows into the air. flexGrow hands a child only what is left over, so with
-  // the content filling the terminal the spacers collapse to nothing and the
-  // filepath sits flush against the shortcuts — the same collapse REQ-044
-  // fixed above the path, just on the other side of the block.
-  assert.equal(footerGapLines('done'), 0, 'the done block supplies its own bottom space (REQ-049)')
+test('the done screen keeps the same gap above the footer keys as every other screen', async () => {
+  // done used to be the exception: gap zero, with the block supplying two
+  // trailing lines of its own. Same net space, different geometry — and it put
+  // the shortcuts somewhere no other screen put them, which read as the footer
+  // floating above the content. One rule for every screen is the fix.
+  assert.equal(footerGapLines('done'), 4, 'done matches the other screens')
   // input keeps the lines of the palette slot (one air line, one row per
   // command, one more) so opening the menu moves neither the URL nor the
-  // footer; the list screens were never the bug and keep four
+  // footer
   const {COMMAND_SLOT_ROWS} = await import('./components/command-menu.js')
   assert.equal(footerGapLines('input'), COMMAND_SLOT_ROWS, 'input reserves the palette slot')
-  for (const screen of ['picker', 'downloads'] as const) {
+  for (const screen of ['picker', 'downloads', 'done'] as const) {
     assert.equal(footerGapLines(screen), 4, `${screen} keeps its four lines`)
   }
 })
@@ -181,13 +180,12 @@ test('DoneBlock plus its footer gap leaves a blank line after the last filepath 
     const pathAt = lines.findIndex(line => line.includes('video.mp4'))
     assert.notEqual(pathAt, -1, 'the filepath must be rendered')
     // The NET space between the filepath and the shortcuts, not where it comes
-    // from: REQ-049 moved those two lines from the footer's gap into the
-    // block's own bottom, and the user-visible result must be identical either
-    // way. Asserting the source would break on every future refactor of it.
+    // from: asserting the source would break on every future refactor of it.
+    // Four is what every other screen leaves, so done looks like the rest.
     const footerAt = lines.findIndex(line => line.includes('volver al input'))
     assert.notEqual(footerAt, -1, 'the footer keys must be rendered')
     const blanks = lines.slice(pathAt + 1, footerAt)
-    assert.deepEqual(blanks, ['', ''], `expected 2 blank lines between path and footer, got ${JSON.stringify(blanks)}`)
+    assert.deepEqual(blanks, ['', '', '', ''], `expected 4 blank lines between path and footer, got ${JSON.stringify(blanks)}`)
   } finally {
     if (previousForceColor === undefined) delete process.env.FORCE_COLOR
     else process.env.FORCE_COLOR = previousForceColor

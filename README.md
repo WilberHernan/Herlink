@@ -101,6 +101,12 @@ pkg install aria2            # only if you want --aria2c
 **You do not need Python.** If no yt-dlp is on `PATH`, herlink downloads the standalone binary
 to `~/.herlink/bin/yt-dlp` and keeps it fresh.
 
+**ffmpeg is not optional for high quality.** Most sites serve video and audio as separate
+streams, and joining them is ffmpeg's job — MP3, cover art and subtitles need it too. The
+picker always lists every resolution it finds; if ffmpeg is missing or broken it says so
+above the list, and a download that needs a merge will fail until it is repaired. A linking
+error on `ffmpeg -version` means the package is half-upgraded — `pkg upgrade` fixes it.
+
 ---
 
 ## Usage
@@ -119,9 +125,15 @@ The main loop:
 2. Press <kbd>↵</kbd>. It probes the link and opens a format picker.
 3. <kbd>↑</kbd>/<kbd>↓</kbd> or <kbd>j</kbd>/<kbd>k</kbd> to move, <kbd>1</kbd>–<kbd>9</kbd> to
    jump within the visible list, <kbd>↵</kbd> to confirm, <kbd>Esc</kbd> to cancel that one item.
-4. Downloads run in parallel. <kbd>Esc</kbd> cancels the whole run.
+4. Downloads run in parallel. <kbd>Esc</kbd> cancels the whole run,
+   <kbd>↵</kbd> sends it to the background and goes back home — the jobs keep
+   running, and they live in <kbd>/fondo</kbd> (or <kbd>^f</kbd> from home) and
+   nowhere else: a run you sent away never paints a row over the next one you
+   watch. With jobs in flight, <kbd>^c</kbd> asks once before quitting.
 5. Type <kbd>/</kbd> to open the command palette: <kbd>/historial</kbd>,
-   <kbd>/descargas</kbd>, <kbd>/tema</kbd>, <kbd>/idioma</kbd> and <kbd>/acerca</kbd>.
+   <kbd>/descargas</kbd>, <kbd>/fondo</kbd>, <kbd>/tema</kbd>, <kbd>/idioma</kbd>
+   and <kbd>/acerca</kbd>. <kbd>/fondo</kbd> is the background module: what is
+   still moving, the ✓ or ✗ when it ends, and the reason when it failed.
    <kbd>/tema</kbd> and <kbd>/idioma</kbd> open a list of their options in the same
    spot — arrows to move, <kbd>↵</kbd> to pick, <kbd>Esc</kbd> to go back to the
    commands.

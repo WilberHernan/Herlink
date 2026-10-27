@@ -175,7 +175,13 @@ const {waitUntilExit, rerender} = render(
     onOutcome={result => (outcome = result)}
   />,
   // keep a copy of every frame so clicks can be hit-tested against it
-  {stdout: captureFrames(process.stdout)},
+  {
+    stdout: captureFrames(process.stdout),
+    // ^c is ours: with downloads in flight it arms instead of exiting, so one
+    // keypress cannot destroy an hour of work. Ink's default would kill the
+    // process before the app could ask.
+    exitOnCtrlC: false,
+  },
 )
 
 // C4: readClipboard() is a synchronous execFileSync (up to 500ms per backend

@@ -1,6 +1,6 @@
 import {getActiveLocale, t, type Locale} from './i18n.js'
 
-export type CommandScreen = 'history' | 'files' | 'about'
+export type CommandScreen = 'history' | 'files' | 'background' | 'about'
 
 export type Command = {
   name: string
@@ -43,6 +43,13 @@ export function commands(locale: Locale = getActiveLocale()): readonly Command[]
     screen: 'files',
     aliases: [locale === 'en' ? '/descargas' : '/downloads'],
   }
+  const background: Command = {
+    name: locale === 'en' ? '/background' : '/fondo',
+    label: label('cmd.background'),
+    description: label('cmd.backgroundDescription'),
+    screen: 'background',
+    aliases: [locale === 'en' ? '/fondo' : '/background'],
+  }
   const theme: Command = {
     name: locale === 'en' ? '/theme' : '/tema',
     label: label('cmd.theme'),
@@ -64,7 +71,7 @@ export function commands(locale: Locale = getActiveLocale()): readonly Command[]
     screen: 'about',
     aliases: [locale === 'en' ? '/acerca' : '/about'],
   }
-  return [history, files, theme, language, about]
+  return [history, files, background, theme, language, about]
 }
 
 /** Spanish registry, kept as the default export shape tests and callers know. */
@@ -85,6 +92,9 @@ export function matchCommands(value: string, locale: Locale = getActiveLocale())
   const query = value.slice(1).toLowerCase()
   return commands(locale).filter(
     command =>
+      // The command's own name always resolves, even when the label is a
+      // sentence-ish phrase (/fondo -> "segundo plano") that shares no prefix.
+      command.name.slice(1).toLowerCase().startsWith(query) ||
       command.label.toLowerCase().startsWith(query) ||
       (command.aliases ?? []).some(alias => alias.slice(1).toLowerCase().startsWith(query)),
   )

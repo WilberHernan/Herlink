@@ -11,7 +11,7 @@ import {useTheme} from '../theme.js'
  * instead of as a menu. The slot is reserved even while the menu is closed, so
  * opening it never moves the input.
  */
-export const COMMAND_ROWS = 5
+export const COMMAND_ROWS = 6
 export const COMMAND_SLOT_ROWS = COMMAND_ROWS + 2
 
 /** Two-cell marker, then the name in a fixed column so descriptions align.

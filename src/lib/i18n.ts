@@ -44,6 +44,8 @@ const es = {
   'ui.queued': '{count} en cola',
   'ui.of': 'de',
   'ui.moreFiles': '+{count} más — revisá la carpeta de descargas',
+  'ui.noActiveRun': 'no hay descargas en curso',
+  'ui.exitBusy': '{count} en curso — ^c otra vez para salir',
   'ui.link': 'enlace',
 
   // ── panels and list screens ───────────────────────────────────────────────
@@ -56,31 +58,39 @@ const es = {
   'ui.historyEmpty': 'El historial está vacío.',
   'ui.filesTitle': 'Descargas',
   'ui.filesEmpty': 'La carpeta no contiene videos ni audios.',
+  'ui.backgroundTitle': 'Segundo plano',
+  'ui.backgroundSubtitle': 'lo que sigue bajando mientras usás la terminal',
+  'ui.backgroundEmpty': 'No hay nada bajando en segundo plano.',
 
   // ── about screen ──────────────────────────────────────────────────────────
-  'about.whyTitle': 'POR QUÉ EXISTE',
-  'about.whyBody1':
-    'herlink es una interfaz para yt-dlp pensada para quien ya vive en la terminal — y sobre todo para Termux en Android, donde no hay un descargador de escritorio que valga la pena y no hay Python a la vista.',
-  'about.whyBody2':
-    'Agrega las cuatro cosas que yt-dlp no hace por su cuenta: administra su propio binario, corre una cola en paralelo, aguanta redes flojas y dice qué falló de verdad en vez de escupir un error crudo.',
-  'about.madeTitle': 'CÓMO ESTÁ HECHO',
+  'about.ideaTitle': 'LA IDEA',
+  'about.ideaBody1':
+    'herlink no administra una biblioteca. Es la forma corta de pedir un archivo: pegás una dirección, elegís calidad, y el resto (binario, formato, nombre, carpeta) deja de ser tu problema.',
+  'about.howTitle': 'CÓMO TRABAJA',
+  'about.howBody1':
+    'Una dirección entra, se sondea con yt-dlp, y la descarga se encola con las demás: paralelo acotado, reintentos con espera creciente, y un estado por archivo que no miente.',
+  'about.howBody2':
+    'ffmpeg une el audio y el video. Cuando algo falla, el error se traduce: la línea que explica, no el volcado entero.',
+  'about.piecesTitle': 'LAS PIEZAS',
   'about.factLanguage': 'lenguaje',
   'about.valueLanguage': 'TypeScript 5.9 · Node',
   'about.factUi': 'interfaz',
-  'about.valueUi': 'Ink (React para la terminal)',
+  'about.valueUi': 'Ink, React en la terminal',
   'about.factEngine': 'motor',
-  'about.valueEngine': 'yt-dlp, binario propio',
+  'about.valueEngine': 'yt-dlp, su propio binario',
   'about.factMedia': 'audio y video',
   'about.valueMedia': 'ffmpeg',
-  'about.sitesTitle': 'QUÉ PUEDE BAJAR',
+  'about.factRuntime': 'dónde corre',
+  'about.valueRuntime': 'Termux · Node 18 o más',
+  'about.sitesTitle': 'LO QUE BAJA',
   'about.sitesNote':
-    'Esos sitios tienen nombre propio. Cualquier otro que yt-dlp soporte también baja: la lista decide qué se muestra, no qué se puede.',
-  'about.whereTitle': 'DÓNDE ESTÁ',
+    'Esos son los que tienen nombre propio; el resto lo decide yt-dlp. La lista dice qué se muestra, no qué se puede.',
+  'about.whereTitle': 'DÓNDE VIVE',
   'about.factRepo': 'repositorio',
   'about.factLicense': 'licencia',
   'about.valueLicense': 'MIT',
   'about.factState': 'estado',
-  'about.valueState': 'beta — el núcleo está estable, las superficies nuevas están marcadas',
+  'about.valueState': 'beta — el núcleo está firme; lo nuevo, marcado',
 
   // ── download row statuses ─────────────────────────────────────────────────
   'status.queued': 'en cola',
@@ -91,6 +101,7 @@ const es = {
   'status.refreshing': 'reintentando…',
   'status.audioFallback': 'bajando solo audio…',
   'status.cancelled': '✗ Cancelado',
+  'tray.more': '+{count} más',
 
   // ── done screen ───────────────────────────────────────────────────────────
   'done.cancelledHeading': '✗ Cancelado',
@@ -111,7 +122,9 @@ const es = {
   'hint.choose': 'elegir',
   'hint.select': 'elegir',
   'hint.cancel': 'cancelar',
-  'hint.backToInput': 'volver',
+  'hint.background': 'segundo plano',
+  // the key opens the module, not a hidden run: the label names the place
+  'hint.viewQueue': 'fondo',
   'hint.cancelAll': 'cancelar todo',
   'hint.back': 'volver',
   'hint.use': 'usar',
@@ -121,13 +134,14 @@ const es = {
   'hint.close': 'cerrar',
   'hint.history': 'historial',
   'hint.repo': 'repositorio',
-  'hint.wait': 'espere…',
 
   // ── slash palette ─────────────────────────────────────────────────────────
   'cmd.history': 'historial',
   'cmd.historyDescription': 'URLs descargadas anteriormente',
   'cmd.files': 'descargas',
   'cmd.filesDescription': 'archivos guardados en disco',
+  'cmd.background': 'segundo plano',
+  'cmd.backgroundDescription': 'lo que sigue bajando mientras usás la terminal',
   'cmd.about': 'acerca de',
   'cmd.aboutDescription': 'por qué existe, con qué está hecho, qué baja',
   'cmd.theme': 'tema',
@@ -296,6 +310,8 @@ const en: Record<MessageKey, string> = {
   'ui.queued': '{count} queued',
   'ui.of': 'of',
   'ui.moreFiles': '+{count} more — check the download folder',
+  'ui.noActiveRun': 'nothing is downloading right now',
+  'ui.exitBusy': '{count} running — ^c again to quit',
   'ui.link': 'link',
 
   'picker.ffmpegBroken':
@@ -307,31 +323,39 @@ const en: Record<MessageKey, string> = {
   'ui.historyEmpty': 'History is empty.',
   'ui.filesTitle': 'Downloads',
   'ui.filesEmpty': 'The folder contains no videos or audio.',
+  'ui.backgroundTitle': 'Background',
+  'ui.backgroundSubtitle': 'what keeps downloading while you use the terminal',
+  'ui.backgroundEmpty': 'Nothing is downloading in the background.',
 
   // ── about screen ──────────────────────────────────────────────────────────
-  'about.whyTitle': 'WHY IT EXISTS',
-  'about.whyBody1':
-    'herlink is a front-end for yt-dlp built for people who already live in a terminal — and above all for Termux on Android, where no desktop downloader is worth installing and there is no Python in sight.',
-  'about.whyBody2':
-    'It adds the four things yt-dlp does not do for you: it manages its own binary, it runs a parallel queue, it survives flaky networks, and it says what actually went wrong instead of dumping a raw error.',
-  'about.madeTitle': 'WHAT IT IS MADE OF',
+  'about.ideaTitle': 'THE IDEA',
+  'about.ideaBody1':
+    'herlink does not manage a library. It is the short way to ask for a file: paste an address, pick a quality, and the rest (binary, format, name, folder) stops being your problem.',
+  'about.howTitle': 'HOW IT WORKS',
+  'about.howBody1':
+    'An address comes in, yt-dlp probes it, and the download joins the queue: bounded parallelism, retries with growing waits, and a per-file state that does not lie.',
+  'about.howBody2':
+    'ffmpeg joins the audio and the video. When something fails, the error is translated: the line that explains it, not the whole dump.',
+  'about.piecesTitle': 'THE PIECES',
   'about.factLanguage': 'language',
   'about.valueLanguage': 'TypeScript 5.9 · Node',
   'about.factUi': 'interface',
-  'about.valueUi': 'Ink (React for the terminal)',
+  'about.valueUi': 'Ink, React in the terminal',
   'about.factEngine': 'engine',
   'about.valueEngine': 'yt-dlp, its own binary',
   'about.factMedia': 'audio and video',
   'about.valueMedia': 'ffmpeg',
-  'about.sitesTitle': 'WHAT IT CAN DOWNLOAD',
+  'about.factRuntime': 'runs on',
+  'about.valueRuntime': 'Termux · Node 18 or newer',
+  'about.sitesTitle': 'WHAT COMES DOWN',
   'about.sitesNote':
-    'Those sites get their own name. Anything else yt-dlp supports downloads too: the list decides what is shown, not what is possible.',
+    'Those are the ones with names of their own; the rest is up to yt-dlp. The list says what is shown, not what is possible.',
   'about.whereTitle': 'WHERE IT LIVES',
   'about.factRepo': 'repository',
   'about.factLicense': 'license',
   'about.valueLicense': 'MIT',
   'about.factState': 'state',
-  'about.valueState': 'beta — the core is stable, newer surfaces are labelled',
+  'about.valueState': 'beta — the core is firm; the new parts are marked',
 
   'status.queued': 'queued',
   'status.probing': 'loading…',
@@ -341,6 +365,7 @@ const en: Record<MessageKey, string> = {
   'status.refreshing': 'retrying…',
   'status.audioFallback': 'downloading audio only…',
   'status.cancelled': '✗ Cancelled',
+  'tray.more': '+{count} more',
 
   'done.cancelledHeading': '✗ Cancelled',
   'done.cancelledKept': 'The files already downloaded were kept:',
@@ -359,7 +384,8 @@ const en: Record<MessageKey, string> = {
   'hint.choose': 'choose',
   'hint.select': 'select',
   'hint.cancel': 'cancel',
-  'hint.backToInput': 'back',
+  'hint.background': 'background',
+  'hint.viewQueue': 'background',
   'hint.cancelAll': 'cancel all',
   'hint.back': 'back',
   'hint.use': 'use',
@@ -369,12 +395,13 @@ const en: Record<MessageKey, string> = {
   'hint.close': 'close',
   'hint.history': 'history',
   'hint.repo': 'repository',
-  'hint.wait': 'wait…',
 
   'cmd.history': 'history',
   'cmd.historyDescription': 'Previously downloaded URLs',
   'cmd.files': 'downloads',
   'cmd.filesDescription': 'files saved on disk',
+  'cmd.background': 'background',
+  'cmd.backgroundDescription': 'what keeps downloading while you use the terminal',
   'cmd.about': 'about',
   'cmd.aboutDescription': 'why it exists, what it is made of, what it downloads',
   'cmd.theme': 'theme',
@@ -565,7 +592,7 @@ export function localeName(locale: Locale): string {
   return t(locale === 'es' ? 'locale.nameEs' : 'locale.nameEn')
 }
 
-export type HintScreen = 'input' | 'picker' | 'downloads' | 'done' | 'history' | 'files' | 'about'
+export type HintScreen = 'input' | 'picker' | 'downloads' | 'done' | 'history' | 'files' | 'background' | 'about'
 
 /** Footer shortcut rows, translated. Keys (↵, esc, …) never change. */
 export function hints(locale: Locale = activeLocale): Record<HintScreen, Array<[string, string]>> {
@@ -581,7 +608,7 @@ export function hints(locale: Locale = activeLocale): Record<HintScreen, Array<[
       ['^c', t('hint.exit', undefined, locale)],
     ],
     downloads: [
-      ['↵', t('hint.backToInput', undefined, locale)],
+      ['↵', t('hint.background', undefined, locale)],
       ['esc', t('hint.cancel', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
     ],
@@ -595,6 +622,10 @@ export function hints(locale: Locale = activeLocale): Record<HintScreen, Array<[
       ['^c', t('hint.exit', undefined, locale)],
     ],
     files: [
+      ['esc', t('hint.back', undefined, locale)],
+      ['^c', t('hint.exit', undefined, locale)],
+    ],
+    background: [
       ['esc', t('hint.back', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
     ],

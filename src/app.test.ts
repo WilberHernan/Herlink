@@ -17,6 +17,8 @@ import {
   resolveInitialOutDir,
   restoreAfterRejectedSubmit,
   screenAfterPickerCancel,
+  exitAction,
+  finishScreen,
   screenAfterPickerClose,
   splitSubmittedUrls,
   statusLabel,
@@ -59,7 +61,9 @@ test('App with initialUrls opens the downloads screen showing init progress (REQ
     // REQ-par-001: the downloads screen is visible while init runs, showing
     // the pulse loader (no init-status text — startup is quiet)
     assert.match(output, /\u25cf/, 'the downloads screen shows the pulse loader while init starts')
-    // REQ-par-001: downloads run in the background, the input stays reachable
+    // the way back is always offered, but honest: while the link is still being
+    // probed there is no download to send anywhere, so it says "volver".
+    // "segundo plano" only appears once something is actually downloading.
     assert.match(output, /↵ volver/, 'the downloads screen must offer the way back to the input')
   } finally {
     if (previousForceColor === undefined) delete process.env.FORCE_COLOR
@@ -288,6 +292,23 @@ test('itemStateTransition: a second retry may announce itself again', () => {
   assert.equal(second.status, 'refreshing')
 })
 
+test('finishScreen: an abort before the first byte goes home, without a summary', () => {
+  const aborted = {cancelled: true, aborted: true, filepaths: [] as string[]}
+  assert.equal(finishScreen(aborted, {background: false, stayOnInput: false}), 'input')
+  assert.equal(finishScreen(aborted, {background: true, stayOnInput: false}), 'input')
+  // one file already on disk: the summary is worth reading
+  assert.equal(finishScreen({...aborted, filepaths: ['/x.mp4']}, {background: false, stayOnInput: false}), 'done')
+  // a cancel that was not an abort (picker-cancel) still reports what it kept
+  assert.equal(finishScreen({cancelled: true, aborted: false, filepaths: []}, {background: false, stayOnInput: false}), 'done')
+})
+
+test('finishScreen: a background run never takes the screen back', () => {
+  const ok = {cancelled: false, aborted: false, filepaths: ['/x.mp4']}
+  assert.equal(finishScreen(ok, {background: true, stayOnInput: false}), 'keep')
+  assert.equal(finishScreen(ok, {background: false, stayOnInput: true}), 'keep')
+  assert.equal(finishScreen(ok, {background: false, stayOnInput: false}), 'done')
+})
+
 test('pickerOptions: a broken ffmpeg warns but never removes resolutions', () => {
   // Regression: filtering by ffmpeg availability emptied the picker down to
   // "Audio" only for every video on a machine whose ffmpeg exits non-zero —
@@ -310,6 +331,20 @@ test('pickerOptions: a broken ffmpeg warns but never removes resolutions', () =>
     broken.choices.map(choice => choice.label),
     'ffmpeg presence changes the warning, not the list',
   )
+})
+
+test('screenAfterPickerClose: a pick answered from home returns home', () => {
+  // the run was left in the background on purpose; closing its picker is not a
+  // reason to reopen the progress screen the user walked away from
+  assert.equal(screenAfterPickerClose(0, 'picker', 'input'), 'input')
+  assert.equal(screenAfterPickerClose(1, 'picker', 'input'), 'picker')
+})
+
+test('exitAction: ^c asks once while jobs are in flight', () => {
+  assert.equal(exitAction(false, 0), 'exit', 'nothing running: quit on the first press')
+  assert.equal(exitAction(false, 2), 'arm', 'two jobs running: ask')
+  assert.equal(exitAction(true, 2), 'exit', 'the second press is the answer')
+  assert.equal(exitAction(true, 0), 'exit')
 })
 
 test('screenAfterPickerClose: a sibling picker stays open — screen keeps the picker', () => {
@@ -653,7 +688,7 @@ test('REQ-043: x is gone from the downloads hint, esc still cancels the run', ()
     `esc must offer the cancel, got ${JSON.stringify(downloads)}`,
   )
   assert.deepEqual(downloads, [
-    ['↵', 'volver'],
+    ['↵', 'segundo plano'],
     ['esc', 'cancelar'],
     ['^c', 'salir'],
   ])

@@ -1,18 +1,39 @@
 import {Box, Text, useInput} from 'ink'
-import {type AboutDoc, clampScroll} from '../lib/about.js'
+import {type AboutDoc, clampScroll, SIGNATURE_ART} from '../lib/about.js'
 import {useTheme} from '../theme.js'
 
 /**
- * The about screen: the rose on top (the author's signature goes there once it
- * exists), then a document that scrolls inside the rows it is given.
+ * The about screen: the author's signature on top, then a document that scrolls
+ * inside the rows it is given.
  *
- * The text block is left-aligned inside a centred column on purpose. Centred
- * prose is what a poster does; a screen read top to bottom, section after
- * section, wants one straight left edge — the eye only has to travel down.
+ * One spine: titles, prose and the site list all start on the same left edge
+ * of a centred column. Centred prose is what a poster does, and a centred title
+ * over left-aligned prose leaves the eye tracking two axes at once — the title
+ * stops belonging to the text under it. Only the signature is centred, because
+ * it is a mark, not a line of the document.
+ *
+ * Facts are the one place with a second axis: labels are right-aligned into the
+ * gutter so every value starts in the same column. That column is the only
+ * vertical line on the page that is not the left spine, and it earns its place
+ * by making four rows read as one table.
  *
  * Keys: ↑↓ / j k one line, PgUp/PgDn one window. Esc (back) and `o` (repo) are
  * owned by App's global handler, the same place every other screen's keys live.
  */
+export function Signature() {
+  const theme = useTheme()
+  return (
+    // flexShrink=0 — thirteen rows of art are not negotiable; without it yoga
+    // crushes the signature before it takes a line from the document
+    <Box flexDirection="column" flexShrink={0} alignItems="center">
+      {SIGNATURE_ART.map((row, index) => (
+        <Text key={index} color={theme.text}>
+          {row}
+        </Text>
+      ))}
+    </Box>
+  )
+}
 export function AboutScreen({
   doc,
   scroll,
@@ -61,12 +82,20 @@ export function AboutScreen({
               </Text>
             )
           }
+          if (line.kind === 'factLabel') {
+            return (
+              <Text key={index} color={theme.muted} wrap="truncate">
+                {line.text}
+              </Text>
+            )
+          }
           if (line.kind === 'fact') {
             return (
               <Text key={index} color={theme.text} wrap="truncate">
-                {/* an empty label on a wrapped fact is a blank gutter, not a
-                    missing column: the value keeps its left edge */}
-                <Text color={theme.muted}>{(line.label || '').padEnd(doc.labelWidth)}  </Text>
+                {/* right-aligned labels: a short label ends where a long one
+                    does, so the values form one column. An empty label on a
+                    wrapped fact is that same blank gutter, not a missing cell */}
+                <Text color={theme.muted}>{(line.label || '').padStart(doc.labelWidth)}  </Text>
                 {line.text}
               </Text>
             )

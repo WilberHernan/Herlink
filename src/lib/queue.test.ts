@@ -803,6 +803,8 @@ type PqOverrides = Partial<{
   onTitle: ParallelQueueOptions['onTitle']
   onProgress: ParallelQueueOptions['onProgress']
   onAllDone: ParallelQueueOptions['onAllDone']
+  onItemError: ParallelQueueOptions['onItemError']
+  maxRetryAttempts: number
 }>
 
 function makeParallelQueue(deps: QueueDeps, overrides: PqOverrides = {}): ParallelQueue {
@@ -819,6 +821,30 @@ function makeParallelQueue(deps: QueueDeps, overrides: PqOverrides = {}): Parall
     deps,
   })
 }
+
+test('parallelQueue reports the reason per item, not only at the end of the run', async () => {
+  const reasons: Array<[string, string]> = []
+  const queue = makeParallelQueue(
+    {
+      probe: async (_ytdlp, url) => ({info: info(url), infoJsonPath: `/tmp/${url}.json`}),
+      download: async () => {
+        throw new Error('ERROR: [youtube] x: Video unavailable')
+      },
+      sleep: async () => {},
+    },
+    {
+      maxRetryAttempts: 1,
+      onItemError: (itemId, message) => reasons.push([itemId, message]),
+    },
+  )
+  queue.start({url: 'https://a.example/v'})
+  assert.equal(reasons.length, 0)
+  await new Promise(resolve => setTimeout(resolve, 30))
+  // the pool assigns its own ids; what matters is that a reason arrives for
+  // the item that failed, before the run's aggregate
+  assert.equal(reasons.length, 1)
+  assert.match(reasons[0]?.[1] ?? '', /Video unavailable/)
+})
 
 test('parallelQueue runs at most 3 items concurrently, starting queued items FIFO as slots free (REQ-par-002)', async () => {
   const urls = [

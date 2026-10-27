@@ -92,7 +92,14 @@ test('clampCommandIndex: keeps the index inside the match list', () => {
 
 test('commands(\'en\'): the palette speaks English and keeps Spanish aliases working', () => {
   const english = commands('en')
-  assert.deepEqual(english.map(command => command.name), ['/history', '/downloads', '/theme', '/language', '/about'])
+  assert.deepEqual(english.map(command => command.name), [
+    '/history',
+    '/downloads',
+    '/background',
+    '/theme',
+    '/language',
+    '/about',
+  ])
   assert.deepEqual(matchCommands('/t', 'en').map(command => command.name), ['/theme'])
   assert.deepEqual(matchCommands('/l', 'en').map(command => command.name), ['/language'])
   // muscle memory survives the switch: the Spanish token still resolves
@@ -101,10 +108,34 @@ test('commands(\'en\'): the palette speaks English and keeps Spanish aliases wor
 })
 
 test('commands(\'es\'): /idioma is offered next to the three original commands', () => {
-  assert.deepEqual(commands('es').map(command => command.name), ['/historial', '/descargas', '/tema', '/idioma', '/acerca'])
+  assert.deepEqual(commands('es').map(command => command.name), [
+    '/historial',
+    '/descargas',
+    '/fondo',
+    '/tema',
+    '/idioma',
+    '/acerca',
+  ])
   assert.deepEqual(matchCommands('/i').map(command => command.name), ['/idioma'])
   const language = commands('es').find(command => command.name === '/idioma')
   assert.equal(language?.menu, 'language')
+})
+
+test('commands: /fondo opens the background screen and answers to its English alias', () => {
+  const background = commands('es').find(command => command.screen === 'background')
+  assert.ok(background, 'the background command is registered')
+  assert.equal(background.name, '/fondo')
+  assert.equal(background.label, 'segundo plano')
+  assert.deepEqual(background.aliases, ['/background'])
+  assert.deepEqual(matchCommands('/fondo').map(command => command.name), ['/fondo'])
+  // the alias works both ways, like the other translated commands
+  assert.deepEqual(matchCommands('/background', 'en').map(command => command.name), ['/background'])
+  assert.deepEqual(matchCommands('/fondo', 'en').map(command => command.name), ['/background'])
+
+  const english = commands('en').find(command => command.screen === 'background')
+  assert.equal(english?.name, '/background')
+  assert.equal(english?.label, 'background')
+  assert.deepEqual(english?.aliases, ['/fondo'])
 })
 
 test('commands: /acerca opens the about screen and answers to its English alias', () => {

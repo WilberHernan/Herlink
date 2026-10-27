@@ -23,12 +23,17 @@ export type FooterState = {
   runActive?: boolean
   /** items in that run: "cancel all" is only said when there is more than one */
   runItems?: number
+  /**
+   * at least one item is past the format choice and still moving. Sending work
+   * to the background is only a real option once that work exists: while the
+   * link is still being probed, ↵ still leaves the screen — the label says so
+   * instead of promising a download nobody started.
+   */
+  downloading?: boolean
   /** rows the visible window can hold (history/files only) */
   listRows?: number
   /** rows the list actually has (history/files only) */
   rowCount?: number
-  /** an item is still probing/picking/queued, so ↵ cannot leave yet */
-  activeProbe?: boolean
 }
 
 /** "cancelar todo" only when there is more than one thing to cancel. */
@@ -55,12 +60,13 @@ export function footerHints(state: FooterState): Array<[string, string]> {
 
   const rows = hints(locale)[screen].map(([key, label]): [string, string] => [key, label])
 
-  // downloads: ↵ cannot leave while the probe is still running, and esc cancels
-  // one link or a whole batch, never "all" of a single thing.
+  // downloads: esc cancels one link or a whole batch, never "all" of a single
+  // thing. ↵ always leaves — the run keeps going behind the home screen, and
+  // the copy says that instead of the old "back".
   if (screen === 'downloads') {
     return rows.map(([key, label]): [string, string] => {
-      if (key === '↵' && state.activeProbe) return [key, t('hint.wait', undefined, locale)]
       if (key === 'esc') return [key, cancelLabel(locale, state.runItems ?? 1)]
+      if (key === '↵') return [key, state.downloading ? t('hint.background', undefined, locale) : t('hint.back', undefined, locale)]
       return [key, label]
     })
   }
@@ -100,9 +106,10 @@ export function footerHints(state: FooterState): Array<[string, string]> {
       out.splice(Math.max(1, out.length - 1), 0, ['↑', t('hint.history', undefined, locale)])
     }
     if (state.runActive) {
-      // esc cancels the live run; with nothing running it does nothing here,
-      // so the row is added rather than permanently taking space
-      out.splice(Math.max(1, out.length - 1), 0, ['esc', cancelLabel(locale, state.runItems ?? 1)])
+      // ^f is how home reaches the run it left behind; the row exists only
+      // while there is something to reach. Esc used to sit here as "cancel",
+      // which turned the reflex key on the home screen into data loss.
+      out.splice(Math.max(1, out.length - 1), 0, ['^f', t('hint.viewQueue', undefined, locale)])
     }
   }
 
