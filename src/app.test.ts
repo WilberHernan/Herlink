@@ -279,6 +279,15 @@ test('screenAfterPickerClose: resolving the last open picker returns to the run 
   assert.equal(screenAfterPickerClose(0, 'picker'), 'downloads')
 })
 
+test('itemStateTransition: a second retry may announce itself again', () => {
+  // onRetry fires once per attempt and the default budget is three attempts;
+  // a failed download that retried twice used to throw here and take the app
+  // down with it
+  const first = itemStateTransition(itemState('downloading'), 'refreshing')
+  const second = itemStateTransition(first, 'refreshing')
+  assert.equal(second.status, 'refreshing')
+})
+
 test('screenAfterPickerClose: a sibling picker stays open — screen keeps the picker', () => {
   assert.equal(screenAfterPickerClose(2, 'picker'), 'picker')
 })

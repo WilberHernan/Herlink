@@ -318,15 +318,18 @@ export function doneSummary(done: DoneInfo, locale: Locale = getActiveLocale()):
 // event emitted by start() right after the map entry is created. processing →
 // processing covers a multi-entry playlist with per-entry ffmpeg merges;
 // refreshing → processing is the fresh-extraction retry landing straight in
-// the merge step (queue.ts runItem retry path); refreshing → audio-fallback is
-// the DRM-blocked video stream retrying once as audio-only.
+// the merge step (queue.ts runItem retry path); refreshing → refreshing is the
+// SECOND retry announcing itself again (DEFAULT_MAX_RETRY_ATTEMPTS is 3, and
+// onRetry fires once per attempt — without this edge the second retry crashed
+// the whole app); refreshing → audio-fallback is the DRM-blocked video stream
+// retrying once as audio-only.
 const VALID_TRANSITIONS: Record<ItemStateStatus, readonly ItemStateStatus[]> = {
   queued: ['queued', 'probing', 'cancelled'],
   probing: ['picking', 'done', 'error', 'cancelled'],
   picking: ['downloading', 'done', 'error', 'cancelled'],
   downloading: ['processing', 'refreshing', 'done', 'error', 'cancelled'],
   processing: ['processing', 'refreshing', 'downloading', 'done', 'error', 'cancelled'],
-  refreshing: ['downloading', 'processing', 'audio-fallback', 'done', 'error', 'cancelled'],
+  refreshing: ['refreshing', 'downloading', 'processing', 'audio-fallback', 'done', 'error', 'cancelled'],
   'audio-fallback': ['processing', 'done', 'error', 'cancelled'],
   done: [],
   error: [],
