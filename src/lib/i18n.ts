@@ -90,6 +90,9 @@ const es = {
   'about.valueLicense': 'MIT',
   'about.factState': 'estado',
   'about.valueState': 'beta — el núcleo está firme; lo nuevo sigue en prueba',
+  'about.signatureTitle': 'LA FIRMA',
+  'about.signatureBody':
+    'Mi firma está escrita en braille: la H de Hernán y la A de Anacona. herlink lo hice yo, Wilber Hernán Anacona, y el repositorio es abierto: el código, las decisiones y también los errores quedan a la vista.',
 
   // ── download row statuses ─────────────────────────────────────────────────
   'status.queued': 'en cola',
@@ -367,6 +370,9 @@ const en: Record<MessageKey, string> = {
   'about.valueLicense': 'MIT',
   'about.factState': 'state',
   'about.valueState': 'beta — the core is firm; the new parts are still being tested',
+  'about.signatureTitle': 'THE SIGNATURE',
+  'about.signatureBody':
+    'My signature is written in braille: the H of Hernán and the A of Anacona. I made herlink — Wilber Hernán Anacona — and the repository is open: the code, the decisions and the mistakes are there to read.',
 
   'status.queued': 'queued',
   'status.probing': 'loading…',

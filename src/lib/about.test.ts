@@ -88,7 +88,7 @@ test('repoLabel: what the document shows is the url without plumbing', () => {
 test('aboutBlocks(es): sections in reading order, sites from the real registry', () => {
   const blocks = aboutBlocks('es')
   const sections = blocks.filter(block => block.kind === 'section').map(block => block.text)
-  assert.deepEqual(sections, ['LA IDEA', 'CÓMO TRABAJA', 'LAS PIEZAS', 'LO QUE DESCARGA', 'DÓNDE VIVE'])
+  assert.deepEqual(sections, ['LA IDEA', 'CÓMO TRABAJA', 'LAS PIEZAS', 'LO QUE DESCARGA', 'DÓNDE VIVE', 'LA FIRMA'])
 
   const sites = blocks.find(block => block.kind === 'sites')
   assert.ok(sites && sites.kind === 'sites')
@@ -105,7 +105,7 @@ test('aboutBlocks(en): the same shape, translated', () => {
   const blocks = aboutBlocks('en')
   assert.deepEqual(
     blocks.filter(block => block.kind === 'section').map(block => block.text),
-    ['THE IDEA', 'HOW IT WORKS', 'THE PIECES', 'WHAT COMES DOWN', 'WHERE IT LIVES'],
+    ['THE IDEA', 'HOW IT WORKS', 'THE PIECES', 'WHAT COMES DOWN', 'WHERE IT LIVES', 'THE SIGNATURE'],
   )
   const license = blocks.find(block => block.kind === 'fact' && block.label === 'license')
   assert.ok(license && license.kind === 'fact')

@@ -29,7 +29,10 @@ test('English copy carries no Spanish accents left behind by a missed string', (
   // key exists, the typecheck passes, and the user sees Spanish with the
   // English UI. Accented characters are a cheap, reliable smoke signal.
   for (const [key, value] of Object.entries(MESSAGES.en)) {
-    assert.doesNotMatch(value, /[áéíóúñ¿¡]/, `en.${key} looks Spanish: ${value}`)
+    // the author's name keeps its accent in every language: it is a name, not
+    // a sentence that forgot to be translated
+    const withoutNames = value.replaceAll('Hernán', 'Hernan')
+    assert.doesNotMatch(withoutNames, /[áéíóúñ¿¡]/, `en.${key} looks Spanish: ${value}`)
   }
 })
 

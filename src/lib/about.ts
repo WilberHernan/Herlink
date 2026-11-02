@@ -214,6 +214,8 @@ export function aboutBlocks(locale: Locale): AboutBlock[] {
     {kind: 'fact', label: label('about.factRepo'), value: repoLabel()},
     {kind: 'fact', label: label('about.factLicense'), value: label('about.valueLicense')},
     {kind: 'fact', label: label('about.factState'), value: label('about.valueState')},
+    {kind: 'section', text: label('about.signatureTitle')},
+    {kind: 'body', text: label('about.signatureBody')},
   ]
 }
 
