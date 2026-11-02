@@ -24,19 +24,19 @@ test('a real batch does say "cancel all"', () => {
   assert.equal(labelOf(footerHints({screen: 'downloads', locale: 'en', runItems: 2}), 'esc'), 'cancel all')
 })
 
-test('on the progress screen ↵ says what it does: the run goes to the background', () => {
-  // once a download exists, leaving hands it to the background and the label
-  // says exactly that — queueing five links and going back to work is the case
-  // this screen exists for.
+test('on the progress screen ↵ says what it does: the run keeps going', () => {
+  // once a download exists, leaving hands it to the module and the label says
+  // exactly that — queueing five links and going back to work is the case this
+  // screen exists for.
   const running = footerHints({screen: 'downloads', locale: 'es', runItems: 1, downloading: true})
-  assert.equal(labelOf(running, '↵'), 'segundo plano')
-  assert.equal(labelOf(footerHints({screen: 'downloads', locale: 'en', runItems: 1, downloading: true}), '↵'), 'background')
+  assert.equal(labelOf(running, '↵'), 'continuar')
+  assert.equal(labelOf(footerHints({screen: 'downloads', locale: 'en', runItems: 1, downloading: true}), '↵'), 'continue')
   assert.equal(labelOf(running, 'esc'), 'cancelar')
 })
 
 test('while nothing downloads yet, ↵ is only the way back', () => {
   // probing/queued/picking: there is no work to send anywhere, so promising
-  // "segundo plano" would be a lie. The key still leaves — stopped is worse —
+  // "continuar" would be a lie. The key still leaves — stopped is worse —
   // it just says what it actually does.
   const probing = footerHints({screen: 'downloads', locale: 'es', runItems: 1})
   assert.equal(labelOf(probing, '↵'), 'volver')
@@ -75,13 +75,13 @@ test('the arrows appear only when the list is longer than the window', () => {
   assert.equal(keys(files).includes('↑↓'), false)
 })
 
-test('home reaches the background module with ^f, and never offers to cancel it', () => {
+test('home reaches the run in progress with ^f, and never offers to cancel it', () => {
   const idle = footerHints({screen: 'input', locale: 'es', historyCount: 0})
   assert.equal(keys(idle).includes('^f'), false, 'with nothing running there is nothing to see')
 
   const running = footerHints({screen: 'input', locale: 'es', runActive: true, runItems: 4})
   // the label names the place the key goes to, not a hidden screen
-  assert.equal(labelOf(running, '^f'), 'fondo')
+  assert.equal(labelOf(running, '^f'), 'en curso')
   // the old row here was "esc cancelar todo": one reflex keypress on the home
   // screen away from losing the whole run. Cancel lives on the progress screen.
   assert.equal(keys(running).includes('esc'), false)

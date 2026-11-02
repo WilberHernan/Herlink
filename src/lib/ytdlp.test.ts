@@ -4,6 +4,7 @@ import fsPromises from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import {mock} from 'node:test'
+import {t} from './i18n.js'
 import test from 'node:test'
 import {
   audioChoice,
@@ -17,7 +18,6 @@ import {
   findFfmpeg,
   isBundledBinary,
   isBotCheckError,
-  NO_SPACE_MESSAGE,
   effectiveNoUpdate,
   isPlaylistInfo,
   maybeSelfUpdate,
@@ -2666,7 +2666,7 @@ test('download() turns a full disk into an instruction, not an errno (F12)', asy
         {onProgress: noop, onProcessing: noop},
       ),
       (error: Error) => {
-        assert.equal(error.message, NO_SPACE_MESSAGE)
+        assert.equal(error.message, t('ytdlp.noSpace'))
         assert.equal(error.message.includes('Errno'), false, 'the raw errno must not reach the user')
         return true
       },

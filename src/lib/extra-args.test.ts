@@ -107,7 +107,7 @@ test('--arg refuses the options that would break herlink (REQ-030)', () => {
     ['--playlist-start', /ventana de entradas/],
     ['--print', /after_move/],
     ['--progress-template', /template de progreso/],
-    ['--no-quiet', /salida humana/],
+    ['--no-quiet', /salida legible/],
   ] as const) {
     const result = validateExtraArg(flag)
     assert.ok('error' in result, `${flag} must be refused`)
@@ -181,8 +181,8 @@ test('REQ-032: --arg cannot override the downloader herlink owns', () => {
   // an override would skip the availability check AND the "no live progress"
   // notice — the user would get neither the install hint nor the warning
   for (const [flag, reason] of [
-    ['--downloader=ffmpeg', /herlink elige el downloader/],
-    ['--external-downloader=curl', /herlink elige el downloader/],
+    ['--downloader=ffmpeg', /herlink elige el descargador/],
+    ['--external-downloader=curl', /herlink elige el descargador/],
     ['--downloader-args=-x4', /--aria2c/],
     ['--external-downloader-args=-x4', /--aria2c/],
   ] as const) {

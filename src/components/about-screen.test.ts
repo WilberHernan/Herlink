@@ -90,7 +90,7 @@ test('Signature draws the art rows in order and keeps every blank cell', async (
 test('section titles share the left spine with their prose', async () => {
   const lines = (await renderAbout(80)).split('\n')
   const title = lines.find(line => line.includes('LA IDEA'))
-  const prose = lines.find(line => line.includes('herlink no administra una biblioteca'))
+  const prose = lines.find(line => line.includes('herlink hace una sola cosa'))
   assert.ok(title && prose, 'the section and its paragraph are both on screen')
   const indent = (line: string) => line.length - line.trimStart().length
   // one axis down the page: the title belongs to the text under it instead of

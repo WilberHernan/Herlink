@@ -36,13 +36,13 @@ function SpanishHelp(categories: string): string {
   Opciones
     --lang <idioma>   idioma de la interfaz: es o en (def. el guardado, si no es)
     --theme <modo>    usa warm, light o dark en esta ejecución
-    --best            baja la mejor calidad sin interactividad (cada url)
-    --mp3             baja solo el audio (mp3) sin interactividad
+    --best            descarga la mejor calidad sin interactividad (cada url)
+    --mp3             descarga solo el audio (mp3) sin interactividad
     -o <directorio>   carpeta de destino (reemplaza ~/Downloads)
     --continue        reanuda descargas parciales (.part)
     --cookies <archivo>  cookies Netscape para sitios que piden sesión
     --cookies-from-browser <navegador>  usa cookies del navegador (ej. chrome, firefox)
-    --subs [idiomas]  baja subtítulos (--subs=es,en; vacío = todos)
+    --subs [idiomas]  descarga subtítulos (--subs=es,en; vacío = todos)
     --embed-metadata  incrusta título, miniatura y metadatos (requiere ffmpeg)
     --no-embed-metadata  no incrustar metadata ni carátula (activo por defecto)
     --no-update       no auto-actualizar yt-dlp en esta ejecución

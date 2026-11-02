@@ -434,7 +434,7 @@ export function applyItemState(
 export class InitCancelled extends Error {
   name = 'InitCancelled'
   constructor() {
-    super('Inicialización cancelada.')
+    super(t('queue.initCancelled'))
   }
 }
 

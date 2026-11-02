@@ -88,7 +88,7 @@ test('repoLabel: what the document shows is the url without plumbing', () => {
 test('aboutBlocks(es): sections in reading order, sites from the real registry', () => {
   const blocks = aboutBlocks('es')
   const sections = blocks.filter(block => block.kind === 'section').map(block => block.text)
-  assert.deepEqual(sections, ['LA IDEA', 'CÓMO TRABAJA', 'LAS PIEZAS', 'LO QUE BAJA', 'DÓNDE VIVE'])
+  assert.deepEqual(sections, ['LA IDEA', 'CÓMO TRABAJA', 'LAS PIEZAS', 'LO QUE DESCARGA', 'DÓNDE VIVE'])
 
   const sites = blocks.find(block => block.kind === 'sites')
   assert.ok(sites && sites.kind === 'sites')

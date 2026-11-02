@@ -1,3 +1,5 @@
+import {t} from './i18n.js'
+
 export type Platform = {
   key: string
   label: string
@@ -29,7 +31,7 @@ export function detectPlatform(url: string): Platform {
   try {
     hostname = new URL(url).hostname.toLowerCase()
   } catch {
-    return {key: 'unknown', label: 'Sitio desconocido'}
+    return {key: 'unknown', label: t('sites.unknown')}
   }
 
   for (const {hosts, platform} of PLATFORMS) {

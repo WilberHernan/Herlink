@@ -9,7 +9,7 @@ import {pipeline} from 'node:stream/promises'
 import {formatBytes} from './format.js'
 import {
   type CobaltConfig,
-  FACEBOOK_LOGIN_MESSAGE,
+  facebookLoginMessage,
   isFacebookLoginRedirect,
   isFacebookUrl,
   resolveFacebookFallback,
@@ -191,8 +191,6 @@ export type FfmpegStatus = {available: boolean; location?: string}
 
 /** REQ-032: aria2c, the optional external downloader. */
 export type Aria2cStatus = {available: boolean}
-
-const ARIA2C_TERMUX_HINT = 'aria2 no encontrado. Instálalo con: pkg install aria2'
 
 /**
  * Is aria2c usable? (REQ-032)
@@ -466,7 +464,7 @@ export async function probe(
   try {
     info = JSON.parse(stdout) as VideoInfo
   } catch {
-    throw new Error('No se pudo leer la información del video de yt-dlp.')
+    throw new Error(t('ytdlp.infoUnreadable'))
   }
 
   // nonce beyond pid+Date.now: two probes in the same millisecond write
@@ -998,7 +996,7 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
   if (opts.aria2c && !opts.aria2c.available) {
     // missing binary → nothing is used, say what to install and how
     process.stderr.write(
-      (isTermux() ? ARIA2C_TERMUX_HINT : t('ytdlp.aria2cMissing')) +
+      t(isTermux() ? 'ytdlp.aria2cMissingTermux' : 'ytdlp.aria2cMissing') +
         (isTermux() ? '' : t('ytdlp.aria2cInstall')) +
         '\n',
     )
@@ -1008,9 +1006,7 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
     // no incremental hook of its own, so --progress-template fires once at the
     // end rather than continuously. The bar will sit still and then jump. Saying
     // so up front is the difference between a known trade and a broken-looking UI.
-    process.stderr.write(
-      'Con aria2c no hay barra de progreso en vivo: va más rápido, pero el avance solo aparece al final\n',
-    )
+    process.stderr.write(`${t('ytdlp.aria2cNoProgress')}\n`)
   }
   // REQ-029: asked for, but dropped — name the real reason (P3)
   if ((opts.sponsorblockRemove || opts.sponsorblockMark) && !sponsorblockActive(opts)) {
@@ -1178,7 +1174,7 @@ export function download(
       if (childError) return
       if (signal?.aborted) {
         // soft cancel (ESC): keep .part/.ytdl so a later --continue can resume.
-        reject(new Error('Descarga cancelada.'))
+        reject(new Error(t('ytdlp.cancelled')))
         return
       }
       // A D13 whole-playlist run passes --no-abort-on-error, yet yt-dlp still exits
@@ -1339,7 +1335,7 @@ export function isBotCheckError(message: string): boolean {
 // the HTTP write, ffmpeg's merge, or yt-dlp's own resume bookkeeping. The raw
 // errno is useless to someone standing in front of a phone with a full disk.
 const NO_SPACE_RE = /No space left on device|ENOSPC|errno 28|not enough space on the disk|disk full/i
-export const NO_SPACE_MESSAGE = 'No hay espacio en el disco. Liberá espacio e intentá de nuevo.'
+const noSpaceMessage = (): string => t('ytdlp.noSpace')
 
 // F6: yt-dlp prefixes extractor failures with the video id ("dQw4w9WgXcQ: …").
 // Inside a playlist that id is the only thing telling the entries apart (C10),
@@ -1370,8 +1366,8 @@ function cleanYtDlpError(stderr: string, cookiesProvided = false, ffmpegAvailabl
 
   // before the bot check: a full disk is the more urgent instruction, and the
   // two never co-occur in a way that would make the other advice wrong
-  if (isFacebookLoginRedirect(stderr)) return FACEBOOK_LOGIN_MESSAGE
-  if (NO_SPACE_RE.test(raw)) return NO_SPACE_MESSAGE
+  if (isFacebookLoginRedirect(stderr)) return facebookLoginMessage()
+  if (NO_SPACE_RE.test(raw)) return noSpaceMessage()
   if (!ffmpegAvailable && MERGE_IMPOSSIBLE_RE.test(raw)) return t('ytdlp.needsFfmpeg')
   if (isBotCheckError(raw)) {
     return cookiesProvided ? t('ytdlp.botCheckWithCookies') : t('ytdlp.botCheck')
@@ -1404,6 +1400,6 @@ function describeFailure(
   const cleaned = cleanYtDlpError(stderr, cookiesProvided, ffmpegAvailable)
   if (code === 2) return cleaned || CONFIG_ERROR_MESSAGE()
   if (!cleaned) return fallback
-  if (cleaned === NO_SPACE_MESSAGE || cleaned === t('ytdlp.needsFfmpeg')) return cleaned
+  if (cleaned === noSpaceMessage() || cleaned === t('ytdlp.needsFfmpeg')) return cleaned
   return annotateSkipUrl(stripExtractorId(cleaned), url)
 }

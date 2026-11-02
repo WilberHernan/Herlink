@@ -18,6 +18,8 @@
  * logged-in session herlink does not have.
  */
 
+import {t} from './i18n.js'
+
 /**
  * Facebook's own hosts, per the request. `fb.watch` is the share shortener and
  * `m.` is the mobile site; both land on the same login redirect as www.
@@ -62,8 +64,7 @@ export function isFacebookLoginRedirect(output: string): boolean {
  * It names the cause, the blocker and the limit, which is the difference between
  * a message that can be acted on and one that only confirms something broke.
  */
-export const FACEBOOK_LOGIN_MESSAGE =
-  'Facebook redirigió al login — esta historia requiere sesión y Herlink no puede autenticarse.'
+export const facebookLoginMessage = (): string => t('facebook.loginRequired')
 
 /**
  * A Cobalt instance to fall back to.
@@ -164,6 +165,6 @@ export async function resolveFacebookFallback(
   if (typeof status === 'string' && COBALT_URL_STATUSES.has(status) && typeof direct === 'string' && direct) {
     return {kind: 'resolved', url: direct}
   }
-  const code = typeof failure?.code === 'string' ? failure.code : typeof status === 'string' ? status : 'sin código'
+  const code = typeof failure?.code === 'string' ? failure.code : typeof status === 'string' ? status : t('facebook.noCode')
   return {kind: 'unavailable', reason: `cobalt: ${code}`}
 }

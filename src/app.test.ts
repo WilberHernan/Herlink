@@ -63,7 +63,7 @@ test('App with initialUrls opens the downloads screen showing init progress (REQ
     assert.match(output, /\u25cf/, 'the downloads screen shows the pulse loader while init starts')
     // the way back is always offered, but honest: while the link is still being
     // probed there is no download to send anywhere, so it says "volver".
-    // "segundo plano" only appears once something is actually downloading.
+    // "continuar" only appears once something is actually downloading.
     assert.match(output, /↵ volver/, 'the downloads screen must offer the way back to the input')
   } finally {
     if (previousForceColor === undefined) delete process.env.FORCE_COLOR
@@ -688,7 +688,7 @@ test('REQ-043: x is gone from the downloads hint, esc still cancels the run', ()
     `esc must offer the cancel, got ${JSON.stringify(downloads)}`,
   )
   assert.deepEqual(downloads, [
-    ['↵', 'segundo plano'],
+    ['↵', 'continuar'],
     ['esc', 'cancelar'],
     ['^c', 'salir'],
   ])
@@ -827,14 +827,14 @@ test('doneSummary(locale): English copy without touching the Spanish goldens', (
   })
   assert.equal(doneSummary({filepaths: ['/a', '/b'], errors: [], cancelled: false}, 'en').heading, '✓ Downloaded 2 files')
   assert.equal(doneSummary({filepaths: [], errors: ['boom'], cancelled: false}, 'en').heading, '✗ Could not download')
-  assert.equal(doneSummary({filepaths: [], errors: [], cancelled: true}, 'en').heading, '✗ Cancelled')
+  assert.equal(doneSummary({filepaths: [], errors: [], cancelled: true}, 'en').heading, '✗ Canceled')
   // the Spanish output is byte-identical to the pre-i18n goldens
   assert.equal(doneSummary({filepaths: ['/a.mp4'], errors: [], cancelled: false}, 'es').sub, 'Tu archivo está en:')
 })
 
 test('statusLabel(locale): the processing caption and the glyphs', () => {
-  assert.equal(statusLabel('processing', 'es'), 'Convirtiendo…')
-  assert.equal(statusLabel('processing', 'en'), 'Converting…')
+  assert.equal(statusLabel('processing', 'es'), 'convirtiendo…')
+  assert.equal(statusLabel('processing', 'en'), 'converting…')
   assert.equal(statusLabel('audio-fallback', 'en'), 'downloading audio only…')
   assert.equal(statusLabel('queued', 'en'), 'queued')
   assert.equal(statusLabel('done', 'en'), '✓')

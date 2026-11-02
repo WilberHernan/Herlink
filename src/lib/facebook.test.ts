@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   DEFAULT_COBALT_INSTANCE,
-  FACEBOOK_LOGIN_MESSAGE,
+  facebookLoginMessage,
   isFacebookLoginRedirect,
   isFacebookUrl,
   resolveFacebookFallback,
@@ -44,11 +44,11 @@ test('REQ-041: the login redirect is recognised and named honestly', () => {
   assert.equal(isFacebookLoginRedirect(stderr), true, 'the redirect must be detected')
   // the user pasted a valid story link; telling them the LINK is unsupported
   // is the failure being fixed, so the message names the cause and the limit
-  assert.match(FACEBOOK_LOGIN_MESSAGE, /Facebook redirigió al login/)
-  assert.match(FACEBOOK_LOGIN_MESSAGE, /requiere sesión/)
-  assert.match(FACEBOOK_LOGIN_MESSAGE, /no puede autenticarse/)
+  assert.match(facebookLoginMessage(), /Facebook redirigió al login/)
+  assert.match(facebookLoginMessage(), /requiere sesión/)
+  assert.match(facebookLoginMessage(), /no puede autenticarse/)
   // and it must not leak the login url as if it were what the user pasted
-  assert.equal(FACEBOOK_LOGIN_MESSAGE.includes('login.php'), false)
+  assert.equal(facebookLoginMessage().includes('login.php'), false)
 })
 
 test('REQ-041: a login wall on someone else\'s site is not blamed on Facebook', () => {

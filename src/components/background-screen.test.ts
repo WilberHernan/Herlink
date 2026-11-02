@@ -33,9 +33,9 @@ const renderScreen = async (entries: ReturnType<typeof entry>[], columns = 64): 
             width: columns,
             limit: 12,
             columns,
-            title: 'Segundo plano',
-            subtitle: 'lo que sigue bajando',
-            empty: 'No hay nada bajando en segundo plano.',
+            title: 'En curso',
+            subtitle: 'lo que sigue descargándose',
+            empty: 'No hay descargas en curso.',
           }),
         },
       ),
@@ -59,8 +59,8 @@ const cells = (line: string): string => line.trim().replace(/\s+/g, ' ')
 
 test('the empty screen says so once, under the heading', async () => {
   const out = lines(await renderScreen([]))
-  const titleAt = out.findIndex(line => line.includes('Segundo plano'))
-  const emptyAt = out.findIndex(line => line.includes('No hay nada bajando'))
+  const titleAt = out.findIndex(line => line.includes('En curso'))
+  const emptyAt = out.findIndex(line => line.includes('No hay descargas en curso'))
   assert.notEqual(titleAt, -1, 'the heading names the screen')
   assert.notEqual(emptyAt, -1, 'an empty screen explains itself instead of showing nothing')
   assert.ok(emptyAt > titleAt, 'the explanation sits under the heading')
@@ -86,5 +86,5 @@ test('jobs stack in order, one row each, so the block grows instead of the page 
     assert.ok(inTwo.has(cells(line)), `existing row must survive unchanged: ${cells(line)}`)
   }
   assert.equal(two.at(-1)?.includes('Dos'), true, 'the newest job closes the block')
-  assert.equal(two.some(line => line.includes('No hay nada bajando')), false, 'jobs replace the empty note')
+  assert.equal(two.some(line => line.includes('No hay descargas en curso')), false, 'jobs replace the empty note')
 })

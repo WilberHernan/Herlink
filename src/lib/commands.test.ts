@@ -125,7 +125,7 @@ test('commands: /fondo opens the background screen and answers to its English al
   const background = commands('es').find(command => command.screen === 'background')
   assert.ok(background, 'the background command is registered')
   assert.equal(background.name, '/fondo')
-  assert.equal(background.label, 'segundo plano')
+  assert.equal(background.label, 'en curso')
   assert.deepEqual(background.aliases, ['/background'])
   assert.deepEqual(matchCommands('/fondo').map(command => command.name), ['/fondo'])
   // the alias works both ways, like the other translated commands
@@ -134,7 +134,7 @@ test('commands: /fondo opens the background screen and answers to its English al
 
   const english = commands('en').find(command => command.screen === 'background')
   assert.equal(english?.name, '/background')
-  assert.equal(english?.label, 'background')
+  assert.equal(english?.label, 'in progress')
   assert.deepEqual(english?.aliases, ['/fondo'])
 })
 
