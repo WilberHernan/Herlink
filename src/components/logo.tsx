@@ -27,7 +27,7 @@ export const ROSE_ART = [
   '               ⠐⠈',
 ]
 export const ROSE_ROWS = ROSE_ART.length
-const NAME = 'Herlink'
+export const PRODUCT_NAME = 'Herlink'
 
 // hacker scramble — each letter cycles random terminal chars (binary-heavy
 // pool), then locks in left-to-right; the whole word re-scrambles on a
@@ -71,7 +71,7 @@ function scrambleCell(
 }
 
 function renderName(phase: Phase, frame: number, plan: LetterPlan[], spinChars: string[], theme: Theme) {
-  const cells = NAME.split('').map((target, i) =>
+  const cells = PRODUCT_NAME.split('').map((target, i) =>
     scrambleCell(target, plan[i]!, phase, frame, spinChars[i] ?? '0', theme),
   )
   const segments: Array<{text: string; color: string}> = []
@@ -99,11 +99,11 @@ export function Logo() {
   const animated = Boolean(process.stdout.isTTY)
   const [phase, setPhase] = useState<Phase>(animated ? 'scramble' : 'idle')
   const [frame, setFrame] = useState(0)
-  const [plan, setPlan] = useState<LetterPlan[]>(() => makePlan(NAME))
+  const [plan, setPlan] = useState<LetterPlan[]>(() => makePlan(PRODUCT_NAME))
   // per-letter glyph remembered between frames — the classic effect re-rolls
   // a spinning letter with probability RECHARGE, not every frame, so the
   // scramble breathes instead of strobing
-  const spinChars = useRef<string[]>(NAME.split('').map(randomChar))
+  const spinChars = useRef<string[]>(PRODUCT_NAME.split('').map(randomChar))
   const recycle = () => {
     spinChars.current = spinChars.current.map(ch =>
       Math.random() < RECHARGE ? randomChar() : ch,
@@ -114,7 +114,7 @@ export function Logo() {
     if (!animated) return
     if (phase === 'idle') {
       const id = setTimeout(() => {
-        setPlan(makePlan(NAME))
+        setPlan(makePlan(PRODUCT_NAME))
         setFrame(0)
         setPhase('scramble')
       }, SCRAMBLE_EVERY_MS)

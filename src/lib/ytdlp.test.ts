@@ -4,7 +4,7 @@ import fsPromises from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import {mock} from 'node:test'
-import {t} from './i18n.js'
+import {getActiveLocale, setActiveLocale, t} from './i18n.js'
 import test from 'node:test'
 import {
   audioChoice,
@@ -1071,7 +1071,7 @@ test('playlistOptions() returns max-quality and standard 360p choices with the c
   assert.equal(options.length, 3, 'three playlist options — max, 360p and audio')
   assert.deepEqual(options[0], {
     kind: 'video',
-    label: 'Playlist · MAX (5)',
+    label: 'Lista · MAX (5)',
     args: [
       '-f',
       'bv*[height<=1080]+ba/b[height<=1080]/b',
@@ -1086,13 +1086,13 @@ test('playlistOptions() returns max-quality and standard 360p choices with the c
   })
   assert.deepEqual(options[1], {
     kind: 'video',
-    label: 'Playlist · 360p (5)',
+    label: 'Lista · 360p (5)',
     args: ['-f', 'bv*[height<=360]+ba/b[height<=360]', '--merge-output-format', 'mp4'],
     playlist: true,
   })
   assert.deepEqual(options[2], {
     kind: 'audio',
-    label: 'Playlist · AUDIO (5)',
+    label: 'Lista · AUDIO (5)',
     args: ['-f', 'ba/b', '-x', '--audio-format', 'mp3', '--audio-quality', '0'],
     playlist: true,
   })
@@ -1102,12 +1102,31 @@ test('playlistOptions() returns max-quality and standard 360p choices with the c
 test('playlistOptions() falls back to a generic label when the count is unknown (D13)', () => {
   const options = playlistOptions({title: 'x', extractor_key: 'X:playlist'})
   assert.equal(options.length, 3)
-  assert.equal(options[0]!.label, 'Playlist · MAX (todos)')
-  assert.equal(options[1]!.label, 'Playlist · 360p (todos)')
-  assert.equal(options[2]!.label, 'Playlist · AUDIO (todos)')
+  assert.equal(options[0]!.label, 'Lista · MAX (todos)')
+  assert.equal(options[1]!.label, 'Lista · 360p (todos)')
+  assert.equal(options[2]!.label, 'Lista · AUDIO (todos)')
   assert.equal(options[0]!.playlist, true)
   assert.equal(options[1]!.playlist, true)
   assert.equal(options[2]!.playlist, true)
+})
+
+test('playlist labels follow the active locale, including the unknown-count fallback', () => {
+  const previous = getActiveLocale()
+  try {
+    setActiveLocale('en')
+    const options = playlistOptions({title: 'x', playlist_id: 'PL123', playlist_count: 2})
+    assert.deepEqual(
+      options.map(option => option.label),
+      ['Playlist · MAX (2)', 'Playlist · 360p (2)', 'Playlist · AUDIO (2)'],
+    )
+    const unknown = playlistOptions({title: 'x', extractor_key: 'X:playlist'})
+    assert.deepEqual(
+      unknown.map(option => option.label),
+      ['Playlist · MAX (all)', 'Playlist · 360p (all)', 'Playlist · AUDIO (all)'],
+    )
+  } finally {
+    setActiveLocale(previous)
+  }
 })
 
 test('playlistItems() expands a playlist url into per-entry items with 1-based indexes (D8)', () => {

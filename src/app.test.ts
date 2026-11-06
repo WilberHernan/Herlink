@@ -385,7 +385,7 @@ test('pickerOptions: a playlist shows ONLY the playlist options, hiding single-v
   assert.ok(playlists.every(p => p.playlist === true), 'every playlist option carries the playlist flag')
   assert.deepEqual(
     playlists.map(p => p.label),
-    ['Playlist · MAX (5)', 'Playlist · 360p (5)', 'Playlist · AUDIO (5)'],
+    ['Lista · MAX (5)', 'Lista · 360p (5)', 'Lista · AUDIO (5)'],
   )
 })
 

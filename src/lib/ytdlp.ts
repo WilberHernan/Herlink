@@ -312,13 +312,14 @@ export function isPlaylistInfo(info: VideoInfo): boolean {
 export function playlistOptions(info: VideoInfo, ffmpeg?: FfmpegStatus): DownloadChoice[] {
   if (!isPlaylistInfo(info)) return []
   const coerced = coercedPlaylistCount(info)
-  const countShort = coerced !== undefined && coerced > 0 ? `(${coerced})` : coerced === 0 ? '(0)' : '(todos)'
+  const countShort =
+    coerced !== undefined && coerced > 0 ? `(${coerced})` : coerced === 0 ? '(0)' : t('ytdlp.countAll')
   void ffmpeg // the picker never hides a choice because of ffmpeg — see buildChoices
   const audioArgs = ['-f', 'ba/b', '-x', '--audio-format', 'mp3', '--audio-quality', '0']
   return [
     {
       kind: 'video',
-      label: `Playlist · MAX ${countShort}`,
+      label: t('ytdlp.playlistMax', {count: countShort}),
       // Per-entry max: yt-dlp evaluates this selector for EACH entry at
       // download time, so every video gets its own best quality — 1080p when
       // the video has it, otherwise its top height (720/480/...). NEVER
@@ -344,13 +345,13 @@ export function playlistOptions(info: VideoInfo, ffmpeg?: FfmpegStatus): Downloa
     },
     {
       kind: 'video',
-      label: `Playlist · 360p ${countShort}`,
+      label: t('ytdlp.playlistSd', {count: countShort}),
       args: ['-f', 'bv*[height<=360]+ba/b[height<=360]', '--merge-output-format', 'mp4'],
       playlist: true,
     },
     {
       kind: 'audio',
-      label: `Playlist · AUDIO ${countShort}`,
+      label: t('ytdlp.playlistAudio', {count: countShort}),
       args: audioArgs,
       playlist: true,
     },
@@ -686,7 +687,7 @@ export function buildChoices(info: VideoInfo, ffmpeg?: FfmpegStatus): DownloadCh
   // message that names the package, which beats silently changing the format
   choices.push({
     kind: 'audio',
-    label: 'Audio · mp3',
+    label: t('ytdlp.audioMp3'),
     args: ['-f', 'ba/b', '-x', '--audio-format', 'mp3', '--audio-quality', '0'],
   })
 

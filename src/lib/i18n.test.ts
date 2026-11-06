@@ -24,6 +24,21 @@ test('every locale carries the same keys, and none of them is empty', () => {
   }
 })
 
+const placeholders = (value: string): string[] =>
+  [...value.matchAll(/\{(\w+)\}/g)].map(match => match[1]!).sort()
+
+test('both locales keep the same placeholders for every key', () => {
+  // A translation that drops or renames {count} renders a literal brace to the
+  // user in exactly one language — the kind of bug a screenshot will not catch.
+  for (const key of Object.keys(MESSAGES.es) as Array<keyof typeof MESSAGES.es>) {
+    assert.deepEqual(
+      placeholders(MESSAGES.en[key]),
+      placeholders(MESSAGES.es[key]),
+      `${key} must keep the same placeholders in es and en`,
+    )
+  }
+})
+
 test('English copy carries no Spanish accents left behind by a missed string', () => {
   // A translated key pasted from the Spanish one is the classic i18n bug: the
   // key exists, the typecheck passes, and the user sees Spanish with the

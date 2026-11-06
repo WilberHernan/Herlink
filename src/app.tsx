@@ -7,7 +7,7 @@ import {ChoiceMenu, CommandMenu, COMMAND_SLOT_ROWS, type PaletteChoice} from './
 import {FullScreen} from './components/fullscreen.js'
 import {ListScreen, listLimit} from './components/list-screen.js'
 import {PulseDots} from './components/pulse-dots.js'
-import {Logo, ROSE_ROWS} from './components/logo.js'
+import {Logo, PRODUCT_NAME, ROSE_ROWS} from './components/logo.js'
 import {Panel} from './components/panel.js'
 import {ProgressBar} from './components/progress-bar.js'
 import {ScrollableList, type ItemProps} from './components/scrollable-list.js'
@@ -1907,7 +1907,7 @@ function AppContent({
           those rows belong to the document */}
       {screen === 'about' && !aboutCompact ? <Gap lines={ABOUT_TOP_AIR} /> : null}
       {usesCompactHeader(screen, termRows) ? (
-        <Text bold color={theme.accent}>Herlink</Text>
+        <Text bold color={theme.accent}>{PRODUCT_NAME}</Text>
       ) : screen === 'about' ? (
         // the author's signature replaces the product logo here, and only here
         <Signature />
