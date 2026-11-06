@@ -3,7 +3,7 @@ import {defineConfig} from 'tsup'
 export default defineConfig({
   entry: ['src/cli.tsx'],
   format: 'esm',
-  target: 'node18',
+  target: 'node22',
   clean: true,
   // bundle budget: dist/cli.js must stay under 115 KB (terminal install
   // constraint) — minify is required since the A1..C14 fixes landed
