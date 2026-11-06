@@ -56,8 +56,20 @@ import {
 } from './lib/termux.js'
 import {useMouseClick, type MouseEventKind} from './lib/use-mouse-click.js'
 import {isThemeMode, THEME_MODES, ThemeProvider, type ThemeMode, useTheme} from './theme.js'
-import {createParallelQueue, type DoneInfo, type ItemStateStatus, type Outcome} from './lib/queue.js'
+import {
+  createParallelQueue,
+  type DoneInfo,
+  type ItemStateStatus,
+  type Outcome,
+  type QueueItem,
+} from './lib/queue.js'
 export type {Outcome} from './lib/queue.js'
+import {
+  newQueueItemId,
+  type QueueFile,
+  type QueuePersistence,
+  type StoredQueueItem,
+} from './lib/queue-store.js'
 import {
   buildChoices,
   effectiveNoUpdate,
@@ -359,10 +371,12 @@ export function doneSummary(done: DoneInfo, locale: Locale = getActiveLocale()):
 // SECOND retry announcing itself again (DEFAULT_MAX_RETRY_ATTEMPTS is 3, and
 // onRetry fires once per attempt — without this edge the second retry crashed
 // the whole app); refreshing → audio-fallback is the DRM-blocked video stream
-// retrying once as audio-only.
+// retrying once as audio-only. probing → downloading is a restored queue item:
+// its stored choice survives the restart, so the probe skips the picker and
+// goes straight to the download.
 const VALID_TRANSITIONS: Record<ItemStateStatus, readonly ItemStateStatus[]> = {
   queued: ['queued', 'probing', 'cancelled'],
-  probing: ['picking', 'done', 'error', 'cancelled'],
+  probing: ['picking', 'downloading', 'done', 'error', 'cancelled'],
   picking: ['downloading', 'done', 'error', 'cancelled'],
   downloading: ['processing', 'refreshing', 'done', 'error', 'cancelled'],
   processing: ['processing', 'refreshing', 'downloading', 'done', 'error', 'cancelled'],
@@ -605,6 +619,56 @@ export function restoreAfterRejectedSubmit(current: string, rejectedValue: strin
   return current.trim() === '' ? rejectedValue : current
 }
 
+/** queue.json's record, back into the queue's entry, without the probe result. */
+export function storedToQueueItem(item: StoredQueueItem): QueueItem {
+  return {
+    id: item.id,
+    url: item.url,
+    paused: item.paused,
+    ...(item.playlistIndex === undefined ? {} : {playlistIndex: item.playlistIndex}),
+    ...(item.choice === undefined ? {} : {choice: item.choice}),
+    ...(item.options === undefined ? {} : {options: item.options}),
+  }
+}
+
+/** The queue's entry, back to the record the file stores (the inverse mapping). */
+export function queueItemToStored(item: QueueItem): StoredQueueItem {
+  if (!item.id) throw new Error('a queued item needs a durable id before it can be stored')
+  return {
+    id: item.id,
+    url: item.url,
+    paused: item.paused ?? false,
+    ...(item.playlistIndex === undefined ? {} : {playlistIndex: item.playlistIndex}),
+    ...(item.choice === undefined ? {} : {choice: item.choice}),
+    ...(item.options === undefined ? {} : {options: item.options}),
+  }
+}
+
+/** The ids a restored queue must keep paused until the user resumes them. */
+export function pausedItemIds(items: StoredQueueItem[]): ReadonlySet<string> {
+  return new Set(items.filter(item => item.paused).map(item => item.id))
+}
+
+/**
+ * queue.json's records, back into queue entries. `pausedIds` is the live
+ * intent: an item the user already resumed before the queue existed must start
+ * now, even though the file still says it was paused.
+ */
+export function restoredQueueItems(
+  items: StoredQueueItem[],
+  pausedIds: ReadonlySet<string>,
+): QueueItem[] {
+  return items.map(item => storedToQueueItem({...item, paused: item.paused && pausedIds.has(item.id)}))
+}
+
+export type PauseAction = 'release' | 'resume-paused' | 'release-and-resume' | 'hold'
+
+/** What `p` means in this state: one key, four states, no dead end. */
+export function pauseAction(held: boolean, pausedCount: number): PauseAction {
+  if (held) return pausedCount > 0 ? 'release-and-resume' : 'release'
+  return pausedCount > 0 ? 'resume-paused' : 'hold'
+}
+
 // The words for a job's state live in lib/status.ts: the downloads screen and
 // the background tray must not invent two vocabularies for the same job.
 export {statusLabel} from './lib/status.js'
@@ -623,6 +687,12 @@ type CachedInit<T> = ReturnType<typeof createCachedInit<T>>
 
 type AppProps = {
   initialUrls?: string[]
+  /** One startup sentence (today: where a corrupt queue went). */
+  initialWarning?: string
+  /** What the CLI loaded from queue.json before Ink took the terminal. */
+  initialQueue?: QueueFile
+  /** Omitted by tests and any path that must not write to disk. */
+  queuePersistence?: QueuePersistence
   initialLanguage?: Locale
   clipboardUrl?: string
   initialThemeMode?: ThemeMode
@@ -753,6 +823,9 @@ export function DoneBlock({doneInfo, termRows}: {doneInfo: DoneInfo; termRows: n
 
 function AppContent({
   initialUrls,
+  initialWarning,
+  initialQueue,
+  queuePersistence,
   clipboardUrl,
   outDirOverride,
   resume,
@@ -780,6 +853,9 @@ function AppContent({
   language,
 }: {
   initialUrls?: string[]
+  initialWarning?: string
+  initialQueue?: QueueFile
+  queuePersistence?: QueuePersistence
   clipboardUrl?: string
   outDirOverride?: string
   resume?: boolean
@@ -809,7 +885,9 @@ function AppContent({
   const theme = useTheme()
   const {exit} = useApp()
   const {columns: termCols, rows: termRows} = useWindowSize()
-  const [screen, setScreen] = useState<Screen>(initialUrls?.length ? 'downloads' : 'input')
+  const [screen, setScreen] = useState<Screen>(
+    initialUrls?.length || (initialQueue?.items.length ?? 0) > 0 ? 'downloads' : 'input',
+  )
   // one row per link, keyed by itemId in insertion order (D5)
   const [items, setItems] = useState<Map<string, ItemState>>(new Map())
   // Ids that belong to the background module (/fondo). The queue is one, the
@@ -846,17 +924,33 @@ function AppContent({
   // controlled picker cursor — drives the ScrollableList viewport from the
   // wheel and the keys; highlightRef mirrors it for the click/↵-hint paths
   const [pickerActiveIndex, setPickerActiveIndex] = useState(0)
-  const [warning, setWarning] = useState<string>()
+  const [warning, setWarning] = useState<string | undefined>(initialWarning)
   // ^c with work in flight arms instead of exiting: background jobs are
   // invisible work, and killing them on the first keypress is not a decision
   // the user can take back
   const [exitArmed, setExitArmed] = useState(false)
+  // A held queue survives the restart as held: the rows are there, nothing
+  // starts until the user releases it.
+  const [held, setHeld] = useState(initialQueue?.held ?? false)
+  // A restored item marked paused is skipped by the queue. This is the app's
+  // mirror of that intent, so `p` can resume it and the footer can name the
+  // direction the key will take.
+  const [pausedIds, setPausedIds] = useState<ReadonlySet<string>>(() =>
+    pausedItemIds(initialQueue?.items ?? []),
+  )
+  // what startup must replay, read once — re-reading the prop after a rerender
+  // would resurrect items the user already cancelled this session
+  const resumeRef = useRef<StoredQueueItem[]>(initialQueue?.items ?? [])
 
   const itemsRef = useRef(items)
   itemsRef.current = items
   const detachedRef = useRef<ReadonlySet<string>>(detachedIds)
   detachedRef.current = detachedIds
   const queueRef = useRef<ReturnType<typeof createParallelQueue> | undefined>(undefined)
+  const heldRef = useRef(held)
+  heldRef.current = held
+  const pausedIdsRef = useRef(pausedIds)
+  pausedIdsRef.current = pausedIds
   const initRef = useRef<CachedInit<InitContext> | undefined>(undefined)
   // resolved once init completes — the picker reads it to know if ffmpeg is
   // present (decides whether to offer mp3/merge options; BUG-3)
@@ -1000,11 +1094,38 @@ function AppContent({
     return initRef.current
   }, [noUpdate, outDir, outDirOverride])
 
+  // a failed save must not take the run down: the download is the work, the
+  // file is the memory of it. Say it once on the warning line and keep going.
+  // The cause is deliberately not interpolated: it is an internal English
+  // string (often with an absolute path), not interface copy.
+  const persist = useCallback((operation: () => Promise<void>) => {
+    operation().catch(() => setWarning(t('ui.queueSaveFailed')))
+  }, [])
+
+  // the store's record of an item: choice and options, never the probe result
+  const rememberQueued = useCallback(
+    (entries: QueueItem[]) => {
+      if (!queuePersistence) return
+      for (const entry of entries) {
+        if (!entry.id) continue
+        const record = queueItemToStored(entry)
+        persist(() => queuePersistence.add(record))
+      }
+    },
+    [persist, queuePersistence],
+  )
+
   // appends links to the live queue, or creates the queue on the first submit;
   // resolves true when the queue accepted the urls (false on init failure)
   const startItems = useCallback(
-    async (urls: string[]): Promise<boolean> => {
-      setWarning(undefined)
+    async (
+      urls: string[],
+      resumedItems: StoredQueueItem[] = [],
+      options: {preserveWarning?: boolean} = {},
+    ): Promise<boolean> => {
+      // A startup notice (a quarantined queue) belongs to the first automatic
+      // resume too; a user submit is a new action and clears the stale line.
+      if (!options.preserveWarning) setWarning(undefined)
       // A1: any submit re-enters the run UI — a finished run must surface its
       // done summary, not stay hidden on the input screen
       stayOnInputRef.current = false
@@ -1017,8 +1138,10 @@ function AppContent({
         // to the tray.
         backgroundRef.current = false
         setScreen('downloads')
-        submittedRef.current.push(...urls)
-        enqueue(existing, dedupeUrls(urls))
+        const added: QueueItem[] = dedupeUrls(urls).map(url => ({url, id: newQueueItemId()}))
+        submittedRef.current.push(...added.map(entry => entry.url))
+        enqueue(existing, added)
+        rememberQueued(added)
         return true
       }
       if (startingRef.current) {
@@ -1044,7 +1167,11 @@ function AppContent({
         const init = await getInit().get()
         const merged = pendingJoinRef.current.length > 0 ? dedupeUrls([...urls, ...pendingJoinRef.current]) : dedupeUrls(urls)
         pendingJoinRef.current = []
-        submittedRef.current.push(...merged)
+        const entries: QueueItem[] = [
+          ...restoredQueueItems(resumedItems, pausedIdsRef.current),
+          ...merged.map(url => ({url, id: newQueueItemId()})),
+        ]
+        submittedRef.current.push(...entries.map(entry => entry.url))
         ffmpegRef.current = init.ffmpeg
         const gen = ++runGenRef.current
         const queue = createParallelQueue({
@@ -1070,8 +1197,14 @@ function AppContent({
           sponsorblockRemove,
           sponsorblockMark,
           extraArgs,
+          held: heldRef.current,
           onItemState: (itemId, status) => {
             if (runGenRef.current !== gen) return
+            // the store holds waiting work, not results: a terminal row is
+            // removed so the next start does not replay a finished download
+            if (status === 'done' || status === 'error' || status === 'cancelled') {
+              if (queuePersistence) persist(() => queuePersistence.remove(itemId))
+            }
             // the 'picking' event precedes the choiceFor callback; stash the
             // itemId so choiceFor knows which row its picker belongs to
             if (status === 'picking') pickForRef.current = itemId
@@ -1109,6 +1242,12 @@ function AppContent({
               return new Map(prev).set(itemId, itemStateTransition(row, {type: 'progress', progress}))
             })
           },
+          onItemChoice: (itemId, choice) => {
+            if (runGenRef.current !== gen) return
+            // write the decision, not the format list: a resume must reproduce
+            // the download the user already chose
+            if (queuePersistence) persist(() => queuePersistence.patch(itemId, {choice}))
+          },
           choiceFor: async info => {
             const itemId = pickForRef.current
             pickForRef.current = undefined
@@ -1143,6 +1282,10 @@ function AppContent({
             // history gains the completed run's links (every submit, including
             // mid-run joins), never a cancelled one
             if (!done.cancelled) for (const itemUrl of submittedRef.current) setHistory(addToHistory(itemUrl))
+            // a drained queue is no longer held: the pause was for that work,
+            // and the next submit must not start silently paused
+            setHeld(false)
+            if (queuePersistence) persist(() => queuePersistence.setHeld(false))
             onOutcome(done)
             setDoneInfo(done)
             // A1: onAllDone surfaces the done summary even when the run finished
@@ -1160,7 +1303,8 @@ function AppContent({
           },
         })
         queueRef.current = queue
-        enqueue(queue, merged)
+        enqueue(queue, entries)
+        rememberQueued(entries)
         // Termux background robustness: hold a CPU wakelock for the whole run,
         // so Android doesn't deep-sleep while the queue works (P1-1). No-op and
         // silent when termux-wake-lock is unavailable.
@@ -1181,21 +1325,58 @@ function AppContent({
         startingRef.current = false
       }
     },
-    [outDir, resume, cookies, cookiesFromBrowser, embedMetadata, subs, retries, fragmentRetries, retrySleep, socketTimeout, downloadArchive, breakOnExisting, sponsorblockRemove, sponsorblockMark, extraArgs, embedThumbnail, embedSubs, filenameTemplate, aria2c, getInit, onOutcome],
+    [outDir, resume, cookies, cookiesFromBrowser, embedMetadata, subs, retries, fragmentRetries, retrySleep, socketTimeout, downloadArchive, breakOnExisting, sponsorblockRemove, sponsorblockMark, extraArgs, embedThumbnail, embedSubs, filenameTemplate, aria2c, getInit, onOutcome, persist, rememberQueued, queuePersistence],
   )
 
-  // one url per queue.start(); the driver's synchronous events create the rows
-  const enqueue = (queue: ReturnType<typeof createParallelQueue>, urls: string[]) => {
-    for (const url of urls) {
-      pendingUrlsRef.current.push(url)
-      queue.start({url})
+
+
+  // one entry per queue.start(); the driver's synchronous events create the rows
+  const enqueue = (queue: ReturnType<typeof createParallelQueue>, entries: QueueItem[]) => {
+    for (const entry of entries) {
+      pendingUrlsRef.current.push(entry.url)
+      queue.start(entry)
     }
   }
 
+  const toggleHold = useCallback(() => {
+    // toggle the intent even before the queue exists: init takes a moment, and
+    // a user who paused during it expects the work to arrive paused
+    const next = !heldRef.current
+    setHeld(next)
+    if (next) queueRef.current?.hold()
+    else queueRef.current?.release()
+    if (queuePersistence) persist(() => queuePersistence.setHeld(next))
+  }, [persist, queuePersistence])
+
+  // Resume the items a previous session left paused. Without this, `p` could
+  // only toggle the held flag and a restored paused item kept the run alive
+  // forever with no way to start it (onAllDone waits for an empty queue).
+  const resumePaused = useCallback(() => {
+    const ids = [...pausedIdsRef.current]
+    if (ids.length === 0) return
+    const none = new Set<string>()
+    // clear the intent first: startItems may run before React re-renders
+    pausedIdsRef.current = none
+    setPausedIds(none)
+    for (const id of ids) {
+      queueRef.current?.resume(id)
+      if (queuePersistence) persist(() => queuePersistence.patch(id, {paused: false}))
+    }
+  }, [persist, queuePersistence])
+
+  // `p` is one key with one promise: do what the footer says it will do.
+  const togglePause = useCallback(() => {
+    const action = pauseAction(heldRef.current, pausedIdsRef.current.size)
+    if (action === 'release' || action === 'release-and-resume') toggleHold()
+    if (action === 'resume-paused' || action === 'release-and-resume') resumePaused()
+  }, [resumePaused, toggleHold])
+
   useEffect(() => {
-    if (!initialUrls?.length || initialSubmittedRef.current) return
+    if (initialSubmittedRef.current) return
+    const resumed = resumeRef.current
+    if (!initialUrls?.length && resumed.length === 0) return
     initialSubmittedRef.current = true
-    void startItems(initialUrls)
+    void startItems(initialUrls ?? [], resumed, {preserveWarning: true})
   }, [initialUrls, startItems])
 
   // early exit mid-run still reports the partial outcome (REQ-par-019); a
@@ -1344,13 +1525,22 @@ function AppContent({
     // on '✗ Cancelado'). onAllDone later sees queueRef !== queue and skips the
     // stale run's UI painting entirely.
     queueRef.current = undefined
+    // a cancellation is a decision, not unfinished work: it must not come back
+    // on the next start. Clearing also drops any item still waiting.
+    setHeld(false)
+    // the cancelled run had no paused item left to resume; a set carried into
+    // the next run would make the footer offer a resume that does nothing
+    const noPaused = new Set<string>()
+    pausedIdsRef.current = noPaused
+    setPausedIds(noPaused)
+    if (queuePersistence) persist(() => queuePersistence.clear())
     for (const resolve of pickersRef.current.values()) resolve('cancel')
     pickersRef.current.clear()
     pickInfosRef.current.clear()
     setPickerItemId(undefined)
     // whole-run cancel ends the background window — drop the wakelock (P1-1)
     releaseWakeLock()
-  }, [])
+  }, [persist, queuePersistence])
 
   // The palette's Enter/Tab/arrows are consumed by TextInput's pre-handler;
   // only the URL field is mounted on the input screen, so the keys never
@@ -1549,6 +1739,10 @@ function AppContent({
         else if (screen === 'done') resetToInput()
         return
       }
+      if (screen === 'downloads' && _input === 'p' && !key.ctrl && !key.meta) {
+        togglePause()
+        return
+      }
       if (screen === 'about' && _input === 'o' && !key.ctrl && !key.meta) {
         openRepo()
         return
@@ -1677,6 +1871,7 @@ function AppContent({
         // "to the background" is only offered once a download exists: during
         // the probe the same key leaves the screen, and the label says that.
         downloading: runEntries.some(([, item]) => PROGRESS_STATUSES.includes(item.status)),
+        paused: held || pausedIds.size > 0,
         // the about document scrolls by line; its window is rows, like a list
         listRows: screen === 'about' ? aboutRows : listRows,
         rowCount:
@@ -1694,6 +1889,7 @@ function AppContent({
   // there is no layout math to keep in sync.
   const hintAction = (key: string): (() => void) | undefined => {
     if (key === '^c') return requestExit
+    if (key === 'p' && screen === 'downloads') return togglePause
     if (key === '^f') {
       if (screen === 'downloads') return detachRun
       if (screen === 'input' && trayEntries.length > 0) return openBackground
@@ -2027,6 +2223,9 @@ function AppContent({
 
       {screen === 'downloads' && (
         <Box flexDirection="column" alignItems="center" width={contentWidth}>
+          {/* a save failure during a run has no input screen to land on: it
+              goes above the rows, where the work it belongs to is visible */}
+          {warning ? <Text color={theme.warning}>✗ {warning}</Text> : null}
           {runEntries.length === 0 ? (
             /* The gap between submit and the queue's first row: init, ffmpeg
                detection and the probe start. Same three rows, same box width,

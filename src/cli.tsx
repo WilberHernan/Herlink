@@ -1,14 +1,18 @@
 import {createRequire} from 'node:module'
+import os from 'node:os'
 import {render} from 'ink'
 import {App, type Outcome} from './app.js'
 import {captureFrames} from './lib/click-map.js'
 import {parseArgs} from './lib/args.js'
 import {readClipboard} from './lib/clipboard.js'
 import {isProbablyUrl} from './lib/platforms.js'
+import {shortenPath} from './lib/format.js'
 import {runScriptable} from './lib/queue.js'
 import {acquireWakeLock, isTermux, releaseWakeLock, resolveOutDir} from './lib/termux.js'
 import {effectiveNoUpdate, ensureYtDlp, findAria2c, isBundledBinary, maybeSelfUpdate} from './lib/ytdlp.js'
 import {configFilePath} from './lib/config.js'
+import {fileQueuePersistence, loadQueue} from './lib/queue-store.js'
+import {queueNoticeText} from './lib/queue-notice.js'
 import {helpText} from './lib/help.js'
 import {setActiveLocale, t} from './lib/i18n.js'
 
@@ -126,6 +130,18 @@ if (!process.stdin.isTTY && !args.scriptable) {
 
 // no url given — offer the clipboard url (⇥ to paste) when it already holds one
 let clipboardUrl: string | undefined
+// Read the durable queue before Ink owns the screen: a corrupt file has one
+// chance to say where it went, and that sentence must not corrupt the TUI.
+const loadedQueue = await loadQueue()
+const queueNotice = loadedQueue.notice
+  ? queueNoticeText(
+      loadedQueue.notice,
+      // the notice must fit one line: the exact directory is the same config
+      // dir the app already uses, and a wrapped path reads as broken output
+      shortenPath(loadedQueue.notice.path, os.homedir(), 60),
+      args.language,
+    )
+  : undefined
 const enterAltScreen = () => process.stdout.write('\x1b[?1049h\x1b[H')
 // also switch mouse tracking off — a crash can skip React effect cleanup
 const leaveAltScreen = () => process.stdout.write('\x1b[?1006l\x1b[?1000l\x1b[?1049l')
@@ -150,6 +166,9 @@ const {waitUntilExit, rerender} = render(
   <App
     initialLanguage={args.language}
     initialUrls={args.urls}
+    initialWarning={queueNotice}
+    initialQueue={loadedQueue.state}
+    queuePersistence={fileQueuePersistence}
     clipboardUrl={clipboardUrl}
     initialThemeMode={initialThemeMode}
     outDirOverride={args.outDir}
@@ -200,6 +219,9 @@ setTimeout(() => {
         <App
           initialLanguage={args.language}
           initialUrls={args.urls}
+          initialWarning={queueNotice}
+          initialQueue={loadedQueue.state}
+          queuePersistence={fileQueuePersistence}
           clipboardUrl={clipboardUrl}
           initialThemeMode={initialThemeMode}
           outDirOverride={args.outDir}

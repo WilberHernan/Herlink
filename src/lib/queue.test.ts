@@ -804,6 +804,8 @@ type PqOverrides = Partial<{
   onProgress: ParallelQueueOptions['onProgress']
   onAllDone: ParallelQueueOptions['onAllDone']
   onItemError: ParallelQueueOptions['onItemError']
+  onItemChoice: ParallelQueueOptions['onItemChoice']
+  held: boolean
   maxRetryAttempts: number
 }>
 
@@ -1552,4 +1554,185 @@ test('runQueue threads cookiesFromBrowser into probe and download — never drop
   assert.equal(outcome.filepaths.length, 1)
   assert.equal(probeBrowser, 'chrome', 'probe must receive --cookies-from-browser')
   assert.equal(downloadBrowser, 'chrome', 'the single-video base must carry --cookies-from-browser (A2)')
+})
+
+test('parallelQueue replays a stored choice and its item options over the live ones', async () => {
+  const storedChoice: DownloadChoice = {label: 'Audio · mp3', kind: 'audio', args: ['-x']}
+  const replayed: Array<[string, DownloadChoice]> = []
+  let pickerCalls = 0
+  let downloaded: DownloadArgs & {ytdlp: string} | undefined
+  const queue = makeParallelQueue(
+    {
+      probe: async (_ytdlp, url) => ({info: info(url), infoJsonPath: '/tmp/info.json'}),
+      download: async (opts: DownloadArgs & {ytdlp: string}) => {
+        downloaded = opts
+        return '/tmp/Downloads/video.mp3'
+      },
+    },
+    {
+      choiceFor: () => {
+        pickerCalls++
+        return pqChoice
+      },
+      onItemChoice: (itemId, choice) => replayed.push([itemId, choice]),
+    },
+  )
+  queue.start({
+    id: 'q-saved',
+    url: 'https://a.example/v',
+    choice: storedChoice,
+    options: {outDir: '/tmp/saved', filenameTemplate: '%(title)s.%(ext)s', extraArgs: ['--no-mtime']},
+  })
+  await flush()
+
+  assert.equal(pickerCalls, 0, 'a stored choice must never open the picker again')
+  assert.deepEqual(replayed, [['q-saved', storedChoice]])
+  assert.equal(downloaded?.outDir, '/tmp/saved', 'the item outDir outranks the live one')
+  assert.equal(downloaded?.filenameTemplate, '%(title)s.%(ext)s')
+  assert.deepEqual(downloaded?.extraArgs, ['--no-mtime'])
+})
+
+test('parallelQueue skips a paused head and leaves it out of the drain until resumed', async () => {
+  const started: string[] = []
+  let doneCalls = 0
+  const queue = makeParallelQueue(
+    {
+      probe: async (_ytdlp, url) => ({info: info(url), infoJsonPath: '/tmp/info.json'}),
+      download: async (opts: DownloadArgs & {ytdlp: string}) => {
+        started.push(opts.url)
+        return `${opts.url}.mp4`
+      },
+    },
+    {cap: 1, onAllDone: () => doneCalls++},
+  )
+  queue.start({id: 'q-paused', url: 'https://paused.example/v', paused: true})
+  queue.start({id: 'q-live', url: 'https://live.example/v'})
+  await flush()
+
+  assert.deepEqual(started, ['https://live.example/v'], 'a paused item never takes the slot')
+  assert.equal(queue.hasActive(), true, 'the paused row keeps the queue alive')
+  assert.equal(doneCalls, 0, 'a paused item is not a drained queue')
+
+  assert.equal(queue.resume('q-paused'), true)
+  await flush()
+  assert.deepEqual(started, ['https://live.example/v', 'https://paused.example/v'])
+  assert.equal(queue.resume('q-paused'), false, 'resuming twice is a no-op')
+  assert.equal(doneCalls, 1)
+})
+
+test('parallelQueue pause removes a queued item from the head without losing it', async () => {
+  const started: string[] = []
+  const gate = deferred<string>()
+  const queue = makeParallelQueue(
+    {
+      probe: async (_ytdlp, url) => ({info: info(url), infoJsonPath: '/tmp/info.json'}),
+      download: (opts: DownloadArgs & {ytdlp: string}) => {
+        started.push(opts.url)
+        return opts.url.includes('first') ? gate.promise : Promise.resolve(`${opts.url}.mp4`)
+      },
+    },
+    {cap: 1},
+  )
+  queue.start({id: 'q-first', url: 'https://first.example/v'})
+  queue.start({id: 'q-second', url: 'https://second.example/v'})
+  queue.start({id: 'q-third', url: 'https://third.example/v'})
+  await flush()
+  assert.deepEqual(started, ['https://first.example/v'])
+
+  assert.equal(queue.pause('q-second'), true)
+  gate.resolve('/tmp/Downloads/first.mp4')
+  await flush()
+  assert.deepEqual(
+    started,
+    ['https://first.example/v', 'https://third.example/v'],
+    'pausing the head lets the next item take the slot',
+  )
+
+  assert.equal(queue.pause('q-second'), false, 'pausing twice is a no-op')
+  queue.resume('q-second')
+  await flush()
+  assert.deepEqual(started.at(-1), 'https://second.example/v')
+})
+
+test('parallelQueue starts held and only pumps after release', async () => {
+  const started: string[] = []
+  const queue = makeParallelQueue(
+    {
+      probe: async (_ytdlp, url) => ({info: info(url), infoJsonPath: '/tmp/info.json'}),
+      download: async (opts: DownloadArgs & {ytdlp: string}) => {
+        started.push(opts.url)
+        return `${opts.url}.mp4`
+      },
+    },
+    {held: true},
+  )
+  queue.start({id: 'q-held', url: 'https://held.example/v'})
+  await flush()
+  assert.deepEqual(started, [])
+  assert.equal(queue.isHeld(), true)
+
+  queue.release()
+  await flush()
+  assert.deepEqual(started, ['https://held.example/v'])
+  assert.equal(queue.isHeld(), false)
+})
+
+test('parallelQueue remove drops a queued item as cancelled, not as a run failure', async () => {
+  const statuses: string[] = []
+  let doneCalls = 0
+  const gate = deferred<string>()
+  const queue = makeParallelQueue(
+    {
+      probe: async (_ytdlp, url) => ({info: info(url), infoJsonPath: '/tmp/info.json'}),
+      download: (opts: DownloadArgs & {ytdlp: string}) =>
+        opts.url.includes('first') ? gate.promise : Promise.resolve(`${opts.url}.mp4`),
+    },
+    {
+      cap: 1,
+      onItemState: (itemId, status) => statuses.push(`${itemId}:${status}`),
+      onAllDone: () => doneCalls++,
+    },
+  )
+  queue.start({id: 'q-first', url: 'https://first.example/v'})
+  queue.start({id: 'q-gone', url: 'https://gone.example/v'})
+  await flush()
+
+  assert.equal(queue.remove('q-gone'), true)
+  assert.ok(statuses.includes('q-gone:cancelled'))
+  assert.equal(queue.remove('q-gone'), false, 'removing twice is a no-op')
+
+  gate.resolve('/tmp/Downloads/first.mp4')
+  await flush()
+  assert.deepEqual(queue.currentOutcome().errors, [], 'a removal is not a failure')
+  assert.equal(queue.currentOutcome().filepaths.length, 1)
+  assert.equal(doneCalls, 1)
+})
+
+test('parallelQueue rejects a duplicate explicit id instead of making a row unreachable', () => {
+  const queue = makeParallelQueue({
+    probe: async (_ytdlp, url) => ({info: info(url), infoJsonPath: '/tmp/info.json'}),
+    download: async () => '/tmp/Downloads/v.mp4',
+  })
+  queue.start({id: 'q-same', url: 'https://a.example/v'})
+  assert.throws(() => queue.start({id: 'q-same', url: 'https://b.example/v'}), /duplicate queue item id/)
+})
+
+test('parallelQueue: holding mid-run does not swallow the drain when the last item settles', async () => {
+  const gate = deferred<string>()
+  let doneCalls = 0
+  const queue = makeParallelQueue(
+    {
+      probe: async (_ytdlp, url) => ({info: info(url), infoJsonPath: '/tmp/info.json'}),
+      download: () => gate.promise,
+    },
+    {onAllDone: () => doneCalls++},
+  )
+  queue.start({id: 'q-running', url: 'https://a.example/v'})
+  await flush()
+  queue.hold()
+  gate.resolve('/tmp/Downloads/a.mp4')
+  await flush()
+
+  assert.equal(doneCalls, 1, 'held stops starting queued work, not reporting a finished run')
+  assert.deepEqual(queue.currentOutcome().filepaths, ['/tmp/Downloads/a.mp4'])
 })

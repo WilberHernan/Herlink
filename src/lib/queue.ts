@@ -21,7 +21,27 @@ import {
   DEFAULT_RETRY_BACKOFF_MS,
 } from './constants.js'
 
-export type QueueItem = {url: string; playlistIndex?: number}
+/** The options that travelled with a queued item, not the current run's. */
+export type QueueItemOptions = Partial<
+  Pick<QueueRunOptions, 'outDir' | 'filenameTemplate' | 'extraArgs'>
+>
+
+export type QueueItem = {
+  url: string
+  playlistIndex?: number
+  /**
+   * Stable id for a resumed item. A new item omits it and the queue assigns
+   * `item-N`; a persisted item carries the id its row was saved under, so a
+   * patch after the restart reaches the same row.
+   */
+  id?: string
+  /** A format chosen before the restart: replay it instead of opening a picker. */
+  choice?: DownloadChoice
+  /** Options in force when the item was queued (D-queue-store). */
+  options?: QueueItemOptions
+  /** Persisted pause state. A paused item is skipped by pump, never dropped. */
+  paused?: boolean
+}
 export type QueueOutcome = {filepaths: string[]; errors: string[]; cancelled: boolean}
 export type Outcome = {filepaths?: string[]; errors?: string[]; cancelled?: boolean}
 
@@ -562,6 +582,10 @@ export type ParallelQueueOptions = {
   maxRetryAttempts?: number
   /** Max concurrent tasks, default 3 (REQ-par-002, D-P1). */
   cap?: number
+  /** Start held: queued items wait until release(). The state survives a restart. */
+  held?: boolean
+  /** Persisted choice for this item was replayed instead of opening a picker. */
+  onItemChoice?: (itemId: string, choice: DownloadChoice) => void
   /** 'cancel' cancels only this item — siblings' signals stay untouched (REQ-par-003). 'playlist' is a real DownloadChoice (flagged playlist:true). */
   choiceFor: (
     info: VideoInfo,
@@ -591,6 +615,17 @@ export type ParallelQueue = {
   hasActive: () => boolean
   /** Number of items whose picker is open — the onAllDone deferral guard (REQ-par-017). */
   pendingPicks: () => number
+  /** Pause one queued item: pump skips it but it keeps its place and its row. */
+  pause: (itemId: string) => boolean
+  /** Resume one paused item and let pump reconsider the head. */
+  resume: (itemId: string) => boolean
+  /** Drop a queued item (or abort a running one). Not a failure: no outcome entry. */
+  remove: (itemId: string) => boolean
+  /** Stop starting queued work. Running items are not interrupted. */
+  hold: () => void
+  /** Allow pump to start queued work again. */
+  release: () => void
+  isHeld: () => boolean
 }
 
 type ParallelQueueEntry = {item: QueueItem; itemId: string; controller: AbortController}
@@ -617,6 +652,8 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
   let pendingPicks = 0
   // one-shot guard — fires onAllDone at most once per queue instance (REQ-par-004)
   let drained = false
+  // the queue is paused: queued work waits, running work is not interrupted
+  let held = opts.held ?? false
 
   const baseRunOpts: Omit<QueueRunOptions, 'choiceFor'> = {
     ytdlp: opts.ytdlp,
@@ -653,16 +690,34 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
   function runTask(entry: ParallelQueueEntry): void {
     active.add(entry.itemId)
     opts.onItemState(entry.itemId, 'probing')
+    const itemOptions = entry.item.options
     const runOpts: QueueRunOptions = {
       ...baseRunOpts,
+      // an item saved before the restart outranks the options the new process
+      // happens to have: it was queued for THAT directory and THAT template
+      ...(itemOptions?.outDir === undefined ? {} : {outDir: itemOptions.outDir}),
+      ...(itemOptions?.filenameTemplate === undefined
+        ? {}
+        : {filenameTemplate: itemOptions.filenameTemplate}),
+      ...(itemOptions?.extraArgs === undefined ? {} : {extraArgs: itemOptions.extraArgs}),
       choiceFor: async info => {
-        opts.onItemState(entry.itemId, 'picking')
         opts.onTitle(entry.itemId, info.title)
+        if (entry.item.choice) {
+          // a resumed item reproduces its decision instead of asking again
+          opts.onItemChoice?.(entry.itemId, entry.item.choice)
+          opts.onItemState(entry.itemId, 'downloading')
+          return entry.item.choice
+        }
+        opts.onItemState(entry.itemId, 'picking')
         // the picker is open — onAllDone must wait for this item (REQ-par-017)
         pendingPicks++
         try {
           const result = await opts.choiceFor(info)
-          if (result !== 'cancel') opts.onItemState(entry.itemId, 'downloading')
+          if (result !== 'cancel') {
+            opts.onItemState(entry.itemId, 'downloading')
+            // the app persists the answer so a restart does not ask again
+            opts.onItemChoice?.(entry.itemId, result)
+          }
           return result
         } finally {
           pendingPicks--
@@ -708,14 +763,21 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
   // every task settle (D3)
   function pump(): void {
     try {
-      while (active.size < cap && queue.length > 0) {
-        const entry = queue.shift()!
-        try {
-          runTask(entry)
-        } catch (error) {
-          outcome.errors.push(error instanceof Error ? error.message : String(error))
-          active.delete(entry.itemId)
-          controllers.delete(entry.itemId)
+      // held stops starting, never settling: a run whose last item lands while
+      // the queue is held must still report that it drained
+      if (!held) {
+        while (active.size < cap && queue.length > 0) {
+          // paused items keep their place but not their turn
+          const index = queue.findIndex(entry => !entry.item.paused)
+          if (index === -1) break
+          const [entry] = queue.splice(index, 1)
+          try {
+            runTask(entry)
+          } catch (error) {
+            outcome.errors.push(error instanceof Error ? error.message : String(error))
+            active.delete(entry.itemId)
+            controllers.delete(entry.itemId)
+          }
         }
       }
     } catch (error) {
@@ -733,25 +795,83 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
     }
   }
 
-  // onAllDone fires exactly once when nothing runs and no picker is open —
-  // active===0 implies the FIFO queue is empty because pump() fills every free
-  // slot, so the queue needs no separate check (REQ-par-004/014, D10)
+  // onAllDone fires exactly once when nothing runs, no picker is open and no
+  // paused/held item still owns a row — active===0 no longer implies an empty
+  // queue now that pump can skip (REQ-par-004/014, D10)
   function checkDrained(): void {
     if (drained) return
-    if (active.size === 0 && pendingPicks === 0) {
+    if (active.size === 0 && pendingPicks === 0 && queue.length === 0) {
       drained = true
       opts.onAllDone(currentOutcome())
     }
   }
 
   function start(item: QueueItem): string {
-    const itemId = `item-${nextId++}`
+    const itemId = item.id ?? nextItemId()
+    // an explicit id that collides would make two rows unreachable; a
+    // generated one is already unique by construction
+    if (controllers.has(itemId)) throw new Error(`duplicate queue item id: ${itemId}`)
     const controller = new AbortController()
     queue.push({item, itemId, controller})
     controllers.set(itemId, controller)
     opts.onItemState(itemId, 'queued')
     pump()
     return itemId
+  }
+
+  function nextItemId(): string {
+    let itemId: string
+    do {
+      itemId = `item-${nextId++}`
+    } while (controllers.has(itemId))
+    return itemId
+  }
+
+  function pause(itemId: string): boolean {
+    const entry = queue.find(candidate => candidate.itemId === itemId)
+    if (!entry || entry.item.paused) return false
+    entry.item.paused = true
+    // a paused head used to hold the slot; let the next item take it
+    pump()
+    return true
+  }
+
+  function resume(itemId: string): boolean {
+    const entry = queue.find(candidate => candidate.itemId === itemId)
+    if (!entry || !entry.item.paused) return false
+    entry.item.paused = false
+    pump()
+    return true
+  }
+
+  function remove(itemId: string): boolean {
+    const index = queue.findIndex(candidate => candidate.itemId === itemId)
+    if (index >= 0) {
+      const [entry] = queue.splice(index, 1)
+      entry.controller.abort()
+      controllers.delete(itemId)
+      opts.onItemState(itemId, 'cancelled')
+      pump()
+      return true
+    }
+    const controller = controllers.get(itemId)
+    if (!controller) return false
+    controller.abort()
+    return true
+  }
+
+  function hold(): void {
+    held = true
+  }
+
+  function release(): void {
+    if (!held) return
+    held = false
+    pump()
+  }
+
+  function isHeld(): boolean {
+    return held
   }
 
   function cancelAll(): void {
@@ -782,7 +902,19 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
     return pendingPicks
   }
 
-  return {start, cancelAll, currentOutcome, hasActive, pendingPicks: pendingPicksCount}
+  return {
+    start,
+    cancelAll,
+    currentOutcome,
+    hasActive,
+    pendingPicks: pendingPicksCount,
+    pause,
+    resume,
+    remove,
+    hold,
+    release,
+    isHeld,
+  }
 }
 
 export type ScriptableOptions = {

@@ -143,3 +143,14 @@ test('no screen promises an action it does not have: keys are unique per screen'
     assert.equal(seen.size, rows.length, `duplicate key on ${screen}: ${JSON.stringify(rows)}`)
   }
 })
+
+test('the downloads pause key says which way it goes', () => {
+  // one key, both directions: a running queue offers "pause", a held one
+  // "resume". A key that lies about its direction is worse than no key.
+  const running = footerHints({screen: 'downloads', locale: 'es', runItems: 2})
+  assert.equal(labelOf(running, 'p'), 'pausar')
+  const held = footerHints({screen: 'downloads', locale: 'es', runItems: 2, paused: true})
+  assert.equal(labelOf(held, 'p'), 'reanudar')
+  const english = footerHints({screen: 'downloads', locale: 'en', runItems: 2, paused: true})
+  assert.equal(labelOf(english, 'p'), 'resume')
+})

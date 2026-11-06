@@ -1,0 +1,220 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import {afterEach, beforeEach, test} from 'node:test'
+import {
+  addQueueItem,
+  clearQueue,
+  emptyQueue,
+  loadQueue,
+  newQueueItemId,
+  patchQueueItem,
+  queueFilePath,
+  removeQueueItem,
+  setQueueHeld,
+  updateQueue,
+  type StoredQueueItem,
+} from './queue-store.js'
+
+let home: string
+let previousHome: string | undefined
+
+beforeEach(async () => {
+  home = await fs.mkdtemp(path.join(os.tmpdir(), 'herlink-queue-'))
+  previousHome = process.env.HOME
+  process.env.HOME = home
+})
+
+afterEach(async () => {
+  if (previousHome === undefined) delete process.env.HOME
+  else process.env.HOME = previousHome
+  await fs.rm(home, {recursive: true, force: true})
+})
+
+function item(overrides: Partial<StoredQueueItem> = {}): StoredQueueItem {
+  return {
+    id: newQueueItemId(),
+    url: 'https://example.com/v',
+    paused: false,
+    choice: {label: '1080p · mp4', kind: 'video', args: ['-f', 'bv*+ba/b']},
+    options: {outDir: '/tmp/Downloads', filenameTemplate: '%(title)s.%(ext)s', extraArgs: ['--no-mtime']},
+    ...overrides,
+  }
+}
+
+test('a missing queue file is the empty state, not an error', async () => {
+  const loaded = await loadQueue()
+  assert.deepEqual(loaded.state, emptyQueue())
+  assert.equal(loaded.notice, undefined)
+})
+
+test('round-trips items, choices, options and paused through the file', async () => {
+  const first = item()
+  const second = item({url: 'https://example.com/a', playlistIndex: 7, paused: true})
+  await addQueueItem(first)
+  await addQueueItem(second)
+
+  const loaded = await loadQueue()
+  assert.deepEqual(loaded.state.items, [first, second])
+  assert.equal(loaded.state.held, false)
+})
+
+test('a corrupt file is quarantined, reported once, and the queue starts empty', async () => {
+  const file = queueFilePath()
+  await fs.mkdir(path.dirname(file), {recursive: true})
+  await fs.writeFile(file, '{"schemaVersion": 1, "items": ')
+
+  const first = await loadQueue()
+  assert.deepEqual(first.state, emptyQueue())
+  assert.equal(first.notice?.kind, 'quarantined')
+  assert.match(first.notice?.path ?? '', /queue\.json\.corrupt-/)
+  await assert.rejects(fs.stat(file), {code: 'ENOENT'})
+  await fs.stat(first.notice!.path)
+
+  const second = await loadQueue()
+  assert.deepEqual(second.state, emptyQueue())
+  assert.equal(second.notice, undefined)
+})
+
+test('an unreadable queue file is never overwritten by a merge', async () => {
+  // A read failure is not corruption: the file may be intact and the process
+  // may simply lack permission. Merging requires a read, so without one the
+  // store must refuse instead of writing an empty queue over data it never saw.
+  const file = queueFilePath()
+  await fs.mkdir(path.dirname(file), {recursive: true})
+  const original = '{"schemaVersion":1,"held":false,"items":[]}'
+  await fs.writeFile(file, original)
+  await fs.chmod(file, 0o000)
+  // root bypasses the permission check; the CI account does not
+  if (process.getuid?.() === 0) {
+    await fs.chmod(file, 0o600)
+    return
+  }
+  try {
+    const loaded = await loadQueue()
+    assert.equal(loaded.notice?.kind, 'unreadable')
+    await assert.rejects(addQueueItem(item()), /unreadable/)
+  } finally {
+    await fs.chmod(file, 0o600)
+  }
+  assert.equal(await fs.readFile(file, 'utf8'), original)
+})
+
+test('an unknown schemaVersion is quarantined instead of guessed', async () => {
+  const file = queueFilePath()
+  await fs.mkdir(path.dirname(file), {recursive: true})
+  await fs.writeFile(file, JSON.stringify({schemaVersion: 2, held: false, items: []}))
+
+  const loaded = await loadQueue()
+  assert.equal(loaded.notice?.kind, 'quarantined')
+  assert.deepEqual(loaded.state, emptyQueue())
+})
+
+test('a duplicate id invalidates the document instead of silently dropping a row', async () => {
+  const file = queueFilePath()
+  await fs.mkdir(path.dirname(file), {recursive: true})
+  const duplicate = item({id: 'q-same'})
+  await fs.writeFile(
+    file,
+    JSON.stringify({schemaVersion: 1, held: false, items: [duplicate, duplicate]}),
+  )
+
+  const loaded = await loadQueue()
+  assert.equal(loaded.notice?.kind, 'quarantined')
+})
+
+test('a paused item stays paused, and the paused flag alone survives a reload', async () => {
+  const paused = item({paused: true})
+  await addQueueItem(paused)
+  await patchQueueItem(paused.id, {paused: true})
+
+  const loaded = await loadQueue()
+  assert.equal(loaded.state.items[0].paused, true)
+  assert.equal(loaded.state.items[0].id, paused.id)
+})
+
+test('patching a choice keeps the original options and url', async () => {
+  const stored = item()
+  await addQueueItem(stored)
+  const choice = {label: 'Audio · mp3', kind: 'audio' as const, args: ['-x', '--audio-format', 'mp3']}
+  await patchQueueItem(stored.id, {choice})
+
+  const loaded = await loadQueue()
+  assert.deepEqual(loaded.state.items[0].choice, choice)
+  assert.deepEqual(loaded.state.items[0].options, stored.options)
+})
+
+test('concurrent writers merge instead of dropping each other', async () => {
+  const items = Array.from({length: 24}, (_, index) =>
+    item({id: `q-concurrent-${index}`, url: `https://example.com/${index}`}),
+  )
+  await Promise.all(items.map(entry => addQueueItem(entry)))
+
+  const loaded = await loadQueue()
+  assert.equal(loaded.state.items.length, items.length)
+  assert.deepEqual(
+    loaded.state.items.map(entry => entry.id).sort(),
+    items.map(entry => entry.id).sort(),
+  )
+})
+
+test('writes leave no temp files behind', async () => {
+  await Promise.all(
+    Array.from({length: 6}, (_, index) => addQueueItem(item({id: `q-tmp-${index}`}))),
+  )
+  const entries = await fs.readdir(path.dirname(queueFilePath()))
+  assert.equal(entries.filter(name => name.endsWith('.tmp')).length, 0)
+  assert.equal(entries.filter(name => name.endsWith('.lock')).length, 0)
+})
+
+test('held and removal persist, and clear deletes the file', async () => {
+  const first = item({id: 'q-first'})
+  const second = item({id: 'q-second'})
+  await addQueueItem(first)
+  await addQueueItem(second)
+  await setQueueHeld(true)
+  await removeQueueItem(first.id)
+
+  let loaded = await loadQueue()
+  assert.equal(loaded.state.held, true)
+  assert.deepEqual(loaded.state.items.map(entry => entry.id), [second.id])
+
+  await clearQueue()
+  loaded = await loadQueue()
+  assert.deepEqual(loaded.state, emptyQueue())
+})
+
+test('writing drops unknown fields and fills a missing paused with false', async () => {
+  const file = queueFilePath()
+  await fs.mkdir(path.dirname(file), {recursive: true})
+  await fs.writeFile(
+    file,
+    JSON.stringify({
+      schemaVersion: 1,
+      held: false,
+      extra: 'ignored',
+      items: [
+        {
+          id: 'q-legacy',
+          url: 'https://example.com/legacy',
+          paused: undefined,
+          somethingElse: true,
+        },
+      ],
+    }),
+  )
+
+  const loaded = await loadQueue()
+  assert.equal(loaded.state.items[0].paused, false)
+  await updateQueue(state => {
+    state.held = true
+  })
+  const raw = JSON.parse(await fs.readFile(file, 'utf8'))
+  assert.equal('extra' in raw, false)
+  assert.deepEqual(raw.items[0], {id: 'q-legacy', url: 'https://example.com/legacy', paused: false})
+})
+
+test('queueFilePath follows the current HOME', () => {
+  assert.equal(queueFilePath(), path.join(home, '.config', 'herlink', 'queue.json'))
+})

@@ -45,6 +45,7 @@ const es = {
   'ui.of': 'de',
   'ui.moreFiles': '+{count} más — revisá la carpeta de descargas',
   'ui.exitBusy': '{count} en curso — ^c otra vez para salir',
+  'ui.queueSaveFailed': 'No se pudo guardar la cola; la descarga continúa.',
   'ui.link': 'enlace',
 
   // ── panels and list screens ───────────────────────────────────────────────
@@ -103,6 +104,8 @@ const es = {
   'status.refreshing': 'reintentando…',
   'status.audioFallback': 'descargando solo audio…',
   'status.cancelled': '✗ Cancelado',
+  'queue.corruptNotice': 'La cola estaba dañada; se movió a {path}',
+  'queue.unreadableNotice': 'No se pudo leer la cola; quedó intacta en {path}',
   'tray.more': '+{count} más',
 
   // ── done screen ───────────────────────────────────────────────────────────
@@ -124,6 +127,8 @@ const es = {
   'hint.choose': 'elegir',
   'hint.select': 'elegir',
   'hint.cancel': 'cancelar',
+  'hint.pause': 'pausar',
+  'hint.resume': 'reanudar',
   'hint.background': 'continuar',
   // the key opens the module, not a hidden run: the label names the place
   'hint.viewQueue': 'en curso',
@@ -331,6 +336,7 @@ const en: Record<MessageKey, string> = {
   'ui.of': 'of',
   'ui.moreFiles': '+{count} more — check the download folder',
   'ui.exitBusy': '{count} running — ^c again to quit',
+  'ui.queueSaveFailed': 'Could not save the queue; the download continues.',
   'ui.link': 'link',
 
   'picker.ffmpegBroken':
@@ -387,6 +393,8 @@ const en: Record<MessageKey, string> = {
   'status.refreshing': 'retrying…',
   'status.audioFallback': 'downloading audio only…',
   'status.cancelled': '✗ Canceled',
+  'queue.corruptNotice': 'The queue was damaged; it was moved to {path}',
+  'queue.unreadableNotice': 'Could not read the queue; it was left untouched at {path}',
   'tray.more': '+{count} more',
 
   'done.cancelledHeading': '✗ Canceled',
@@ -406,6 +414,8 @@ const en: Record<MessageKey, string> = {
   'hint.choose': 'choose',
   'hint.select': 'select',
   'hint.cancel': 'cancel',
+  'hint.pause': 'pause',
+  'hint.resume': 'resume',
   'hint.background': 'continue',
   'hint.viewQueue': 'in progress',
   'hint.cancelAll': 'cancel all',
@@ -648,6 +658,7 @@ export function hints(locale: Locale = activeLocale): Record<HintScreen, Array<[
     ],
     downloads: [
       ['↵', t('hint.background', undefined, locale)],
+      ['p', t('hint.pause', undefined, locale)],
       ['esc', t('hint.cancel', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
     ],

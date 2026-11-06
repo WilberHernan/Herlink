@@ -34,6 +34,8 @@ export type FooterState = {
   listRows?: number
   /** rows the list actually has (history/files only) */
   rowCount?: number
+  /** the queue is held or a restored item is paused: `p` is the way back in */
+  paused?: boolean
 }
 
 /** "cancelar todo" only when there is more than one thing to cancel. */
@@ -67,6 +69,9 @@ export function footerHints(state: FooterState): Array<[string, string]> {
     return rows.map(([key, label]): [string, string] => {
       if (key === 'esc') return [key, cancelLabel(locale, state.runItems ?? 1)]
       if (key === '↵') return [key, state.downloading ? t('hint.background', undefined, locale) : t('hint.back', undefined, locale)]
+      // one key, both directions: a held queue or a restored paused item
+      // offers the way back in
+      if (key === 'p') return [key, state.paused ? t('hint.resume', undefined, locale) : t('hint.pause', undefined, locale)]
       return [key, label]
     })
   }

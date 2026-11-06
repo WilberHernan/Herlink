@@ -22,6 +22,11 @@ import {
   screenAfterPickerClose,
   splitSubmittedUrls,
   statusLabel,
+  storedToQueueItem,
+  queueItemToStored,
+  pausedItemIds,
+  restoredQueueItems,
+  pauseAction,
   usesCompactHeader,
   type ItemState,
 } from './app.js'
@@ -211,6 +216,13 @@ test('itemStateTransition: full pipeline probing → picking → downloading →
   s = itemStateTransition(s, 'done')
   assert.equal(s.status, 'done')
   assert.equal(s.url, 'https://example.com/v', 'url must survive every transition')
+})
+
+test('itemStateTransition: a restored choice skips the picker (probing → downloading)', () => {
+  // A restored queue item carries its choice, so queue.ts goes from probing
+  // straight to the download. The missing edge crashed the app on `p`.
+  const s = itemStateTransition(itemState('probing'), 'downloading')
+  assert.equal(s.status, 'downloading')
 })
 
 test('itemStateTransition: "queued" event on a fresh queued row is idempotent (row creation)', () => {
@@ -689,6 +701,7 @@ test('REQ-043: x is gone from the downloads hint, esc still cancels the run', ()
   )
   assert.deepEqual(downloads, [
     ['↵', 'continuar'],
+    ['p', 'pausar'],
     ['esc', 'cancelar'],
     ['^c', 'salir'],
   ])
@@ -839,4 +852,129 @@ test('statusLabel(locale): the processing caption and the glyphs', () => {
   assert.equal(statusLabel('queued', 'en'), 'queued')
   assert.equal(statusLabel('done', 'en'), '✓')
   assert.equal(statusLabel('error', 'en'), '✗')
+})
+
+test('storedToQueueItem preserves the decision a restart must reproduce', () => {
+  const choice = {label: 'Audio · mp3', kind: 'audio' as const, args: ['-x', '--audio-format', 'mp3']}
+  const restored = storedToQueueItem({
+    id: 'q-saved',
+    url: 'https://example.com/v',
+    playlistIndex: 3,
+    paused: true,
+    choice,
+    options: {outDir: '/tmp/Downloads', filenameTemplate: '%(title)s.%(ext)s', extraArgs: ['--no-mtime']},
+  })
+  assert.deepEqual(restored, {
+    id: 'q-saved',
+    url: 'https://example.com/v',
+    playlistIndex: 3,
+    paused: true,
+    choice,
+    options: {outDir: '/tmp/Downloads', filenameTemplate: '%(title)s.%(ext)s', extraArgs: ['--no-mtime']},
+  })
+  // absent fields stay absent instead of becoming an explicit undefined that
+  // would overwrite the live run's option
+  assert.deepEqual(storedToQueueItem({id: 'q-min', url: 'https://example.com/v', paused: false}), {
+    id: 'q-min',
+    url: 'https://example.com/v',
+    paused: false,
+  })
+})
+
+test('queueItemToStored is the inverse of storedToQueueItem', () => {
+  const choice = {label: 'Audio · mp3', kind: 'audio' as const, args: ['-x', '--audio-format', 'mp3']}
+  const options = {outDir: '/tmp/Downloads', filenameTemplate: '%(title)s.%(ext)s', extraArgs: ['--no-mtime']}
+  const stored = {
+    id: 'q-round',
+    url: 'https://example.com/v',
+    playlistIndex: 2,
+    paused: true,
+    choice,
+    options,
+  }
+  assert.deepEqual(queueItemToStored(storedToQueueItem(stored)), stored)
+  assert.deepEqual(queueItemToStored({id: 'q-fresh', url: 'https://example.com/v', paused: false}), {
+    id: 'q-fresh',
+    url: 'https://example.com/v',
+    paused: false,
+  })
+  assert.throws(
+    () => queueItemToStored({url: 'https://example.com/v', paused: false}),
+    /durable id/,
+  )
+})
+
+test('a restored queue keeps only the paused ids the user has not resumed', () => {
+  const paused = {id: 'q-paused', url: 'https://example.com/paused', paused: true}
+  const live = {id: 'q-live', url: 'https://example.com/live', paused: false}
+  const ids = pausedItemIds([paused, live])
+  assert.deepEqual([...ids], ['q-paused'])
+
+  const untouched = restoredQueueItems([paused, live], ids)
+  assert.equal(untouched[0]?.paused, true)
+  assert.equal(untouched[1]?.paused, false)
+
+  // the user pressed p before the queue existed: the live intent wins over the file
+  const resumed = restoredQueueItems([paused, live], new Set())
+  assert.equal(resumed[0]?.paused, false)
+})
+
+test('p is a pause, a release or a resume depending on the state', () => {
+  assert.equal(pauseAction(false, 0), 'hold')
+  assert.equal(pauseAction(true, 0), 'release')
+  assert.equal(pauseAction(false, 1), 'resume-paused')
+  assert.equal(pauseAction(true, 1), 'release-and-resume')
+})
+
+test('App offers p reanudar when a restored item is paused', async () => {
+  const [{default: React}, {renderToString}, {App}] = await Promise.all([
+    import('react'),
+    import('ink'),
+    import('./app.js'),
+  ])
+  const output = renderToString(
+    React.createElement(App, {
+      initialQueue: {
+        schemaVersion: 1 as const,
+        held: false,
+        items: [{id: 'q-paused', url: 'https://example.com/v', paused: true}],
+      },
+      onOutcome: () => {},
+    }),
+  )
+  assert.match(output, /p reanudar/, 'a restored paused item must offer the way to start it')
+})
+
+test('App opens a persisted queue on the downloads screen and says how to resume it', async () => {
+  const [{default: React}, {renderToString}, {App}] = await Promise.all([
+    import('react'),
+    import('ink'),
+    import('./app.js'),
+  ])
+  const output = renderToString(
+    React.createElement(App, {
+      initialQueue: {
+        schemaVersion: 1 as const,
+        held: true,
+        items: [{id: 'q-saved', url: 'https://example.com/v', paused: false}],
+      },
+      onOutcome: () => {},
+    }),
+  )
+  assert.match(output, /p reanudar/, 'a held persisted queue must offer the way back in')
+})
+
+test('App shows the corrupt-queue notice once on the input screen', async () => {
+  const [{default: React}, {renderToString}, {App}] = await Promise.all([
+    import('react'),
+    import('ink'),
+    import('./app.js'),
+  ])
+  const output = renderToString(
+    React.createElement(App, {
+      initialWarning: 'The queue was damaged; it was moved to ~/.config/herlink/queue.json.corrupt-1',
+      onOutcome: () => {},
+    }),
+  )
+  assert.match(output, /queue\.json\.corrupt-1/)
 })
