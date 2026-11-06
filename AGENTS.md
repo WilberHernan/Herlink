@@ -39,7 +39,32 @@ A change is finished only when all of this is true:
       temporary files, no unrequested refactors.
 - [ ] The commit is proposed with its message and file list, not written.
 
+## Phased improvement plan (mandatory)
+
+The plan lives in `ROADMAP.md`. Work proceeds one phase at a time.
+
+- `ROADMAP.md` is the source of truth for phase scope, subphases, status and
+  acceptance criteria. Read it before starting any improvement work.
+- Only one phase is active. Do not start a later phase while the current one is
+  open, except for a blocking fix the current phase needs.
+- Implement subphases in order unless a dependency or a blocker forces another
+  order. Each subphase ships with a test that fails without it.
+- **The agent never closes a phase.** When every subphase and exit criterion is
+  met, report `Phase N ready to close` with the evidence and stop. Only the
+  maintainer closes a phase, explicitly. Until then the phase stays open and may
+  absorb more improvements, reorder work or change scope.
+- A later phase never starts because the current one "looks done"; it starts
+  because the maintainer closed it.
+- Update the subphase status and evidence in `ROADMAP.md` in the same unit of
+  work that completes it, and save the state to Engram (`herlink/roadmap`).
+- Commits are still proposed, never written. The maintainer decides when history
+  is written.
+
 ## Research first
+
+Research is part of every non-trivial task, not a preamble to it. The rule is
+literal: **search the internet before deciding.** Memory is a hint, never a
+source.
 
 - Look it up before diagnosing, designing, or changing behaviour: official
   documentation, source code, release notes, upstream issues, and how mature
@@ -47,12 +72,33 @@ A change is finished only when all of this is true:
   research.
 - Read more than one source and compare them. Copying the first answer is how a
   project inherits someone else's mistake.
+- Prefer primary sources: the project's own docs, its repository, its release
+  notes, its issue tracker. A blog post is a lead; the source is the evidence.
+- Check the date and the version. An answer that was right for Node 18 is not
+  automatically right for Node 26. State the version the claim applies to.
+- Research performance before guessing: measure, benchmark, read how the runtime
+  and the library actually work, then optimise the measured hot path.
 - Produce evidence, not vibes: a link, a code path, a released version, a
   reproduced command. "I think" is not an answer.
-- Never guess when a documented answer exists. If no source is available, say
-  so and propose how to verify it before writing code.
-- Record what changed your decision in Engram (`mem_save`) before writing code.
-  The research is part of the task, not a preamble to it.
+- Never guess when a documented answer exists. If no source is available, say so,
+  mark the assumption, and propose how to verify it before writing code.
+- Record the sources and what changed your decision in Engram (`mem_save`) before
+  writing code.
+
+## Product direction (non-negotiable)
+
+- **One download, one file.** A finished download is a single merged container
+  with cover art, metadata, chapters and subtitles *inside* it. No loose
+  `.jpg`, `.vtt`, `.m4a` or `.part` beside it unless the user explicitly asks
+  for sidecars. If ffmpeg is missing, say so before starting, not after.
+- **Fast is a feature.** Startup, first render, paste-to-picker and
+  picker-to-download are measured. No synchronous work at module load, no
+  blocking scan of the filesystem, no re-probing what is already cached.
+- **The terminal is the product.** Keyboard-first, mouse optional, honest about
+  width and height, and usable on a phone keyboard in Termux.
+- **Everything is documented.** Decisions go to `ROADMAP.md` and Engram; the
+  user-facing behaviour goes to the README; the reasoning goes in the code
+  comment only where the code cannot explain itself.
 
 ## Commits
 
@@ -151,6 +197,12 @@ A failure that cost time is not finished until it cannot happen again.
   specs; the native status command before routing an SDD change; the receipt
   review when the user has it enabled; delegation for broad reading (4+ files)
   and for writes across 2+ files.
+
+## Reference study
+
+- `docs/ideas.md` records a study of a mature Android downloader for product and
+  engineering ideas only. Its code is GPL-3.0-or-later and is never copied; the
+  study records what to reimplement, what to skip, and why.
 
 ## Safety and scope
 

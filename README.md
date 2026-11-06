@@ -5,7 +5,8 @@ A terminal downloader for yt-dlp — paste a link, pick a format, get the file.
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue?style=flat-square)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 [![Status: beta](https://img.shields.io/badge/status-beta-orange?style=flat-square)](#project-status)
-[![Tests: 456](https://img.shields.io/badge/tests-456%20passing-brightgreen?style=flat-square)](#development)
+[![CI](https://github.com/WilberHernan/Herlink/actions/workflows/ci.yml/badge.svg)](https://github.com/WilberHernan/Herlink/actions/workflows/ci.yml)
+[![Tests: 533](https://img.shields.io/badge/tests-533%20passing-brightgreen?style=flat-square)](#development)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Termux-lightgrey?style=flat-square)](#installation)
 
 <img src="img/Screenshot_20260816_164457_Termux.jpg" alt="Herlink download screen" style="border-radius: 4px; border: 1px solid #e0e0e0; padding: 4px; max-width: 100%; height: auto; display: block; margin: 0 auto;">
@@ -15,7 +16,8 @@ already live in a terminal — and especially for Termux on Android, where there
 downloader worth installing and no Python in sight.
 
 It adds the four things yt-dlp does not do for you: it manages the yt-dlp binary, it runs a
-parallel queue, it survives flaky networks, and it tells you what actually went wrong.
+parallel queue that survives a restart, it rides out flaky networks, and it tells you what
+actually went wrong.
 
 ---
 
@@ -36,7 +38,7 @@ parallel queue, it survives flaky networks, and it tells you what actually went 
 
 ## Project status
 
-**Herlink is in beta.** The core is stable and covered by 456 tests; the newer surfaces are
+**Herlink is in beta.** The core is stable and covered by 533 tests; the newer surfaces are
 labelled below so you know what you are testing.
 
 | Area | State | Notes |
@@ -53,8 +55,9 @@ labelled below so you know what you are testing.
 | `aria2c` external downloader | **Experimental** | Works, but **kills the live progress bar** |
 | Windows | **Not first-class** | Not part of the tested matrix |
 
-There is no CI pipeline yet. The 456 tests are real and they pass, but they run locally
-(`npm test`) — treat the badge as a statement about the code, not about automated enforcement.
+CI runs on every pull request and on every push to `main`: the full suite, the typechecker and
+the build, on Node 22, 24 and 26. A red check blocks the branch. `npm run verify` runs the same
+three gates locally, so what passes on your machine is what passes in CI.
 
 ---
 
@@ -64,7 +67,7 @@ There is no CI pipeline yet. The 456 tests are real and they pass, but they run 
 
 | Dependency | Required | Notes |
 | --- | --- | --- |
-| Node.js ≥ 18 | Yes | For running herlink itself |
+| Node.js ≥ 22 | Yes | For running herlink itself. CI covers 22, 24 and 26 |
 | yt-dlp | No | Herlink downloads and manages it for you |
 | ffmpeg | Recommended | Needed to merge streams, extract MP3, embed art/subs |
 | aria2c | Optional | Only with `--aria2c`. See [limitations](#limitations) |
@@ -379,6 +382,11 @@ is not an error.
 - **A real parallel queue.** Up to 3 items download at once, each with its own progress, its
   own abort controller and its own state machine. `Esc` drops the run; on the picker it
   drops only the item you were choosing, so one bad link never costs you the queue.
+  The backlog is written to disk after every change, so closing the app or losing the process
+  does not lose the run: reopening continues the remaining items with the choice you already
+  made. <kbd>p</kbd> pauses the queue without killing what is on screen; a restored paused item
+  keeps its place across a restart, is never started behind your back, and <kbd>p</kbd> resumes
+  it when you are ready.
 - **A playlist strategy that matches the situation**, instead of one approach that breaks on
   large or unknown-count playlists.
 - **It manages yt-dlp for you.** Resolves `PATH` first, then its own copy, then downloads the
@@ -394,8 +402,8 @@ is not an error.
   naming the fix.
 - **Cancel is quiet.** A cancelled download is not an error, its `.part` is kept so the next
   `--continue` resumes it, and nothing red flashes on screen.
-- **A test suite that tests behaviour**, not implementation: 456 tests over the argv builders,
-  the queue, the state machine and the failure paths.
+- **A test suite that tests behaviour**, not implementation: 533 tests over the argv builders,
+  the queue, the store, the state machine and the failure paths.
 
 ---
 
@@ -412,7 +420,6 @@ Stated plainly, because a tool you trust is one that tells you where it breaks.
   proof-of-origin token.
 - **Windows is not a first-class target.** It is not in the tested matrix. The clipboard has a
   PowerShell backend, but nothing beyond that is verified.
-- **No CI.** 456 tests, all passing, all run by hand.
 - **`--arg` can still surprise you.** The blocklist covers the options that would silently break
   herlink's own behaviour, but it is a list, not a sandbox. `--exec` is deliberately allowed.
 - **SponsorBlock needs ffmpeg and only works on YouTube.** Without ffmpeg the flags are dropped
@@ -429,10 +436,11 @@ Stated plainly, because a tool you trust is one that tells you where it breaks.
 | `~/.config/herlink/config.json` | Saved settings: `filenameTemplate`, `language`, `theme`, Cobalt token |
 | `~/.config/herlink/templates.json` | Named yt-dlp argument lists |
 | `~/.config/herlink/history.json` | Last 50 URLs, for <kbd>↑</kbd> recall |
+| `~/.config/herlink/queue.json` | The download backlog, so a run survives a restart |
 | `~/.herlink/bin/yt-dlp` | The self-managed binary |
 | `~/.herlink/archive.txt` | yt-dlp download archive, unless you point `--download-archive` elsewhere |
 
-All five are optional: a missing file is a normal state, not an error. Malformed content *is*
+All six are optional: a missing file is a normal state, not an error. Malformed content *is*
 reported, with the file named, because silently ignoring a broken config is how a tool ends up
 looking like it "does nothing".
 
@@ -442,9 +450,10 @@ looking like it "does nothing".
 
 ```sh
 npm install
-npm test          # 456 tests, node:test through tsx
+npm test          # 533 tests, node:test through tsx
 npm run typecheck # tsc --noEmit
 npm run build     # tsup → dist/cli.js
+npm run verify    # the three gates above, in order
 npm run dev       # watch mode
 ```
 

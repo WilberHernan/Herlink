@@ -1,0 +1,472 @@
+# Herlink roadmap
+
+This is the working plan that turns `docs/ideas.md` into shipped improvements. It exists so
+the work has a shape that survives sessions, context loss and changes of mind.
+
+**The maintainer owns closure.** The agent implements, verifies and reports evidence. It does
+**not** decide that a phase is finished. A phase stays open until the maintainer says, in so
+many words, that it is closed.
+
+---
+
+## How this plan works
+
+1. **One active phase at a time.** A later phase does not start while the current one is
+   open, except for a blocking fix that the current phase needs.
+2. **A phase is a set of subphases.** Each subphase is a shippable unit: a behaviour, its
+   test, and the evidence that it works.
+3. **A subphase is done when its acceptance criteria pass**, not when the code compiles.
+4. **A phase is ready to close when every subphase is done and the phase exit criteria
+   pass.** The agent then reports `Phase N ready to close` with evidence and stops.
+5. **Only the maintainer closes a phase.** Until that happens, the phase remains open and can
+   absorb more improvements, reorder work, or change scope.
+6. **Status lives here and in Engram** (`herlink/roadmap`). A change that completes a
+   subphase updates this file in the same unit of work.
+7. **Commits are proposed, never written.** The maintainer decides when history is written.
+8. **Ideas only.** Nothing in this plan copies code, resources or copy from the reference
+   app. See the licence boundary in `docs/ideas.md`.
+
+Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
+
+---
+
+## Phase map
+
+| Phase | Name | Goal | Status |
+| --- | --- | --- | --- |
+| **1** | **Foundations** | Make delivery trustworthy: CI, a text gate, durable state, release discipline | **active** |
+| 2 | Speed and engine | Cut latency and make the yt-dlp binary a managed dependency | planned |
+| 3 | Capabilities | Search, storage safety, cookie identity, cut, metadata | planned |
+| 4 | Product | Docs, layout matrix, backup, first run | planned |
+| 5 | Hardening | Diagnostics, security review, cross-platform | planned |
+
+The order is deliberate. Phase 1 makes every later phase cheaper: a red test blocks the
+branch, a hardcoded string cannot ship, and a killed process no longer loses the queue. It
+also removes the "no CI" and "in-memory only" asterisks the README currently carries.
+
+---
+
+## Phase 1 — Foundations
+
+**Status:** active.
+
+**Objective:** herlink can be trusted to hold its own state and to stop a regression before it
+reaches `main`.
+
+**Why this phase exists:** the reference study found that the mature app is not better because
+it has more features. It is better because persistence, tests and release discipline are
+load-bearing. Herlink already has 400+ behaviour tests and real recovery logic; what it lacks
+is enforcement and durability. This phase supplies exactly that and adds no new product
+surface.
+
+**Phase exit criteria** (all must be true, and the maintainer must close the phase):
+
+- A red test blocks a pull request and a push to `main`.
+- A user-facing literal outside `src/lib/i18n.ts` fails the suite with file and line.
+- Killing the process mid-batch and reopening continues the remaining items with their
+  original choices.
+- A failure that is worth retrying survives a restart; a cancellation does not.
+- A version tag cannot disagree with `package.json` and `CHANGELOG.md`.
+- `npm run verify` is the one command that proves the three gates.
+
+---
+
+### 1.1 CI that actually blocks
+
+**Status:** done (2026-11-03).
+
+**Objective:** a regression cannot merge unnoticed.
+
+**Tasks**
+
+- Add `.github/workflows/ci.yml`:
+  - trigger on `push` to `main` and on every `pull_request`;
+  - matrix Node 22, 24 and 26;
+  - `npm ci`, then `npm test`, `npm run typecheck`, `npm run build`;
+  - quote the test glob (`"src/**/*.test.ts"`) so `sh` does not expand it and silently skip
+    root-level tests;
+  - `concurrency` cancels superseded runs on the same ref;
+  - least privilege (`contents: read`), no secrets;
+  - a per-job timeout so a hung child process cannot burn the runner.
+- Add `npm run verify` that runs test, typecheck and build in that order.
+- Update the README: remove the "there is no CI pipeline yet" paragraph, link the badge to
+  the workflow, and state the tested Node matrix.
+- Keep the workflow fast enough to be useful: the current suite is local and should finish
+  in a few minutes; if it does not, split `test` and `build` into parallel jobs.
+
+**Acceptance**
+
+- A deliberately failing test makes the PR check red.
+- A fork PR runs with read-only permissions and no secret.
+- The badge reflects the workflow, not a manually edited number.
+- `npm run verify` passes locally and is what CI calls, so the two cannot drift.
+
+**Files:** `.github/workflows/ci.yml` (new), `package.json`, `README.md`.
+
+**Evidence (2026-11-03)**
+
+- `.github/workflows/ci.yml`: `checkout@v7`, `setup-node@v7`, `cache: npm`, matrix
+  `22.x / 24.x / 26.x`, `permissions: contents: read`, concurrency with `main` excluded from
+  cancellation, `timeout-minutes: 15`.
+- Node 18 and 20 were dropped because both are end-of-life (18: 2025-04-30, 20: 2026-04-30;
+  verified against the Node release schedule). `engines` is now `>=22`, the tsup target is
+  `node22`, and the lockfile root entry was synced.
+- `npm run verify` on Node 26.12.1: 497 tests pass, typecheck clean, build succeeds. CI is the
+  first real run of the workflow; the local gate is proven, the remote check follows on push.
+
+---
+
+### 1.2 The text gate
+
+**Status:** done (2026-11-03). **Depends on:** 1.1.
+
+**Objective:** interface copy cannot be hardcoded at a call site, and a translation cannot
+drift from its source.
+
+**Tasks**
+
+- Add a gate that scans `src/**/*.{ts,tsx}` for user-facing literals outside
+  `src/lib/i18n.ts`. It lives in `src/lib/text-gate.ts` and runs as a test, so `npm test`
+  (and therefore `npm run verify`) fails on a violation.
+- Parse with the TypeScript AST instead of a regex: JSX text, `placeholder`/`aria-label`/
+  `alt` attributes and `label:` properties are the surfaces that carry copy. A regex over
+  source would trip on comments and miss JSX.
+- Add `scripts/text-allowlist.txt`: `file<TAB>literal<TAB>reason` per entry, `*` for a whole
+  file. The reason is mandatory and a stale entry fails. Literal-based entries survive line
+  shifts, which `file:line` entries do not.
+- Check placeholder parity between `es` and `en`: every `{name}` in one locale exists in the
+  other, and no key has a placeholder in only one.
+- Fix every violation the gate finds. The gate found five: the compact-header brand name,
+  the mp3 choice label and the three playlist labels. The first became a shared
+  `PRODUCT_NAME`; the rest went to the catalogue, and the unknown-count fallback travelled
+  with them.
+- Unused-key detection is deferred. Several keys are reached through typed maps (`STATUS_KEY`,
+  `hints()`), so a literal scan reports false positives; TypeScript already fails on a key
+  missing from `en`, and the parity test covers drift. Revisit if a key survives two phases
+  without a caller.
+
+**Acceptance**
+
+- Adding `Text("Download")` outside the catalogue fails with the file and line.
+- Removing a key from `en` while `es` still has it fails.
+- A placeholder that exists in `es` but not `en` fails.
+- An allowlist entry without a reason fails, and so does one that no longer matches.
+
+**Files:** `src/lib/text-gate.ts` (new), `src/lib/text-gate.test.ts` (new),
+`scripts/text-allowlist.txt` (new), `src/lib/i18n.test.ts`, `src/lib/i18n.ts`,
+`src/lib/ytdlp.ts`, `src/components/logo.tsx`, `src/app.tsx`, plus the tests that pinned
+the old English-only labels.
+
+**Evidence (2026-11-03)**
+
+- `src/lib/text-gate.ts`: AST scan for JSX text, `placeholder`/`aria-label`/`alt` and
+  `label:`; `scripts/text-allowlist.txt` holds two reasoned entries (the example URL and the
+  proper-noun platform names). Stale or malformed entries fail.
+- `src/lib/i18n.test.ts`: placeholder sets must match per key; the existing key-parity and
+  non-empty tests still cover a missing translation.
+- Violations corrected: `Audio · mp3`, `Playlist · MAX/360p/AUDIO` (with `(todos)`/`(all)`
+  localized), the compact header's `Herlink` (now `PRODUCT_NAME`), and the about screen's
+  stale `Node 18 or newer` (now 22).
+- `npm test`: 502 pass. `npm run typecheck` clean. `npm run build`: 135.85 KB.
+
+---
+
+### 1.3 Durable queue
+
+**Status:** done (2026-11-05). **Depends on:** 1.1.
+
+**Objective:** the queue is a promise, not a session artifact.
+
+**Design**
+
+`~/.config/herlink/queue.json`:
+
+```json
+{
+  "schemaVersion": 1,
+  "held": false,
+  "items": [
+    {
+      "id": "q-…",
+      "url": "...",
+      "playlistIndex": 1,
+      "choice": {"label": "...", "kind": "video", "args": ["-f", "..."]},
+      "options": {"outDir": "...", "filenameTemplate": "...", "extraArgs": []},
+      "paused": false
+    }
+  ]
+}
+```
+
+The item stores the **chosen** format and the options that were in force, not the full format
+list. That is what makes a resume reproduce the same download instead of re-deciding it.
+`id` is durable (`q-<uuid>`) because the queue's in-memory `item-N` restarts at zero and a
+patch after a restart must reach the same row.
+
+**Tasks**
+
+- Add `src/lib/queue-store.ts`: schema, validation, atomic write (`tmp` + `fsync` + `rename`),
+  load, read-modify-write under a lock, clear.
+- Treat a missing file as the normal empty state. Treat a corrupt or unknown-schema file as a
+  quarantine: move it aside, start empty, and tell the user once where it went.
+- Persist after every mutation (add, remove, pause, start, finish, fail). Read the file at
+  write time and merge, so a concurrently added item is not overwritten by a stale copy.
+- Load at startup and offer to resume; paused items are skipped, not removed; `held` survives
+  a restart.
+- Keep the in-memory queue as the UI model, but make the store the source of truth for what
+  must survive.
+- Add tests: round-trip, atomic write, corrupt file, schema mismatch, paused item survives,
+  an item added while another save is in flight is not lost.
+
+**Acceptance**
+
+- `kill -9` mid-batch, reopen, and the remaining items continue with their original choice.
+- A paused item is still paused after a restart and is never auto-started.
+- A corrupt `queue.json` does not crash startup; it is moved aside and reported.
+- Two writers cannot silently drop each other's items.
+
+**Files:** `src/lib/queue-store.ts` (new), `src/lib/queue-notice.ts` (new),
+`src/lib/queue.ts`, `src/app.tsx`, `src/cli.tsx`, `src/lib/queue-store.test.ts` (new),
+`src/lib/queue-notice.test.ts` (new), `src/lib/queue.test.ts`, `src/lib/footer.ts`,
+`src/lib/footer.test.ts`, `src/lib/i18n.ts`, `src/app.test.ts`, `README.md`.
+
+**Evidence (2026-11-05)**
+
+- `src/lib/queue-store.ts`: schema v1 validated on every read and write; atomic temp-file +
+  `fsync` + `rename`; in-process serialization plus a `queue.json.lock` for other processes
+  (stale after 2 s, 4 s timeout); each write re-reads and merges inside the lock; a corrupt or
+  unknown-schema file is renamed to `queue.json.corrupt-<ts>` and reported once.
+- `src/lib/queue.ts`: durable item ids, stored-choice replay (the picker never reopens),
+  per-item outDir/template/args, `pause`/`resume`/`remove`, and `hold`/`release`/`isHeld`.
+  A held queue stops starting work but still reports a drain once the last running item
+  settles; `onAllDone` now requires an empty queue, not merely zero active items, so a paused
+  item keeps the run alive without hanging it.
+- `src/app.tsx`: the CLI hands the loaded queue in; a non-held queue auto-resumes, a held one
+  paints its rows and waits. `p` toggles hold and is persisted; the choice is written back when
+  the picker resolves; terminal rows are removed from the store; `Esc` clears it; save
+  failures surface on the input and downloads screens instead of vanishing.
+- `src/cli.tsx`: loads before Ink owns the terminal and passes the state, the persistence
+  adapter and the corrupt-queue notice (shortened to one line with `~`).
+- `src/lib/i18n.ts`: `hint.pause`/`hint.resume`, `ui.queueSaveFailed`, `queue.corruptNotice`
+  in both locales; the footer offers `p pausar` or `p reanudar` from the live state.
+- Tests: `queue-store.test.ts` 13 (round-trip, quarantine ×2, unreadable file is not
+  overwritten, duplicate id, paused, choice patch, 24 concurrent writers, no temp files,
+  held/remove/clear, unknown fields, path); `queue-notice.test.ts` 2 (quarantined vs
+  unreadable); `queue.test.ts` +6 (stored choice/options, paused head, pause/resume of the
+  head, held, remove, duplicate id, held drain); `footer.test.ts` +1; `app.test.ts` +7.
+- Real terminal (tmux, 84×30): a held queue painted `https://example.com/v  en cola` with
+  `p reanudar`; `p` released it and the stored `1080p` choice replayed with no picker (the
+  probe then failed 404, as expected), and `queue.json` dropped the terminal item.
+  Two items, one `paused`: the live one ran and left, the paused one stayed `en cola`, still in
+  `queue.json`; a relaunch showed it queued and never started it. A corrupt file was moved to
+  `.corrupt-…` and the input screen showed the notice. At 40×24 the footer kept
+  `↵ volver · p reanudar · esc cancelar` with no overflow.
+- `npm run verify`: 525 tests pass, typecheck clean, build 144.09 KB.
+
+**Fix pass (2026-11-06).** A review of the shipped 1.3 behaviour found five gaps that the
+original evidence did not exercise:
+
+- A restored `paused` item had no way to start: `p` only toggled `held`, while `onAllDone`
+  waits for an empty queue, so the run stayed parked forever. `p` now has one honest state
+  machine (`pauseAction`): hold when running, release when held, resume the paused items when
+  any exist, and release-then-resume when both. The footer says `p reanudar` in both paused
+  states; no fifth footer row was added, so 40 columns still fit.
+- The startup quarantine notice was wiped by the automatic resume (`startItems` opened with
+  `setWarning(undefined)`). The mount path now passes `preserveWarning`, so the notice survives
+  the first automatic start; a deliberate submit still clears it.
+- An unreadable `queue.json` was reported with the quarantine copy ("moved to …") even though
+  it was never moved. `queue-notice.ts` chooses the sentence from `QueueNotice.kind`, and
+  `updateQueue` now refuses to merge a file it could not read — writing an empty draft would
+  delete a queue the process never saw.
+- `requiresSignIn` was persisted, validated and patchable but never used. Removed from the
+  schema; older files still load because unknown fields are ignored.
+- The save-failure warning interpolated the raw internal error (English text, often an
+  absolute path) into the Spanish UI. It now says "No se pudo guardar la cola; la descarga
+  continúa." in the active locale. `queueItemToStored` is the single inverse mapping used by
+  `rememberQueued`, tested round-trip.
+- Real terminal (tmux, 84×30 and 40×24): resuming a restored paused item crashed the app with
+  `invalid itemStateTransition: probing → downloading`. A stored choice skips the picker, but
+  the transition table only allowed `probing → picking`; the edge is now valid and tested.
+  After the fix both sizes showed `p reanudar`, the row moved from `en cola` to a running
+  download with `p pausar`, and the done screen reported `…/out/fake-output.mp4`.
+
+`npm run verify`: 533 tests pass, typecheck clean, build 145.03 KB.
+
+**Open detail.** `p` pauses the whole queue (`held`) and resumes the items a previous session
+left paused; there is no per-row pause gesture yet. Add one when the downloads screen grows a
+selected row. At 40 columns the footer fitter keeps `↵ continuar · esc cancelar` and drops
+`p pausar` while a download is running; the key still works. Reordering pause ahead of `↵`
+would trade "leave it running" for a convenience key — revisit only if the phone layout needs
+it.
+
+### 1.4 Failed history and retry
+
+**Status:** planned. **Depends on:** 1.3.
+
+**Objective:** a failure you can act on tomorrow, not a message that scrolls away.
+
+**Design**
+
+`~/.config/herlink/failed.json` with one record per failed attempt:
+
+```json
+{
+  "schemaVersion": 1,
+  "items": [
+    {
+      "url": "...",
+      "title": "...",
+      "at": "2026-11-03T12:00:00Z",
+      "attempts": 2,
+      "reason": "sign-in required",
+      "logTail": ["..."],
+      "choice": {"id": "...", "label": "...", "audio": "...", "ext": "..."},
+      "options": {"outDir": "...", "filenameTemplate": "..."}
+    }
+  ]
+}
+```
+
+**Tasks**
+
+- Add `src/lib/failed.ts`: schema, bounded log tail (for example the last 40 lines), atomic
+  write, dedupe by URL + choice, cap the file size.
+- Record on a terminal failure only. A cancellation is not a failure and is not recorded.
+  A retryable failure and a permanent one are both recorded, but the reason keeps the
+  taxonomy so the UI can offer the right action.
+- Remove the record when the same item later succeeds.
+- Sanitize what is stored: strip cookie headers, tokens and query strings that look like
+  credentials; keep the URL needed to retry.
+- Add `herlink retry` and a queue-screen entry that drains the failed list through the same
+  runner, with the original options.
+- Add tests: survives restart, cancel is not recorded, success clears, dedupe, sanitized log,
+  corrupt file is quarantined.
+
+**Acceptance**
+
+- A 403 survives a restart and `herlink retry` tries it again with the same choice.
+- A user cancellation leaves no failed record.
+- Credentials never appear in `failed.json`.
+- The file is bounded even after many failures.
+
+**Files:** `src/lib/failed.ts` (new), `src/lib/queue.ts`, `src/app.tsx`, `src/cli.tsx`,
+`src/lib/failed.test.ts` (new), `README.md`.
+
+---
+
+### 1.5 Release discipline
+
+**Status:** planned. **Depends on:** 1.1.
+
+**Objective:** a release is a fact, not an intention.
+
+**Tasks**
+
+- Add `CHANGELOG.md` following Keep a Changelog, backfilled with the current `0.3.1` entry and
+  the user-facing changes of the recent work.
+- Add `scripts/release-check.ts` that fails unless:
+  - `package.json` `version` equals the top `CHANGELOG.md` version;
+  - a release tag, when present, equals the same version;
+  - the changelog entry has at least one user-facing line.
+- Add `npm run release:check` and call it from the release path, not from every test run.
+- Update the README status table and test count from a single source, or make the count
+  generated so it cannot drift.
+- Write the release steps in one short section: bump, changelog, verify, tag, publish.
+
+**Acceptance**
+
+- `npm run release:check` fails when the tag, `package.json` and changelog disagree.
+- The top changelog entry is never "unreleased" at tag time.
+- The README does not claim a test count the suite does not have.
+
+**Files:** `CHANGELOG.md` (new), `scripts/release-check.ts` (new), `package.json`,
+`README.md`.
+
+---
+
+### Phase 1 — Definition of done
+
+A subphase is done only when all of the following are true:
+
+- [ ] The behaviour has a test that fails without the change.
+- [ ] `npm test`, `npm run typecheck` and `npm run build` pass.
+- [ ] `npm run verify` passes.
+- [ ] If it touches the TUI, layout was checked in a real terminal (`tmux` capture), not only
+      in the test renderer.
+- [ ] The diff contains only the intended change.
+- [ ] This file is updated with the subphase status and evidence.
+- [ ] The memory topic `herlink/roadmap` is updated.
+- [ ] The commit is proposed with its message and file list, not written.
+
+**Phase 1 is ready to close** when 1.1–1.5 are done, the phase exit criteria above are true,
+and the maintainer has seen the evidence. It is **closed** only when the maintainer says so.
+
+---
+
+## Phase 2 — Speed and engine (outline)
+
+Planned only; scope will be refined when Phase 1 closes.
+
+- **2.1 Startup and first render.** Measure `time` from process start to first usable frame,
+  then set a budget. Audit module-load work, lazy-load the yt-dlp/ffmpeg probes, and reconcile
+  the bundle: `tsup.config.ts` documents a 115 KB budget while the current build is 135.85 KB.
+  Add a startup regression test or a benchmark script, whichever can run in CI honestly.
+- **2.2 Single-file output guarantee.** Every finished download is one container with cover
+  art, metadata, chapters and subtitles inside it. Add tests that assert no loose `.jpg`,
+  `.vtt`, `.m4a` or stray `.part` remains after success, and that a merge never leaves two
+  files. Make the ffmpeg requirement explicit before the download, not after.
+- **2.3 Read cache.** Cache the extraction JSON, replay it with `--load-info-json`, stamp it
+  with engine version, cookies, proxy, impersonation and extractor args, and expire it
+  aggressively (1 h for signed URLs).
+- **2.4 Engine lifecycle.** `herlink engine status|update --channel`, staged download,
+  size/zip validation, `--version` health check, atomic swap under a lock, rejected-tag
+  memory, bundled fallback.
+- **2.5 Progress and stages.** Parse rate/ETA from one place; map post-processing markers to
+  named stages; never let progress regress below bytes on disk.
+- **2.6 Network state.** Wi-Fi-only checked once at run start, proxy fail-closed, no-internet
+  keeps the queue instead of marking items failed.
+
+## Phase 3 — Capabilities (outline)
+
+- **3.1 Search.** `herlink search <query>` through `ytsearchN:`, feeding the same selection
+  and queue pipeline.
+- **3.2 Storage safety.** Free-space preflight, writable check, fallback directory, real-path
+  reporting, FAT filename rules.
+- **3.3 Cookie identity.** Store and send the user agent alongside the jar; one access object
+  for probe and download.
+- **3.4 Cut.** `--download-sections` with validation and an optional precise-cut flag.
+- **3.5 Metadata editing.** `--parse-metadata` with literal escaping, only if the product
+  exposes tag editing.
+
+## Phase 4 — Product (outline)
+
+- **4.1 Docs.** `docs/guide.md`, `docs/faq.md`, `docs/configuration.md`, linked from README,
+  with link validation.
+- **4.2 Layout matrix.** tmux at 40×24, 60×24, 84×30 and 84×44; assert the footer and keys
+  are present and not overflowing.
+- **4.3 Backup/export.** One JSON with config, history and queue; restore with preview and a
+  schema-version guard; cookies excluded by default.
+- **4.4 First run and what's new.** One panel, one demo download, a `seenVersion` marker.
+- **4.5 Settings search.** A filter over the options list.
+
+## Phase 5 — Hardening (outline)
+
+- **5.1 Diagnostics.** `herlink doctor`, a capped and rotated log, redacted error reports.
+- **5.2 Security review.** argv construction, secret handling, file permissions, path
+  traversal, raw-arg blocklist, cookie storage.
+- **5.3 Cross-platform.** Linux, Termux and Windows (or an explicit statement of what is not
+  supported).
+- **5.4 Performance budget.** Startup time, memory, and a regression check for the hot paths.
+
+---
+
+## Decision log
+
+| Date | Decision | Why |
+| --- | --- | --- |
+| 2026-11-03 | Phase 1 is the P0 set, not a feature phase | Enforcement and durable state make every later phase cheaper; features can wait |
+| 2026-11-03 | Only the maintainer closes a phase | The agent can verify work but cannot judge product completeness |
+| 2026-11-03 | Queue persistence stores the chosen format, not the format list | A resume must reproduce the decision, not re-litigate it |
+| 2026-11-03 | Failures are durable; cancellations are not | A cancellation is a decision, a failure is an unfinished job |
+| 2026-11-03 | Drop Node 18 and 20; require >=22 | Both lines are end-of-life; testing them would be a false promise |
+| 2026-11-03 | One download is one file | A loose sidecar is cleanup the user never asked for |
