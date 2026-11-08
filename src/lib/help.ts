@@ -25,12 +25,14 @@ function SpanishHelp(categories: string): string {
 
   Uso
     $ herlink [url...]
+    $ herlink retry
 
   Ejemplos
     $ herlink https://youtu.be/dQw4w9WgXcQ
     $ herlink https://x.com/user/status/123456
     $ herlink https://youtube.com/playlist?list=... --best
     $ herlink --file urls.txt
+    $ herlink retry           (reintenta lo que falló)
     $ herlink                 (pide una url)
 
   Opciones
@@ -98,12 +100,14 @@ function EnglishHelp(categories: string): string {
 
   Usage
     $ herlink [url...]
+    $ herlink retry
 
   Examples
     $ herlink https://youtu.be/dQw4w9WgXcQ
     $ herlink https://x.com/user/status/123456
     $ herlink https://youtube.com/playlist?list=... --best
     $ herlink --file urls.txt
+    $ herlink retry           (retries what failed)
     $ herlink                 (asks for a url)
 
   Options

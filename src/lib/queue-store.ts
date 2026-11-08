@@ -63,6 +63,25 @@ export function emptyQueue(): QueueFile {
   return {schemaVersion: QUEUE_SCHEMA_VERSION, held: false, items: []}
 }
 
+/**
+ * Append work that is not already waiting. `herlink retry` loads a failed link
+ * into the durable queue; a link already in the file is already going to run,
+ * and queueing it twice would download it twice.
+ */
+export function appendMissingUrls(
+  state: QueueFile,
+  incoming: readonly StoredQueueItem[],
+): QueueFile {
+  const seen = new Set(state.items.map(item => item.url))
+  const items = [...state.items]
+  for (const item of incoming) {
+    if (seen.has(item.url)) continue
+    seen.add(item.url)
+    items.push(item)
+  }
+  return items.length === state.items.length ? state : {...state, items}
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

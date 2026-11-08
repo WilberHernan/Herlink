@@ -6,7 +6,7 @@ A terminal downloader for yt-dlp — paste a link, pick a format, get the file.
 [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 [![Status: beta](https://img.shields.io/badge/status-beta-orange?style=flat-square)](#project-status)
 [![CI](https://github.com/WilberHernan/Herlink/actions/workflows/ci.yml/badge.svg)](https://github.com/WilberHernan/Herlink/actions/workflows/ci.yml)
-[![Tests: 533](https://img.shields.io/badge/tests-533%20passing-brightgreen?style=flat-square)](#development)
+[![Tests: 547](https://img.shields.io/badge/tests-547%20passing-brightgreen?style=flat-square)](#development)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Termux-lightgrey?style=flat-square)](#installation)
 
 <img src="img/Screenshot_20260816_164457_Termux.jpg" alt="Herlink download screen" style="border-radius: 4px; border: 1px solid #e0e0e0; padding: 4px; max-width: 100%; height: auto; display: block; margin: 0 auto;">
@@ -38,7 +38,7 @@ actually went wrong.
 
 ## Project status
 
-**Herlink is in beta.** The core is stable and covered by 533 tests; the newer surfaces are
+**Herlink is in beta.** The core is stable and covered by 547 tests; the newer surfaces are
 labelled below so you know what you are testing.
 
 | Area | State | Notes |
@@ -181,6 +181,27 @@ herlink --best --file urls.txt                   # one URL per line
 ```
 
 Filepaths go to stdout, errors to stderr, exit code is `1` if anything failed or was cancelled.
+
+### Retrying a failure
+
+A download that ends in an error is recorded, not lost. The record keeps the URL, the title,
+the reason and the format you picked, and it survives a restart:
+
+```sh
+herlink retry
+```
+
+`retry` opens the queue with every failed link loaded; a link that is already waiting in the
+queue is not queued twice. A success removes the record. A cancellation is not a failure and
+is never recorded — `Esc` on a run is not a retry candidate.
+
+The history lives in `~/.config/herlink/failed.json`, one row per link, capped at 100 rows.
+Credentials are stripped before the record touches the disk: cookie headers, bearer tokens and
+query parameters that look like secrets keep their name and lose their value. A corrupt file is
+moved aside and reported, like a corrupt queue.
+
+`retry` needs an interactive terminal: a failure recorded before a format was chosen has no
+format to replay, so the queue's picker asks. It refuses extra URLs and `--scriptable`.
 
 ### Playlists
 
@@ -402,7 +423,7 @@ is not an error.
   naming the fix.
 - **Cancel is quiet.** A cancelled download is not an error, its `.part` is kept so the next
   `--continue` resumes it, and nothing red flashes on screen.
-- **A test suite that tests behaviour**, not implementation: 533 tests over the argv builders,
+- **A test suite that tests behaviour**, not implementation: 547 tests over the argv builders,
   the queue, the store, the state machine and the failure paths.
 
 ---
@@ -426,6 +447,8 @@ Stated plainly, because a tool you trust is one that tells you where it breaks.
   with a message.
 - **A capped filename list hides the tail.** Very large runs show the first
   `max(5, rows - 34)` paths and a `+N more` line, so you may need to look in the folder.
+- **`herlink retry` is interactive.** The failed history is not exposed headlessly yet; a cron
+  job can download, but retrying its failures needs a terminal.
 
 ---
 
@@ -450,7 +473,7 @@ looking like it "does nothing".
 
 ```sh
 npm install
-npm test          # 533 tests, node:test through tsx
+npm test          # 547 tests, node:test through tsx
 npm run typecheck # tsc --noEmit
 npm run build     # tsup → dist/cli.js
 npm run verify    # the three gates above, in order

@@ -5,6 +5,7 @@ import path from 'node:path'
 import {afterEach, beforeEach, test} from 'node:test'
 import {
   addQueueItem,
+  appendMissingUrls,
   clearQueue,
   emptyQueue,
   loadQueue,
@@ -30,6 +31,22 @@ afterEach(async () => {
   if (previousHome === undefined) delete process.env.HOME
   else process.env.HOME = previousHome
   await fs.rm(home, {recursive: true, force: true})
+})
+
+test('appendMissingUrls adds only links the queue does not already hold', () => {
+  const waiting = item({url: 'https://example.com/waiting'})
+  const next = appendMissingUrls(
+    {...emptyQueue(), items: [waiting]},
+    [
+      item({url: 'https://example.com/waiting'}),
+      item({url: 'https://example.com/failed'}),
+      item({url: 'https://example.com/failed'}),
+    ],
+  )
+  assert.deepEqual(
+    next.items.map(entry => entry.url),
+    ['https://example.com/waiting', 'https://example.com/failed'],
+  )
 })
 
 function item(overrides: Partial<StoredQueueItem> = {}): StoredQueueItem {

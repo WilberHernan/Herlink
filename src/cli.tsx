@@ -11,8 +11,10 @@ import {runScriptable} from './lib/queue.js'
 import {acquireWakeLock, isTermux, releaseWakeLock, resolveOutDir} from './lib/termux.js'
 import {effectiveNoUpdate, ensureYtDlp, findAria2c, isBundledBinary, maybeSelfUpdate} from './lib/ytdlp.js'
 import {configFilePath} from './lib/config.js'
-import {fileQueuePersistence, loadQueue} from './lib/queue-store.js'
+import {appendMissingUrls, fileQueuePersistence, loadQueue, type QueueFile, type StoredQueueItem} from './lib/queue-store.js'
 import {queueNoticeText} from './lib/queue-notice.js'
+import {failedToQueueItems, fileFailurePersistence, loadFailed} from './lib/failed.js'
+import {failedNoticeText} from './lib/failed-notice.js'
 import {helpText} from './lib/help.js'
 import {setActiveLocale, t} from './lib/i18n.js'
 
@@ -21,7 +23,11 @@ import {setActiveLocale, t} from './lib/i18n.js'
 const VERSION: string = createRequire(import.meta.url)('../package.json').version
 
 
-const args = await parseArgs(process.argv.slice(2))
+const rawArgs = process.argv.slice(2)
+// `retry` is a subcommand, not a url: strip it before parseArgs would reject
+// it, and let the rest of the flags behave exactly as they do for a normal run.
+const retryMode = rawArgs[0] === 'retry'
+const args = await parseArgs(retryMode ? rawArgs.slice(1) : rawArgs)
 // parseArgs already set the active locale for its own errors; re-assert it here
 // so the lib layer and the TUI speak the language --lang/config asked for.
 setActiveLocale(args.language)
@@ -65,6 +71,38 @@ if (args.config) {
 const initialThemeMode = args.themeMode ?? 'warm'
 
 const isTTY = Boolean(process.stdout.isTTY)
+
+// `herlink retry` drains failed.json through the same queue. It needs the
+// interactive screen because a failure recorded before a choice has no format
+// to replay; the queue's picker is the honest place to ask.
+let retryItems: StoredQueueItem[] | undefined
+let failedNotice: string | undefined
+if (retryMode) {
+  if (args.urls.length > 0) {
+    console.error(`herlink: ${t('failed.retryNoUrls')}`)
+    process.exit(1)
+  }
+  if (!process.stdin.isTTY || !process.stdout.isTTY || args.scriptable) {
+    console.error(`herlink: ${t('failed.retryNeedsTty')}`)
+    process.exit(1)
+  }
+  const loadedFailed = await loadFailed()
+  failedNotice = loadedFailed.notice
+    ? failedNoticeText(
+        loadedFailed.notice,
+        shortenPath(loadedFailed.notice.path, os.homedir(), 60),
+        args.language,
+      )
+    : undefined
+  retryItems = failedToQueueItems(loadedFailed.state)
+  if (retryItems.length === 0) {
+    // a corrupt history leaves nothing to retry, but the quarantine is still
+    // news the user must hear: silence here would look like an empty history
+    if (failedNotice) console.error(failedNotice)
+    console.log(t('failed.none'))
+    process.exit(0)
+  }
+}
 
 // scriptable mode: headless, no Ink render, no alt-screen (D10, REQ-003).
 // C6: not only the pipe case — an interactive terminal also gets the headless
@@ -142,6 +180,11 @@ const queueNotice = loadedQueue.notice
       args.language,
     )
   : undefined
+const initialQueue: QueueFile =
+  retryItems === undefined
+    ? loadedQueue.state
+    : appendMissingUrls(loadedQueue.state, retryItems)
+const startupWarning = queueNotice ?? failedNotice
 const enterAltScreen = () => process.stdout.write('\x1b[?1049h\x1b[H')
 // also switch mouse tracking off — a crash can skip React effect cleanup
 const leaveAltScreen = () => process.stdout.write('\x1b[?1006l\x1b[?1000l\x1b[?1049l')
@@ -166,9 +209,10 @@ const {waitUntilExit, rerender} = render(
   <App
     initialLanguage={args.language}
     initialUrls={args.urls}
-    initialWarning={queueNotice}
-    initialQueue={loadedQueue.state}
+    initialWarning={startupWarning}
+    initialQueue={initialQueue}
     queuePersistence={fileQueuePersistence}
+    failurePersistence={fileFailurePersistence}
     clipboardUrl={clipboardUrl}
     initialThemeMode={initialThemeMode}
     outDirOverride={args.outDir}
@@ -219,9 +263,10 @@ setTimeout(() => {
         <App
           initialLanguage={args.language}
           initialUrls={args.urls}
-          initialWarning={queueNotice}
-          initialQueue={loadedQueue.state}
+          initialWarning={startupWarning}
+          initialQueue={initialQueue}
           queuePersistence={fileQueuePersistence}
+          failurePersistence={fileFailurePersistence}
           clipboardUrl={clipboardUrl}
           initialThemeMode={initialThemeMode}
           outDirOverride={args.outDir}
