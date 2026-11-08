@@ -3,3 +3,4 @@
 # Every entry needs a reason; one that stops matching is reported as stale.
 src/app.tsx	https://youtube.com/watch?v=…	example URL shown in the input placeholder, not interface copy
 src/lib/platforms.ts	*	platform names are proper nouns and stay untranslated
+src/lib/queue-store.ts	queue store	internal error label for lock contention, never rendered

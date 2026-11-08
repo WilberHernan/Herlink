@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto'
-import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import {createJsonStore, type JsonNotice} from './json-store.js'
 import type {DownloadChoice} from './ytdlp.js'
 
 /**
@@ -44,14 +44,10 @@ export type QueueFile = {
   items: StoredQueueItem[]
 }
 
-export type QueueNotice = {kind: 'quarantined' | 'unreadable'; path: string}
+export type QueueNotice = JsonNotice
 export type QueueLoad = {state: QueueFile; notice?: QueueNotice}
 
 export type QueueItemPatch = Partial<Pick<StoredQueueItem, 'choice' | 'paused'>>
-
-const LOCK_RETRY_MS = 20
-const LOCK_TIMEOUT_MS = 4_000
-const LOCK_STALE_MS = 2_000
 
 /** Resolved at call time: tests flip $HOME between cases. */
 export function queueFilePath(): string {
@@ -161,102 +157,33 @@ export function parseQueueFile(value: unknown): QueueFile {
   return {schemaVersion: QUEUE_SCHEMA_VERSION, held: value.held, items}
 }
 
-async function writeAtomic(file: string, state: QueueFile): Promise<void> {
-  const body = `${JSON.stringify(state, null, 2)}\n`
-  const tmp = `${file}.${process.pid}-${Math.random().toString(16).slice(2)}.tmp`
-  await fs.mkdir(path.dirname(file), {recursive: true})
-  try {
-    const handle = await fs.open(tmp, 'w')
-    try {
-      await handle.writeFile(body, 'utf8')
-      await handle.sync()
-    } finally {
-      await handle.close()
-    }
-    await fs.rename(tmp, file)
-  } catch (error) {
-    await fs.rm(tmp, {force: true}).catch(() => {})
-    throw error
-  }
+/** Validate a format choice from any stored document. */
+export function parseDownloadChoice(value: unknown): DownloadChoice {
+  return assertChoice(value, 'choice')
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms))
+/** Validate per-item download options from any stored document. */
+export function parseStoredQueueOptions(value: unknown): StoredQueueOptions {
+  return assertOptions(value, 'options')
 }
 
-/** One lock per queue file; a stale lock is removed after LOCK_STALE_MS. */
-async function withLock<T>(file: string, run: () => Promise<T>): Promise<T> {
-  const lock = `${file}.lock`
-  await fs.mkdir(path.dirname(file), {recursive: true})
-  const started = Date.now()
-  let handle: Awaited<ReturnType<typeof fs.open>>
-  for (;;) {
-    try {
-      handle = await fs.open(lock, 'wx')
-      break
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
-      try {
-        const stat = await fs.stat(lock)
-        if (Date.now() - stat.mtimeMs > LOCK_STALE_MS) {
-          await fs.rm(lock, {force: true})
-          continue
-        }
-      } catch {
-        continue
-      }
-      if (Date.now() - started > LOCK_TIMEOUT_MS) throw new Error('queue store is busy')
-      await delay(LOCK_RETRY_MS)
-    }
-  }
-  try {
-    return await run()
-  } finally {
-    await handle.close()
-    await fs.rm(lock, {force: true}).catch(() => {})
-  }
-}
+const store = createJsonStore<QueueFile>({
+  file: queueFilePath,
+  empty: emptyQueue,
+  parse: parseQueueFile,
+  clone: state => ({
+    schemaVersion: QUEUE_SCHEMA_VERSION,
+    held: state.held,
+    items: state.items.map(item => ({...item})),
+  }),
+  label: 'queue store',
+})
 
-// Same-process writers queue behind this; the lock covers other processes.
-let tail: Promise<unknown> = Promise.resolve()
 
-function serialize<T>(task: () => Promise<T>): Promise<T> {
-  const next = tail.then(task, task)
-  tail = next.then(
-    () => undefined,
-    () => undefined,
-  )
-  return next
-}
-
-async function quarantine(file: string): Promise<QueueNotice> {
-  const target = `${file}.corrupt-${Date.now()}`
-  try {
-    await fs.rename(file, target)
-    return {kind: 'quarantined', path: target}
-  } catch {
-    return {kind: 'unreadable', path: file}
-  }
-}
-
-async function readState(file: string): Promise<QueueLoad> {
-  let raw: string
-  try {
-    raw = await fs.readFile(file, 'utf8')
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {state: emptyQueue()}
-    return {state: emptyQueue(), notice: {kind: 'unreadable', path: file}}
-  }
-  try {
-    return {state: parseQueueFile(JSON.parse(raw))}
-  } catch {
-    return {state: emptyQueue(), notice: await quarantine(file)}
-  }
-}
 
 /** Read the queue. A missing file is empty; a corrupt one is moved aside. */
 export async function loadQueue(): Promise<QueueLoad> {
-  return readState(queueFilePath())
+  return store.load()
 }
 
 /**
@@ -264,27 +191,7 @@ export async function loadQueue(): Promise<QueueLoad> {
  * is on disk now, so concurrent additions are merged instead of overwritten.
  */
 export async function updateQueue(mutate: (state: QueueFile) => QueueFile | void): Promise<QueueFile> {
-  const file = queueFilePath()
-  return serialize(() =>
-    withLock(file, async () => {
-      const loaded = await readState(file)
-      // A file we could not read cannot be merged: writing an empty draft over
-      // it would delete a queue we never saw. Refuse, leave the original
-      // untouched, and let the caller surface the save failure. A corrupt file
-      // is different — readState already quarantined it, so the empty state is
-      // the truth.
-      if (loaded.notice?.kind === 'unreadable') throw new Error('queue store is unreadable')
-      const draft: QueueFile = {
-        schemaVersion: QUEUE_SCHEMA_VERSION,
-        held: loaded.state.held,
-        items: loaded.state.items.map(item => ({...item})),
-      }
-      const result = mutate(draft) ?? draft
-      const validated = parseQueueFile(result)
-      await writeAtomic(file, validated)
-      return validated
-    }),
-  )
+  return store.update(mutate)
 }
 
 /** Add or replace one item. Resuming an existing item is the same operation. */
@@ -320,12 +227,7 @@ export async function setQueueHeld(held: boolean): Promise<QueueFile> {
 
 /** Forget the queue entirely (the user chose to discard it). */
 export async function clearQueue(): Promise<void> {
-  const file = queueFilePath()
-  await serialize(() =>
-    withLock(file, async () => {
-      await fs.rm(file, {force: true})
-    }),
-  )
+  await store.clear()
 }
 
 /**
