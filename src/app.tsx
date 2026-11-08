@@ -70,6 +70,7 @@ import {
   type QueuePersistence,
   type StoredQueueItem,
 } from './lib/queue-store.js'
+import type {FailurePersistence} from './lib/failed.js'
 import {
   buildChoices,
   effectiveNoUpdate,
@@ -663,6 +664,16 @@ export function restoredQueueItems(
 
 export type PauseAction = 'release' | 'resume-paused' | 'release-and-resume' | 'hold'
 
+/** What a terminal item state means for the failed history. */
+export type FailureRecordAction = 'clear' | 'record' | 'forget'
+
+export function failureRecordAction(status: ItemStateStatus): FailureRecordAction | undefined {
+  if (status === 'done') return 'clear'
+  if (status === 'error') return 'record'
+  if (status === 'cancelled') return 'forget'
+  return undefined
+}
+
 /** What `p` means in this state: one key, four states, no dead end. */
 export function pauseAction(held: boolean, pausedCount: number): PauseAction {
   if (held) return pausedCount > 0 ? 'release-and-resume' : 'release'
@@ -693,6 +704,8 @@ type AppProps = {
   initialQueue?: QueueFile
   /** Omitted by tests and any path that must not write to disk. */
   queuePersistence?: QueuePersistence
+  /** Record terminal failures and clear them when the same link succeeds. */
+  failurePersistence?: FailurePersistence
   initialLanguage?: Locale
   clipboardUrl?: string
   initialThemeMode?: ThemeMode
@@ -826,6 +839,7 @@ function AppContent({
   initialWarning,
   initialQueue,
   queuePersistence,
+  failurePersistence,
   clipboardUrl,
   outDirOverride,
   resume,
@@ -856,6 +870,7 @@ function AppContent({
   initialWarning?: string
   initialQueue?: QueueFile
   queuePersistence?: QueuePersistence
+  failurePersistence?: FailurePersistence
   clipboardUrl?: string
   outDirOverride?: string
   resume?: boolean
@@ -959,6 +974,11 @@ function AppContent({
   // resolves with 'cancel' so only that item skips (REQ-par-009)
   const pickersRef = useRef(new Map<string, (choice: DownloadChoice | 'cancel') => void>())
   const pickInfosRef = useRef(new Map<string, VideoInfo>())
+  // what the failed history needs when an item ends: the row's url, options and
+  // the choice it actually used, not the screen's copy of them
+  const failureMetaRef = useRef(
+    new Map<string, {item: QueueItem; title?: string; attempts: number; reason?: string}>(),
+  )
   // itemId whose choiceFor is about to fire — set by the 'picking' event
   const pickForRef = useRef<string | undefined>(undefined)
   // urls whose queue.start() has not yet emitted the row-creating event; the
@@ -1102,6 +1122,12 @@ function AppContent({
     operation().catch(() => setWarning(t('ui.queueSaveFailed')))
   }, [])
 
+  // the failed history is a side record, exactly like the queue: losing it
+  // never takes the download down. Say it once and keep going.
+  const persistFailure = useCallback((operation: () => Promise<void>) => {
+    operation().catch(() => setWarning(t('ui.failedSaveFailed')))
+  }, [])
+
   // the store's record of an item: choice and options, never the probe result
   const rememberQueued = useCallback(
     (entries: QueueItem[]) => {
@@ -1142,6 +1168,9 @@ function AppContent({
         submittedRef.current.push(...added.map(entry => entry.url))
         enqueue(existing, added)
         rememberQueued(added)
+        for (const entry of added) {
+          if (entry.id) failureMetaRef.current.set(entry.id, {item: entry, attempts: 1})
+        }
         return true
       }
       if (startingRef.current) {
@@ -1172,6 +1201,9 @@ function AppContent({
           ...merged.map(url => ({url, id: newQueueItemId()})),
         ]
         submittedRef.current.push(...entries.map(entry => entry.url))
+        for (const entry of entries) {
+          if (entry.id) failureMetaRef.current.set(entry.id, {item: entry, attempts: 1})
+        }
         ffmpegRef.current = init.ffmpeg
         const gen = ++runGenRef.current
         const queue = createParallelQueue({
@@ -1200,6 +1232,31 @@ function AppContent({
           held: heldRef.current,
           onItemState: (itemId, status) => {
             if (runGenRef.current !== gen) return
+            const meta = failureMetaRef.current.get(itemId)
+            const failureAction = failureRecordAction(status)
+            if (status === 'refreshing' && meta) meta.attempts += 1
+            if (failureAction === 'clear' && meta) {
+              failureMetaRef.current.delete(itemId)
+              if (failurePersistence) {
+                persistFailure(() => failurePersistence.clear(meta.item.url))
+              }
+            }
+            if (failureAction === 'forget') failureMetaRef.current.delete(itemId)
+            if (failureAction === 'record' && meta) {
+              failureMetaRef.current.delete(itemId)
+              if (failurePersistence) {
+                persistFailure(() =>
+                  failurePersistence.record({
+                    url: meta.item.url,
+                    title: meta.title,
+                    reason: meta.reason ?? t('failed.unknownReason'),
+                    attempts: meta.attempts,
+                    choice: meta.item.choice,
+                    options: meta.item.options,
+                  }),
+                )
+              }
+            }
             // the store holds waiting work, not results: a terminal row is
             // removed so the next start does not replay a finished download
             if (status === 'done' || status === 'error' || status === 'cancelled') {
@@ -1217,6 +1274,8 @@ function AppContent({
           },
           onItemError: (itemId, message) => {
             if (runGenRef.current !== gen) return
+            const meta = failureMetaRef.current.get(itemId)
+            if (meta) meta.reason = message
             setItems(prev => {
               const row = prev.get(itemId)
               if (!row) return prev
@@ -1227,6 +1286,8 @@ function AppContent({
           },
           onTitle: (itemId, title) => {
             if (runGenRef.current !== gen) return
+            const meta = failureMetaRef.current.get(itemId)
+            if (meta) meta.title = title
             setItems(prev => {
               const row = prev.get(itemId)
               if (!row) return prev
@@ -1244,6 +1305,8 @@ function AppContent({
           },
           onItemChoice: (itemId, choice) => {
             if (runGenRef.current !== gen) return
+            const meta = failureMetaRef.current.get(itemId)
+            if (meta) meta.item = {...meta.item, choice}
             // write the decision, not the format list: a resume must reproduce
             // the download the user already chose
             if (queuePersistence) persist(() => queuePersistence.patch(itemId, {choice}))
@@ -1325,7 +1388,7 @@ function AppContent({
         startingRef.current = false
       }
     },
-    [outDir, resume, cookies, cookiesFromBrowser, embedMetadata, subs, retries, fragmentRetries, retrySleep, socketTimeout, downloadArchive, breakOnExisting, sponsorblockRemove, sponsorblockMark, extraArgs, embedThumbnail, embedSubs, filenameTemplate, aria2c, getInit, onOutcome, persist, rememberQueued, queuePersistence],
+    [outDir, resume, cookies, cookiesFromBrowser, embedMetadata, subs, retries, fragmentRetries, retrySleep, socketTimeout, downloadArchive, breakOnExisting, sponsorblockRemove, sponsorblockMark, extraArgs, embedThumbnail, embedSubs, filenameTemplate, aria2c, getInit, onOutcome, persist, persistFailure, rememberQueued, queuePersistence, failurePersistence],
   )
 
 

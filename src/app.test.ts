@@ -19,6 +19,7 @@ import {
   screenAfterPickerCancel,
   exitAction,
   finishScreen,
+  failureRecordAction,
   screenAfterPickerClose,
   splitSubmittedUrls,
   statusLabel,
@@ -246,6 +247,13 @@ test('itemStateTransition: picker cancel resolves the item as done (picking → 
 
 test('itemStateTransition: invalid transition throws (done → downloading)', () => {
   assert.throws(() => itemStateTransition(itemState('done'), 'downloading'), /invalid itemStateTransition/)
+})
+
+test('failureRecordAction: cancel forgets, error records, success clears', () => {
+  assert.equal(failureRecordAction('cancelled'), 'forget')
+  assert.equal(failureRecordAction('error'), 'record')
+  assert.equal(failureRecordAction('done'), 'clear')
+  assert.equal(failureRecordAction('downloading'), undefined)
 })
 
 test('itemStateTransition: queued → cancelled is valid (ESC with queued items, C7)', () => {

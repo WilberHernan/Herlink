@@ -46,6 +46,7 @@ const es = {
   'ui.moreFiles': '+{count} más — revisá la carpeta de descargas',
   'ui.exitBusy': '{count} en curso — ^c otra vez para salir',
   'ui.queueSaveFailed': 'No se pudo guardar la cola; la descarga continúa.',
+  'ui.failedSaveFailed': 'No se pudo guardar el historial de fallos.',
   'ui.link': 'enlace',
 
   // ── panels and list screens ───────────────────────────────────────────────
@@ -106,6 +107,12 @@ const es = {
   'status.cancelled': '✗ Cancelado',
   'queue.corruptNotice': 'La cola estaba dañada; se movió a {path}',
   'queue.unreadableNotice': 'No se pudo leer la cola; quedó intacta en {path}',
+  'failed.corruptNotice': 'El historial de fallos estaba dañado; se movió a {path}',
+  'failed.unreadableNotice': 'No se pudo leer el historial de fallos; quedó intacto en {path}',
+  'failed.none': 'No hay descargas fallidas para reintentar',
+  'failed.retryNeedsTty': '«retry» necesita una terminal interactiva',
+  'failed.retryNoUrls': '«retry» no acepta enlaces; reintenta el historial de fallos',
+  'failed.unknownReason': 'error sin detalle',
   'tray.more': '+{count} más',
 
   // ── done screen ───────────────────────────────────────────────────────────
@@ -337,6 +344,7 @@ const en: Record<MessageKey, string> = {
   'ui.moreFiles': '+{count} more — check the download folder',
   'ui.exitBusy': '{count} running — ^c again to quit',
   'ui.queueSaveFailed': 'Could not save the queue; the download continues.',
+  'ui.failedSaveFailed': 'Could not save the failed history.',
   'ui.link': 'link',
 
   'picker.ffmpegBroken':
@@ -395,6 +403,12 @@ const en: Record<MessageKey, string> = {
   'status.cancelled': '✗ Canceled',
   'queue.corruptNotice': 'The queue was damaged; it was moved to {path}',
   'queue.unreadableNotice': 'Could not read the queue; it was left untouched at {path}',
+  'failed.corruptNotice': 'The failed history was damaged; it was moved to {path}',
+  'failed.unreadableNotice': 'Could not read the failed history; it was left untouched at {path}',
+  'failed.none': 'No failed downloads to retry',
+  'failed.retryNeedsTty': 'retry needs an interactive terminal',
+  'failed.retryNoUrls': 'retry takes no links; it retries the failed history',
+  'failed.unknownReason': 'error with no detail',
   'tray.more': '+{count} more',
 
   'done.cancelledHeading': '✗ Canceled',
