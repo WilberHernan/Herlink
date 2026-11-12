@@ -479,8 +479,9 @@ looking like it "does nothing".
 npm install
 npm test          # node:test through tsx
 npm run typecheck # tsc --noEmit
-npm run build     # tsup → dist/cli.js
+npm run build     # tsup → dist/, then the bundle budget
 npm run verify    # the three gates above, in order
+npm run bench:startup -- --assert  # --version and first-frame budgets
 npm run dev       # watch mode
 ```
 

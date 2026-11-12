@@ -13,11 +13,12 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "node node_modules/tsup/dist/cli-default.js",
+    "build": "node node_modules/tsup/dist/cli-default.js && node node_modules/tsx/dist/cli.mjs scripts/bundle-budget.ts",
     "dev": "node node_modules/tsup/dist/cli-default.js --watch",
     "test": "node node_modules/tsx/dist/cli.mjs --test \"src/**/*.test.ts\"",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
     "verify": "npm test && npm run typecheck && npm run build",
+    "bench:startup": "node node_modules/tsx/dist/cli.mjs scripts/startup-bench.ts",
     "release:check": "node node_modules/tsx/dist/cli.mjs scripts/release-check.ts",
     "start": "node dist/cli.js",
     "prepublishOnly": "npm run release:check && npm run verify"

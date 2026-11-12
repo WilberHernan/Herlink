@@ -34,8 +34,8 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 
 | Phase | Name | Goal | Status |
 | --- | --- | --- | --- |
-| **1** | **Foundations** | Make delivery trustworthy: CI, a text gate, durable state, release discipline | **active** |
-| 2 | Speed and engine | Cut latency and make the yt-dlp binary a managed dependency | planned |
+| **1** | **Foundations** | Make delivery trustworthy: CI, a text gate, durable state, release discipline | **closed** |
+| **2** | **Speed and engine** | Cut latency and make the yt-dlp binary a managed dependency | **active** |
 | 3 | Capabilities | Search, storage safety, cookie identity, cut, metadata | planned |
 | 4 | Product | Docs, layout matrix, backup, first run | planned |
 | 5 | Hardening | Diagnostics, security review, cross-platform | planned |
@@ -48,7 +48,7 @@ also removes the "no CI" and "in-memory only" asterisks the README currently car
 
 ## Phase 1 — Foundations
 
-**Status:** active.
+**Status:** closed (2026-11-12).
 
 **Objective:** herlink can be trusted to hold its own state and to stop a regression before it
 reaches `main`.
@@ -443,19 +443,54 @@ force pushes and deletions, and requires linear history; the ruleset is `main pr
 (id `27161327`). The literal gate, the durable queue, the failed history and `release:check`
 are covered by the suite and the evidence above.
 
-**Phase 1 is ready to close** when 1.1–1.5 are done, the phase exit criteria above are true,
-and the maintainer has seen the evidence. It is **closed** only when the maintainer says so.
+**Phase 1 closed on 2026-11-12** by the maintainer, after 1.1–1.5 were done, the phase exit
+criteria above were true, and the evidence was reviewed. Phase 2 is now the only active phase.
 
 ---
 
-## Phase 2 — Speed and engine (outline)
+## Phase 2 — Speed and engine
 
-Planned only; scope will be refined when Phase 1 closes.
+**Status:** active. Phase 1 closed on 2026-11-12; 2.1 is in review, 2.2+ remain planned.
 
-- **2.1 Startup and first render.** Measure `time` from process start to first usable frame,
-  then set a budget. Audit module-load work, lazy-load the yt-dlp/ffmpeg probes, and reconcile
-  the bundle: `tsup.config.ts` documents a 115 KB budget while the current build is 135.85 KB.
-  Add a startup regression test or a benchmark script, whichever can run in CI honestly.
+### 2.1 Startup and first render
+
+**Status:** review (2026-11-12). **Depends on:** 1.1.
+
+**Objective:** the terminal is usable before the engine is ready. A version check, a help
+screen, or a first keypress must not pay for the TUI or the download engine.
+
+**What landed**
+
+- `src/cli.tsx` is a fast launcher: it parses the arguments, handles `--version`, `--help`,
+  config and templates, then dynamically imports the runtime. Those paths no longer load Ink.
+- `src/run.tsx` owns the TUI path and imports `ink` and `src/app.tsx` only when a run starts.
+  The queue load overlaps the UI import instead of running after it.
+- `scripts/startup-bench.ts` measures a real `--version` process (median of 5) and a
+  `renderToString` first frame from source. `--assert` enforces 600 ms and 3000 ms.
+- `scripts/bundle-budget.ts` runs after every build: entry `dist/cli.js` <= 20 KB, largest
+  chunk <= 160 KB, whole `dist` <= 180 KB. The stale 115 KB comment is gone.
+- CI runs the startup budget on Node 26 only; the bundle budget runs inside `npm run build`
+  on every matrix job.
+
+**Measured on Termux (aarch64, Node 26)**
+
+| Metric | Before | After | Budget |
+| --- | --- | --- | --- |
+| `herlink --version` | ~1.4 s | 322 ms median (5 runs) | 600 ms |
+| First usable frame (source render) | not measured | 1645 ms (import 1395 + render 250) | 3000 ms |
+| First usable frame (real tmux pane) | not measured | 1727–1795 ms (3 runs) | 3000 ms |
+| `dist/cli.js` | 152.77 KB | 10.06 KB | 20 KB |
+| `dist` total | ~153 KB | 156 KB | 180 KB |
+
+Ink 7.1.1 imports `yoga-layout` WASM eagerly; native `import('ink')` costs ~1.2 s before the
+render. That is the floor this architecture can reach without replacing Ink, so the honest
+budget is 3 s, not 1 s.
+
+**Evidence:** `npm test` 558 passing; `npm run typecheck` clean; `npm run build` clean and
+within the bundle budget; `npm run bench:startup -- --assert` within budget; real-terminal
+capture of the first frame in a tmux pane. The change is in the `phase-2.1-startup` PR; the
+subphase stays `review` until it merges and CI is green.
+
 - **2.2 Single-file output guarantee.** Every finished download is one container with cover
   art, metadata, chapters and subtitles inside it. Add tests that assert no loose `.jpg`,
   `.vtt`, `.m4a` or stray `.part` remains after success, and that a merge never leaves two

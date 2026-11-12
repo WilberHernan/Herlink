@@ -5,8 +5,9 @@ export default defineConfig({
   format: 'esm',
   target: 'node22',
   clean: true,
-  // bundle budget: dist/cli.js must stay under 115 KB (terminal install
-  // constraint) — minify is required since the A1..C14 fixes landed
+  // Startup budget: the entry stays a small launcher (<= 20 KB), the TUI
+  // chunks load on demand, and the whole dist stays <= 180 KB. `npm run build`
+  // enforces all three with scripts/bundle-budget.ts — minify is required.
   minify: true,
   // ffmpeg-static is no longer a dependency (REQ-07); the desktop lazy import
   // stays in ytdlp.ts, so esbuild must not try to bundle the removed package.
