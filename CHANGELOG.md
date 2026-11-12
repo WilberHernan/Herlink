@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes to herlink are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.3.1] - 2026-11-12
+
+### Added
+
+- A durable download queue: a run survives a restart, with paused, held and pending items intact.
+- Failed-download history with `herlink retry` and an `r` shortcut on the done screen, replaying the
+  original format and options.
+- An about screen (`/acerca`) and a single source for every interface string in Spanish and English.
+- Deleting one download at a time from the files screen, and an explicit message when ffmpeg is
+  missing instead of a silent fallback.
+
+### Changed
+
+- Queue and history files are written atomically and quarantined when corrupt, so a bad write cannot
+  take the backlog with it.
+- The footer only advertises shortcuts that do something, and a screen's position in the frame is
+  decided in one place.
+
+### Fixed
+
+- A cancelled run can no longer poison the next one, and a second retry no longer crashes the app.
+- Symlink rows are refused instead of unlinking the file they point at.
+- Resolutions stay visible when ffmpeg is missing instead of being hidden.

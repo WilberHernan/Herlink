@@ -6,7 +6,7 @@ A terminal downloader for yt-dlp — paste a link, pick a format, get the file.
 [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 [![Status: beta](https://img.shields.io/badge/status-beta-orange?style=flat-square)](#project-status)
 [![CI](https://github.com/WilberHernan/Herlink/actions/workflows/ci.yml/badge.svg)](https://github.com/WilberHernan/Herlink/actions/workflows/ci.yml)
-[![Tests: 548](https://img.shields.io/badge/tests-548%20passing-brightgreen?style=flat-square)](#development)
+[![Tests: passing](https://img.shields.io/badge/tests-passing-brightgreen?style=flat-square)](#development)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Termux-lightgrey?style=flat-square)](#installation)
 
 <img src="img/Screenshot_20260816_164457_Termux.jpg" alt="Herlink download screen" style="border-radius: 4px; border: 1px solid #e0e0e0; padding: 4px; max-width: 100%; height: auto; display: block; margin: 0 auto;">
@@ -38,8 +38,8 @@ actually went wrong.
 
 ## Project status
 
-**Herlink is in beta.** The core is stable and covered by 548 tests; the newer surfaces are
-labelled below so you know what you are testing.
+**Herlink is in beta.** The core is stable and covered by a behaviour suite; the newer surfaces
+are labelled below so you know what you are testing.
 
 | Area | State | Notes |
 | --- | --- | --- |
@@ -426,7 +426,7 @@ is not an error.
   naming the fix.
 - **Cancel is quiet.** A cancelled download is not an error, its `.part` is kept so the next
   `--continue` resumes it, and nothing red flashes on screen.
-- **A test suite that tests behaviour**, not implementation: 548 tests over the argv builders,
+- **A test suite that tests behaviour**, not implementation: the suite covers the argv builders,
   the queue, the store, the state machine and the failure paths.
 
 ---
@@ -476,7 +476,7 @@ looking like it "does nothing".
 
 ```sh
 npm install
-npm test          # 548 tests, node:test through tsx
+npm test          # node:test through tsx
 npm run typecheck # tsc --noEmit
 npm run build     # tsup → dist/cli.js
 npm run verify    # the three gates above, in order
@@ -502,6 +502,21 @@ Two conventions worth knowing before you touch anything:
 - **Pure logic is extracted to be testable.** `buildDownloadArgs`, `buildChoices`,
   `parseSponsorBlockCategories`, `historyStep` and friends are exported and unit-tested directly,
   because Ink's `useInput` cannot be driven without a real terminal.
+
+---
+
+## Releasing
+
+A release is one sequence, and every step reads the same version:
+
+1. Bump `version` in `package.json` and add its `CHANGELOG.md` entry at the top.
+2. Run `npm run verify` and `npm run release:check`.
+3. Commit the release, tag it `vX.Y.Z`, and push the tag.
+4. Run `npm publish`; its `prepublishOnly` hook repeats `release:check` and `verify`.
+
+`npm run release:check` fails when `package.json`, the top changelog entry and a tag at `HEAD`
+disagree, or when the top entry has no user-facing line. It is a release gate, not part of
+`npm test`. The `v` in the tag is the git convention, not part of the semantic version.
 
 ---
 

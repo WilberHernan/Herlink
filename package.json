@@ -18,8 +18,9 @@
     "test": "node node_modules/tsx/dist/cli.mjs --test \"src/**/*.test.ts\"",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
     "verify": "npm test && npm run typecheck && npm run build",
+    "release:check": "node node_modules/tsx/dist/cli.mjs scripts/release-check.ts",
     "start": "node dist/cli.js",
-    "prepublishOnly": "npm run verify"
+    "prepublishOnly": "npm run release:check && npm run verify"
   },
   "author": "Wilber Hernan",
   "keywords": [

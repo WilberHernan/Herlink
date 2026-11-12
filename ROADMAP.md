@@ -377,7 +377,7 @@ it.
 
 ### 1.5 Release discipline
 
-**Status:** planned. **Depends on:** 1.1.
+**Status:** done (2026-11-12). **Depends on:** 1.1.
 
 **Objective:** a release is a fact, not an intention.
 
@@ -400,8 +400,26 @@ it.
 - The top changelog entry is never "unreleased" at tag time.
 - The README does not claim a test count the suite does not have.
 
-**Files:** `CHANGELOG.md` (new), `scripts/release-check.ts` (new), `package.json`,
-`README.md`.
+**Implementation (2026-11-12)**
+
+- `CHANGELOG.md` follows Keep a Changelog 1.1.0 and is backfilled with the `0.3.1` entry,
+  grouped as Added / Changed / Fixed.
+- `src/lib/release.ts` parses the top changelog entry and checks it against `package.json` and an
+  optional tag; a tag's `v` prefix is normalized, `Unreleased` is rejected, and an entry with no
+  bullet line is empty. `scripts/release-check.ts` is the thin CLI: it reads the files, resolves
+  the tag at `HEAD` with `git describe --tags --exact-match`, and accepts `--tag` for CI or a
+  dry run. `src/lib/release.test.ts` covers the pure checker and the README invariant.
+- `npm run release:check` is wired into `prepublishOnly` before `verify`, so it runs on the
+  release path, not from `npm test`.
+- README: the badge, prose and command comment no longer hardcode a count (the binary is the
+  single source), a test rejects a numeric test-count claim from returning, and the Releasing
+  section records bump → changelog → verify → tag → publish.
+- Evidence: `npm run verify` — 558 tests pass, typecheck clean, build 152.77 KB. `release:check`
+  passes untagged and with `v0.3.1`; `--tag=v0.3.0` exits 1 with the mismatch. The temporary tag
+  used for the check was deleted locally and never pushed.
+
+**Files:** `CHANGELOG.md` (new), `scripts/release-check.ts` (new), `src/lib/release.ts` (new),
+`src/lib/release.test.ts` (new), `package.json`, `README.md`.
 
 ---
 
