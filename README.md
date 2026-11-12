@@ -56,8 +56,9 @@ are labelled below so you know what you are testing.
 | Windows | **Not first-class** | Not part of the tested matrix |
 
 CI runs on every pull request and on every push to `main`: the full suite, the typechecker and
-the build, on Node 22, 24 and 26. A red check blocks the branch. `npm run verify` runs the same
-three gates locally, so what passes on your machine is what passes in CI.
+the build, on Node 22, 24 and 26. `main` accepts changes only through a pull request whose three
+checks are green; force pushes and deletions are rejected. `npm run verify` runs the same three
+gates locally, so what passes on your machine is what passes in CI.
 
 ---
 
