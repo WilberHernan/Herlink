@@ -1,0 +1,49 @@
+import {readdirSync, statSync} from 'node:fs'
+import {join} from 'node:path'
+
+const DIST = 'dist'
+const ENTRY_BUDGET = 20 * 1024
+const LARGEST_BUDGET = 160 * 1024
+const TOTAL_BUDGET = 180 * 1024
+
+function kb(bytes: number): string {
+  return `${Math.ceil(bytes / 1024)} KB`
+}
+
+const files = readdirSync(DIST).filter(name => name.endsWith('.js'))
+if (files.length === 0) {
+  console.error('bundle-budget: dist has no JavaScript; run npm run build first')
+  process.exit(1)
+}
+
+const sizes = files.map(name => ({name, bytes: statSync(join(DIST, name)).size}))
+const entry = sizes.find(size => size.name === 'cli.js')
+if (!entry) {
+  console.error('bundle-budget: dist/cli.js is missing')
+  process.exit(1)
+}
+
+const largest = sizes.reduce((current, size) => (size.bytes > current.bytes ? size : current))
+const total = sizes.reduce((sum, size) => sum + size.bytes, 0)
+const problems: string[] = []
+
+if (entry.bytes > ENTRY_BUDGET) {
+  problems.push(`dist/cli.js is ${kb(entry.bytes)}, over the ${kb(ENTRY_BUDGET)} entry budget`)
+}
+if (largest.bytes > LARGEST_BUDGET) {
+  problems.push(
+    `dist/${largest.name} is ${kb(largest.bytes)}, over the ${kb(LARGEST_BUDGET)} chunk budget`,
+  )
+}
+if (total > TOTAL_BUDGET) {
+  problems.push(`dist is ${kb(total)}, over the ${kb(TOTAL_BUDGET)} total budget`)
+}
+
+if (problems.length > 0) {
+  for (const problem of problems) console.error(`bundle-budget: ${problem}`)
+  process.exit(1)
+}
+
+console.log(
+  `bundle-budget: entry ${kb(entry.bytes)}, largest ${largest.name} ${kb(largest.bytes)}, total ${kb(total)}`,
+)

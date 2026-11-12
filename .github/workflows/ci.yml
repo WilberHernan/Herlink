@@ -47,3 +47,9 @@ jobs:
 
       - name: Test, typecheck and build
         run: npm run verify
+
+      # One honest startup measurement, not three. The budget is generous
+      # enough for a shared runner and still catches a module-load regression.
+      - name: Startup budget (Node 26)
+        if: matrix.node-version == '26.x'
+        run: npm run bench:startup -- --assert
