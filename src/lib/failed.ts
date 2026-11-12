@@ -64,6 +64,7 @@ export type FailureDraft = {
 }
 
 export type FailurePersistence = {
+  load: () => Promise<FailedLoad>
   record: (draft: FailureDraft) => Promise<void>
   clear: (url: string) => Promise<void>
 }
@@ -291,6 +292,7 @@ export function failedToQueueItems(
 }
 
 export const fileFailurePersistence: FailurePersistence = {
+  load: loadFailed,
   record: async draft => {
     await recordFailure(draft)
   },

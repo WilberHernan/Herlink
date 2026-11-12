@@ -70,7 +70,7 @@ import {
   type QueuePersistence,
   type StoredQueueItem,
 } from './lib/queue-store.js'
-import type {FailurePersistence} from './lib/failed.js'
+import {failedToQueueItems, type FailurePersistence} from './lib/failed.js'
 import {
   buildChoices,
   effectiveNoUpdate,
@@ -1164,7 +1164,23 @@ function AppContent({
         // to the tray.
         backgroundRef.current = false
         setScreen('downloads')
-        const added: QueueItem[] = dedupeUrls(urls).map(url => ({url, id: newQueueItemId()}))
+        // work that is still moving owns its url: a retry must not start a
+        // second download beside a row that is already running. Terminal rows
+        // (done/error/cancelled) do not block their url.
+        const liveUrls = new Set(
+          [...itemsRef.current.values()]
+            .filter(row => row.status !== 'done' && row.status !== 'error' && row.status !== 'cancelled')
+            .map(row => row.url),
+        )
+        const added: QueueItem[] = []
+        for (const entry of [
+          ...restoredQueueItems(resumedItems, pausedIdsRef.current),
+          ...dedupeUrls(urls).map(url => ({url, id: newQueueItemId()})),
+        ]) {
+          if (liveUrls.has(entry.url)) continue
+          liveUrls.add(entry.url)
+          added.push(entry)
+        }
         submittedRef.current.push(...added.map(entry => entry.url))
         enqueue(existing, added)
         rememberQueued(added)
@@ -1605,6 +1621,24 @@ function AppContent({
     releaseWakeLock()
   }, [persist, queuePersistence])
 
+  // The done screen's `r`: load the history and queue it through the same
+  // runner, so a failure can be retried without leaving the TUI. The rows stay
+  // in failed.json until their download succeeds; a cancellation still clears
+  // nothing.
+  const retryFailed = useCallback(async () => {
+    if (!failurePersistence) return
+    const loaded = await failurePersistence.load().catch(() => undefined)
+    if (!loaded) {
+      setWarning(t('failed.loadFailed'))
+      return
+    }
+    if (loaded.state.items.length === 0) {
+      setWarning(t('failed.none'))
+      return
+    }
+    await startItems([], failedToQueueItems(loaded.state))
+  }, [failurePersistence, startItems])
+
   // The palette's Enter/Tab/arrows are consumed by TextInput's pre-handler;
   // only the URL field is mounted on the input screen, so the keys never
   // reach a list screen by accident.
@@ -1806,6 +1840,10 @@ function AppContent({
         togglePause()
         return
       }
+      if (screen === 'done' && _input === 'r' && !key.ctrl && !key.meta) {
+        void retryFailed()
+        return
+      }
       if (screen === 'about' && _input === 'o' && !key.ctrl && !key.meta) {
         openRepo()
         return
@@ -1945,6 +1983,7 @@ function AppContent({
               : screen === 'about'
                 ? aboutDoc.lines.length
                 : 0,
+        retryable: screen === 'done' && Boolean(doneInfo && doneSummary(doneInfo).errors.length > 0),
       })
 
   // Anything a mouse user would expect to press is clickable. Targets are
@@ -1953,6 +1992,7 @@ function AppContent({
   const hintAction = (key: string): (() => void) | undefined => {
     if (key === '^c') return requestExit
     if (key === 'p' && screen === 'downloads') return togglePause
+    if (key === 'r' && screen === 'done') return () => { void retryFailed() }
     if (key === '^f') {
       if (screen === 'downloads') return detachRun
       if (screen === 'input' && trayEntries.length > 0) return openBackground

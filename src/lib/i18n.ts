@@ -112,6 +112,7 @@ const es = {
   'failed.none': 'No hay descargas fallidas para reintentar',
   'failed.retryNeedsTty': '«retry» necesita una terminal interactiva',
   'failed.retryNoUrls': '«retry» no acepta enlaces; reintenta el historial de fallos',
+  'failed.loadFailed': 'No se pudo leer el historial de fallos.',
   'failed.unknownReason': 'error sin detalle',
   'tray.more': '+{count} más',
 
@@ -148,6 +149,7 @@ const es = {
   'hint.close': 'cerrar',
   'hint.history': 'historial',
   'hint.repo': 'repositorio',
+  'hint.retry': 'reintentar',
 
   // ── slash palette ─────────────────────────────────────────────────────────
   'cmd.history': 'historial',
@@ -408,6 +410,7 @@ const en: Record<MessageKey, string> = {
   'failed.none': 'No failed downloads to retry',
   'failed.retryNeedsTty': 'retry needs an interactive terminal',
   'failed.retryNoUrls': 'retry takes no links; it retries the failed history',
+  'failed.loadFailed': 'Could not read the failed history.',
   'failed.unknownReason': 'error with no detail',
   'tray.more': '+{count} more',
 
@@ -441,6 +444,7 @@ const en: Record<MessageKey, string> = {
   'hint.close': 'close',
   'hint.history': 'history',
   'hint.repo': 'repository',
+  'hint.retry': 'retry',
 
   'cmd.history': 'history',
   'cmd.historyDescription': 'Previously downloaded URLs',

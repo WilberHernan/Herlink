@@ -313,16 +313,17 @@ it.
   `error` and clears the record on `done`; `cancelled` is never recorded. `herlink retry` loads
   the history into the durable queue through `appendMissingUrls`, refusing extra URLs and
   non-TTY runs. A corrupt history is quarantined and reported even when there is nothing to
-  retry. Help, i18n and README are updated.
+  retry. The done screen offers `r` to drain the history through the same runner; a link that
+  is still moving in the background is not started twice. Help, i18n and README are updated.
 - Deviation: records are deduped by **URL**, not URL + choice. One link is one row; a later
   failure updates its choice and reason. Two rows for one link make "retry all" download it
   twice.
 - Deviation: `herlink retry` is TUI-only for now. A failure recorded before a format was
   chosen has no format to replay, so the picker has to ask; headless retry is not exposed.
-- Pending: a queue-screen entry that drains the history without leaving the TUI. The
-  acceptance pass is covered: 403 survives a restart and retries with the same choice, a
-  cancellation leaves no record (`failureRecordAction` has a unit test and the flow was checked
-  in a real tmux pane), credentials are absent, and the file is capped.
+- Acceptance pass: 403 survives a restart and retries with the same choice, a cancellation
+  leaves no record (`failureRecordAction` has a unit test and the flow was checked in a real
+  tmux pane), credentials are absent, and the file is capped. No subphase work remains;
+  Phase 1.4 stays active until the maintainer closes it.
 
 **Design**
 

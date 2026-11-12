@@ -36,6 +36,8 @@ export type FooterState = {
   rowCount?: number
   /** the queue is held or a restored item is paused: `p` is the way back in */
   paused?: boolean
+  /** the done run left failures, so `r` has something to retry */
+  retryable?: boolean
 }
 
 /** "cancelar todo" only when there is more than one thing to cancel. */
@@ -74,6 +76,10 @@ export function footerHints(state: FooterState): Array<[string, string]> {
       if (key === 'p') return [key, state.paused ? t('hint.resume', undefined, locale) : t('hint.pause', undefined, locale)]
       return [key, label]
     })
+  }
+
+  if (screen === 'done' && state.retryable) {
+    return [['r', t('hint.retry', undefined, locale)], ...rows]
   }
 
   const out: Array<[string, string]> = [...rows]

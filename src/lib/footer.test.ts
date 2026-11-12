@@ -6,6 +6,13 @@ const keys = (rows: Array<[string, string]>) => rows.map(([key]) => key)
 const labels = (rows: Array<[string, string]>) => rows.map(([, label]) => label)
 const labelOf = (rows: Array<[string, string]>, key: string) => rows.find(([k]) => k === key)?.[1]
 
+test('done offers retry only when the run left failures', () => {
+  const failed = footerHints({screen: 'done', locale: 'es', retryable: true})
+  assert.equal(labelOf(failed, 'r'), 'reintentar')
+  assert.equal(labelOf(footerHints({screen: 'done', locale: 'es', retryable: false}), 'r'), undefined)
+  assert.equal(labelOf(footerHints({screen: 'done', locale: 'en', retryable: true}), 'r'), 'retry')
+})
+
 test('a single link is never cancelled with the batch word', () => {
   // the complaint this answers: while one link was being resolved the footer
   // said "cancelar todo", which promises a batch that does not exist
