@@ -2227,7 +2227,7 @@ test('process exit kills every live child and skips completed ones (REQ-par-018)
     fs.writeFileSync(
       path.join(bin, 'fake-ytdlp'),
       [
-        '#!/data/data/com.termux/files/usr/bin/node',
+        `#!${process.execPath}`,
         'const fs = require("node:fs")',
         'fs.appendFileSync(process.env.FAKE_STARTED_FILE, "started\\n")',
         'process.on("SIGTERM", () => {',
