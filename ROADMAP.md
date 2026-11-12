@@ -437,6 +437,12 @@ A subphase is done only when all of the following are true:
 - [ ] The memory topic `herlink/roadmap` is updated.
 - [ ] The commit is proposed with its message and file list, not written.
 
+**Phase 1 evidence (2026-11-12).** 1.1–1.5 are done. CI is enabled and green on Node 22, 24 and
+26 (run `43316370800`). `main` requires a pull request whose three checks are green, rejects
+force pushes and deletions, and requires linear history; the ruleset is `main protection`
+(id `27161327`). The literal gate, the durable queue, the failed history and `release:check`
+are covered by the suite and the evidence above.
+
 **Phase 1 is ready to close** when 1.1–1.5 are done, the phase exit criteria above are true,
 and the maintainer has seen the evidence. It is **closed** only when the maintainer says so.
 
