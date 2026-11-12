@@ -450,11 +450,11 @@ criteria above were true, and the evidence was reviewed. Phase 2 is now the only
 
 ## Phase 2 — Speed and engine
 
-**Status:** active. Phase 1 closed on 2026-11-12; 2.1 is in review, 2.2+ remain planned.
+**Status:** active. Phase 1 closed on 2026-11-12; 2.1 is done, 2.2+ remain planned.
 
 ### 2.1 Startup and first render
 
-**Status:** review (2026-11-12). **Depends on:** 1.1.
+**Status:** done (2026-11-12). **Depends on:** 1.1.
 
 **Objective:** the terminal is usable before the engine is ready. A version check, a help
 screen, or a first keypress must not pay for the TUI or the download engine.
@@ -488,8 +488,8 @@ budget is 3 s, not 1 s.
 
 **Evidence:** `npm test` 558 passing; `npm run typecheck` clean; `npm run build` clean and
 within the bundle budget; `npm run bench:startup -- --assert` within budget; real-terminal
-capture of the first frame in a tmux pane. The change is in the `phase-2.1-startup` PR; the
-subphase stays `review` until it merges and CI is green.
+capture of the first frame in a tmux pane. Merged as PR #2; CI green on Node 22, 24 and 26
+(run `43321556649`). The 2.1 subphase is done; Phase 2 stays active.
 
 - **2.2 Single-file output guarantee.** Every finished download is one container with cover
   art, metadata, chapters and subtitles inside it. Add tests that assert no loose `.jpg`,
