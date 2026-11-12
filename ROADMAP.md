@@ -301,7 +301,7 @@ it.
 
 ### 1.4 Failed history and retry
 
-**Status:** active (2026-11-07). **Depends on:** 1.3.
+**Status:** closed (2026-11-12). **Depends on:** 1.3.
 
 **Objective:** a failure you can act on tomorrow, not a message that scrolls away.
 
@@ -322,8 +322,9 @@ it.
   chosen has no format to replay, so the picker has to ask; headless retry is not exposed.
 - Acceptance pass: 403 survives a restart and retries with the same choice, a cancellation
   leaves no record (`failureRecordAction` has a unit test and the flow was checked in a real
-  tmux pane), credentials are absent, and the file is capped. No subphase work remains;
-  Phase 1.4 stays active until the maintainer closes it.
+  tmux pane), credentials are absent, and the file is capped.
+- **Closed by the maintainer on 2026-11-12.** Evidence: 548 tests pass, typecheck clean,
+  build 152.77 KB; the final unit is commit `133f1d1`.
 
 **Design**
 
