@@ -238,6 +238,18 @@ function warnFfmpegMissing(feature = 'las opciones de incrustado'): void {
   )
 }
 
+/**
+ * Scriptable mode has no picker, so the ffmpeg requirement must be stated
+ * before the first download starts. Missing ffmpeg does not always doom a
+ * download, but merging or extracting will fail when it is needed — say
+ * "may fail", not "failed".
+ */
+export function ffmpegPreflightWarning(ffmpeg: FfmpegStatus): string | undefined {
+  if (ffmpeg.available) return undefined
+  const feature = t('ytdlp.ffmpegMergeFeature')
+  return isTermux() ? termuxFfmpegHint() : t('ytdlp.ffmpegMergeMayFail', {feature})
+}
+
 /** SponsorBlock is dropped for a reason; name which one, never assume ffmpeg. */
 function warnSponsorBlockDropped(opts: DownloadArgs): void {
   const feature = opts.sponsorblockRemove ? t('ytdlp.sponsorblockFeature') : t('ytdlp.sponsorblockMarkFeature')
@@ -836,12 +848,19 @@ export type DownloadArgs = {
 // are testable without spawning yt-dlp
 export function buildDownloadArgs(opts: DownloadArgs): string[] {
   const wantsSubs = opts.subs !== undefined
+  const embedsSubs =
+    (opts.embedSubs ?? wantsSubs) && opts.choice.kind === 'video' && opts.ffmpeg.available
   const args = [
     opts.url,
     ...(opts.cookies ? ['--cookies', opts.cookies] : []),
     ...(opts.cookiesFromBrowser ? ['--cookies-from-browser', opts.cookiesFromBrowser] : []),
     ...opts.choice.args,
     ...(opts.resume === false ? [] : ['--continue']),
+    // Single-file guarantee: these are yt-dlp defaults, but a user config can
+    // flip them. Stating them here makes the guarantee ours, not the config's:
+    // no intermediate video/audio and no thumbnail beside the result.
+    '--no-keep-video',
+    '--no-write-thumbnail',
     // REQ-032: external downloader. Deliberately JUST --downloader aria2c and
     // nothing else: yt-dlp's own Aria2cFD already builds a tuned command line
     // (yt_dlp/downloader/external.py) — "-x16 -j16 -s16 --min-split-size 1M
@@ -859,29 +878,31 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
     //   thumbnail → ALWAYS inside the file (--embed-thumbnail), never a loose
     //                .jpg next to it. For mp3 yt-dlp's EmbedThumbnailPP has an
     //                explicit branch that writes an ID3v2 APIC frame via
-    //                ffmpeg, and for mp4 it writes a cover atom. Passing ONLY
-    //                --embed-thumbnail is what guarantees it: yt-dlp
+    //                ffmpeg, and for mp4 it writes a cover atom. yt-dlp
     //                (init.py, SponsorBlockPP's sibling) sets
     //                already_have_thumbnail = opts.writethumbnail and then
     //                forces writethumbnail = True, so the intermediate file is
     //                downloaded and then DELETED after embedding unless the
-    //                USER also passed --write-thumbnail. herlink therefore must
-    //                never pass --write-thumbnail on its own — see the test
-    //                that pins that.
+    //                USER also passed --write-thumbnail. herlink passes the
+    //                explicit --no-write-thumbnail above, so a user config
+    //                cannot leave that .jpg behind either.
     //   subs      → inside the file for video only. yt-dlp documents
     //                --embed-subs as "only for mp4, webm and mkv videos"; an
     //                mp3 has nowhere to put a subtitle track, so an audio
     //                download writes them as separate files and says so.
     ...(wantsSubs ? ['--write-subs', ...(opts.subs ? ['--sub-langs', opts.subs] : [])] : []),
     // embed block — three independent switches (REQ-031), each ffmpeg-gated and
-    // each warned about on its own. undefined = follow the parent feature, so
-    // the default path emits exactly what it emitted before.
+    // each warned about on its own. undefined = follow the parent feature.
     ...(opts.embedMetadata && opts.ffmpeg.available ? ['--embed-metadata'] : []),
     ...((opts.embedThumbnail ?? Boolean(opts.embedMetadata)) && opts.ffmpeg.available
       ? ['--embed-thumbnail']
       : []),
-    ...((opts.embedSubs ?? wantsSubs) && opts.choice.kind === 'video' && opts.ffmpeg.available
-      ? ['--embed-subs']
+    // When --write-subs and --embed-subs meet, yt-dlp keeps the sidecar by
+    // default. no-keep-subs is the documented compat switch that deletes it
+    // after embedding, so the result stays one file. It is only needed when a
+    // sidecar was actually requested; --embed-subs alone already deletes it.
+    ...(embedsSubs
+      ? ['--embed-subs', ...(wantsSubs ? ['--compat-options', 'no-keep-subs'] : [])]
       : []),
     // --no-update: suppress the stale-binary warning (REQ-022)
     ...(opts.noUpdate ? ['--no-update'] : []),

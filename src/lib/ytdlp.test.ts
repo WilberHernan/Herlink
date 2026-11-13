@@ -553,14 +553,15 @@ test('REQ-031 RULE: an mp3 with --embed-thumbnail leaves no loose .jpg and carri
     assert.ok(args.includes('--embed-thumbnail'), 'the cover must be embedded')
     // and nothing may make yt-dlp also keep the intermediate on disk. This is
     // the whole rule: yt-dlp (init.py) sets already_have_thumbnail from the
-    // USER's --write-thumbnail and only then forces the download, so as long as
-    // herlink never passes --write-thumbnail the intermediate is deleted after
-    // embedding and no .jpg lands next to the mp3.
+    // USER's --write-thumbnail and only then forces the download. herlink
+    // passes the explicit no- flags so a user config cannot override them.
     assert.equal(
       args.includes('--write-thumbnail'),
       false,
       'herlink must never pass --write-thumbnail: it is what leaves a loose .jpg',
     )
+    assert.ok(args.includes('--no-write-thumbnail'), 'the no-thumbnail default must be explicit')
+    assert.ok(args.includes('--no-keep-video'), 'the no-intermediate default must be explicit')
     assert.equal(args.includes('--write-all-thumbnails'), false)
     // metadata goes inside for audio too, per the rule
     assert.ok(args.includes('--embed-metadata'), 'metadata is embedded in both formats')
@@ -1304,7 +1305,7 @@ test('buildDownloadArgs() skips --restrict-filenames on Termux outside shared st
   }
 })
 
-test('buildDownloadArgs() on desktop is unchanged (no --restrict-filenames)', () => {
+test('buildDownloadArgs() pins the desktop sequence and adds no --restrict-filenames', () => {
   const restoreTermux = termuxEnv(false)
   try {
     const args = buildDownloadArgs(
@@ -1322,6 +1323,8 @@ test('buildDownloadArgs() on desktop is unchanged (no --restrict-filenames)', ()
       '-f',
       'bv*+ba/b',
       '--continue',
+      '--no-keep-video',
+      '--no-write-thumbnail',
       // Rate limiting and retry for reliability
       '--sleep-requests',
       '1',
@@ -1371,6 +1374,8 @@ test('buildDownloadArgs() adds --continue after the choice args when resume is s
       '-f',
       'bv*+ba/b',
       '--continue',
+      '--no-keep-video',
+      '--no-write-thumbnail',
       // Rate limiting and retry for reliability
       '--sleep-requests',
       '1',
@@ -1422,6 +1427,8 @@ test('buildDownloadArgs() inserts --cookies right after the url when cookies are
       '-f',
       'bv*+ba/b',
       '--continue',
+      '--no-keep-video',
+      '--no-write-thumbnail',
       // Rate limiting and retry for reliability
       '--sleep-requests',
       '1',
@@ -1583,6 +1590,8 @@ test('buildDownloadArgs() embeds metadata + thumbnail with ffmpeg and passes --f
       '-f',
       'bv*+ba/b',
       '--continue',
+      '--no-keep-video',
+      '--no-write-thumbnail',
       '--embed-metadata',
       '--embed-thumbnail',
       ...DESKTOP_TAIL,
@@ -1656,10 +1665,14 @@ test('buildDownloadArgs() writes --write-subs --sub-langs and --embed-subs with 
       '-f',
       'bv*+ba/b',
       '--continue',
+      '--no-keep-video',
+      '--no-write-thumbnail',
       '--write-subs',
       '--sub-langs',
       'es,en',
       '--embed-subs',
+      '--compat-options',
+      'no-keep-subs',
       ...DESKTOP_TAIL,
     ])
   } finally {
@@ -1680,6 +1693,26 @@ test('buildDownloadArgs() --subs with no langs writes --write-subs only plus --e
     assert.ok(args.includes('--write-subs'))
     assert.ok(!args.includes('--sub-langs'), 'no langs → all auto-downloadable subs')
     assert.ok(args.includes('--embed-subs'))
+    assert.ok(args.includes('--compat-options'))
+    assert.ok(args.includes('no-keep-subs'), 'the sidecar must be deleted after embedding')
+  } finally {
+    restoreTermux()
+  }
+})
+
+test('buildDownloadArgs() leaves --embed-subs alone when no sidecar was requested', () => {
+  const restoreTermux = termuxEnv(false)
+  try {
+    const args = buildDownloadArgs({
+      url: 'https://example.com/v',
+      choice,
+      outDir: path.join(os.homedir(), 'Downloads'),
+      ffmpeg: {available: true},
+      embedSubs: true,
+    })
+    assert.ok(args.includes('--embed-subs'))
+    assert.ok(!args.includes('--write-subs'), 'yt-dlp fetches the subs itself for --embed-subs')
+    assert.ok(!args.includes('no-keep-subs'), 'nothing was written, so nothing needs deleting')
   } finally {
     restoreTermux()
   }
@@ -1701,6 +1734,7 @@ test('buildDownloadArgs() omits --embed-subs without ffmpeg and says nothing on 
     assert.ok(args.includes('--sub-langs'))
     assert.equal(args[args.indexOf('--sub-langs') + 1], 'es')
     assert.ok(!args.includes('--embed-subs'))
+    assert.ok(!args.includes('no-keep-subs'), 'without an embed there is no sidecar to delete')
     // same rule as the embed flags: the frame is never written over
     assert.equal(writeMock.mock.callCount(), 0)
   } finally {
@@ -1727,6 +1761,7 @@ test('buildDownloadArgs() writes subs as files for an audio-only choice, never e
     assert.ok(args.includes('--write-subs'), 'the requested subs must be written as separate files')
     assert.equal(args[args.indexOf('--sub-langs') + 1], 'es')
     assert.ok(!args.includes('--embed-subs'), 'but never embedded — an mp3 cannot hold them')
+    assert.ok(!args.includes('no-keep-subs'), 'the sidecar is the only copy, so it must stay')
     const said = writeMock.mock.calls.map(call => String(call.arguments[0])).join('')
     assert.match(said, /archivo aparte/, 'and the difference must be stated, not implied')
 
@@ -1792,6 +1827,8 @@ test('buildDownloadArgs() pins the full block order: cookies, choice, resume, su
       '-f',
       'bv*+ba/b',
       '--continue',
+      '--no-keep-video',
+      '--no-write-thumbnail',
       '--write-subs',
       '--sub-langs',
       'es',
@@ -1802,6 +1839,8 @@ test('buildDownloadArgs() pins the full block order: cookies, choice, resume, su
       '--embed-metadata',
       '--embed-thumbnail',
       '--embed-subs',
+      '--compat-options',
+      'no-keep-subs',
       ...DESKTOP_TAIL,
     ])
   } finally {
@@ -1827,6 +1866,8 @@ test('buildDownloadArgs() with a playlistIndex pins --playlist-start/end and omi
       '-f',
       'bv*+ba/b',
       '--continue',
+      '--no-keep-video',
+      '--no-write-thumbnail',
       // Rate limiting and retry for reliability
       '--sleep-requests',
       '1',
@@ -1872,6 +1913,8 @@ test('buildDownloadArgs() in playlist mode without an index downloads the whole 
       '-f',
       'bv*+ba/b',
       '--continue',
+      '--no-keep-video',
+      '--no-write-thumbnail',
       // Rate limiting and retry for reliability
       '--sleep-requests',
       '1',
@@ -2113,6 +2156,8 @@ test('buildDownloadArgs() adds --no-update after the choice args when requested 
       '-f',
       'bv*+ba/b',
       '--continue',
+      '--no-keep-video',
+      '--no-write-thumbnail',
       '--no-update',
       // Rate limiting and retry for reliability
       '--sleep-requests',
@@ -2718,6 +2763,54 @@ test('download() resolves a still-existing destination when the printed path was
       {onProgress: noop, onProcessing: noop},
     )
     assert.equal(filepath, moved, 'must fall back to the last destination that still exists (B2)')
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+    fs.rmSync(outDir, {recursive: true, force: true})
+  }
+})
+
+test('download() leaves no subtitle, thumbnail or intermediate sidecar after a successful merge (2.2)', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-out-'))
+  const final = path.join(outDir, 'video.mp4')
+  const subtitle = path.join(outDir, 'video.es.vtt')
+  const thumbnail = path.join(outDir, 'video.jpg')
+  const intermediate = path.join(outDir, 'video.f137.mp4')
+  try {
+    // A fake that behaves like yt-dlp: it creates the sidecar only when the
+    // flags ask for one, and honours no-keep-subs by deleting it. Without the
+    // compat flag the .vtt survives beside the video and this test fails.
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      [
+        '#!/bin/sh',
+        `printf x > '${final}'`,
+        `case " $* " in *" --write-subs "*) printf x > '${subtitle}' ;; esac`,
+        `case " $* " in *" --compat-options no-keep-subs "*) rm -f '${subtitle}' ;; esac`,
+        `case " $* " in *" --write-thumbnail "*) printf x > '${thumbnail}' ;; esac`,
+        `case " $* " in *" --keep-video "*) printf x > '${intermediate}' ;; esac`,
+        `printf '%s\n' '${final}'`,
+        'exit 0',
+      ].join('\n'),
+      {mode: 0o755},
+    )
+    const filepath = await download(
+      {
+        ytdlp: path.join(bin, 'fake-ytdlp'),
+        url: 'https://example.com/v',
+        choice,
+        outDir,
+        ffmpeg: {available: true},
+        subs: 'es',
+      },
+      {onProgress: noop, onProcessing: noop},
+    )
+    assert.equal(filepath, final)
+    assert.deepEqual(
+      fs.readdirSync(outDir),
+      ['video.mp4'],
+      'a successful download must be one file: no .vtt, .jpg or intermediate',
+    )
   } finally {
     fs.rmSync(bin, {recursive: true, force: true})
     fs.rmSync(outDir, {recursive: true, force: true})

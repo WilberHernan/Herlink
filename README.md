@@ -108,7 +108,8 @@ to `~/.herlink/bin/yt-dlp` and keeps it fresh.
 **ffmpeg is not optional for high quality.** Most sites serve video and audio as separate
 streams, and joining them is ffmpeg's job — MP3, cover art and subtitles need it too. The
 picker always lists every resolution it finds; if ffmpeg is missing or broken it says so
-above the list, and a download that needs a merge will fail until it is repaired. A linking
+above the list, and a download that needs a merge will fail until it is repaired. In
+non-interactive mode the same warning goes to stderr before the first download. A linking
 error on `ffmpeg -version` means the package is half-upgraded — `pkg upgrade` fixes it.
 
 ---
@@ -282,13 +283,23 @@ The three switches are independent. The defaults resolve to what herlink always 
 adding no flags changes nothing.
 
 **The cover never lands beside your file.** yt-dlp's own `EmbedThumbnailPP` has a dedicated mp3
-branch that writes an ID3v2 APIC frame, and mp4 gets a cover atom. Passing only
-`--embed-thumbnail` is what guarantees it: yt-dlp downloads a temporary copy and deletes it after
-embedding, unless you explicitly ask for `--write-thumbnail` — which herlink never does.
+branch that writes an ID3v2 APIC frame, and mp4 gets a cover atom. herlink passes
+`--embed-thumbnail` and the explicit `--no-write-thumbnail`: yt-dlp downloads a temporary copy,
+embeds it, and deletes it. The explicit switch matters because a user yt-dlp config could
+otherwise re-enable the loose `.jpg`.
+
+**Subtitles land inside the video, not beside it.** When video subtitles are embedded, herlink
+passes `--compat-options no-keep-subs`. yt-dlp writes the sidecar, embeds it, and deletes the
+`.vtt`, so the finished download is still one file. Without that switch, `--write-subs` plus
+`--embed-subs` leaves the subtitle beside the video.
+
+**No intermediate audio or video.** `--no-keep-video` is explicit too: when yt-dlp has to merge
+streams or extract MP3, it deletes the intermediate instead of leaving an `.m4a`, `.webm` or
+`.f137.mp4` next to the result.
 
 **Subtitles have no home in an MP3.** yt-dlp documents `--embed-subs` as "only for mp4, webm and
 mkv videos", so an audio download writes them as separate files and tells you so. They are
-written, not silently dropped.
+written, not silently dropped. That is the one intentional sidecar, and the message says why.
 
 ### Output naming
 

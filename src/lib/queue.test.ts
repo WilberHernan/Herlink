@@ -564,6 +564,7 @@ test('runQueue records a mid-playlist entry failure and continues with the remai
 test('runScriptable creates the outDir, downloads with the best choice, and prints the filepath', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-out-'))
   const log = mock.method(console, 'log', () => {})
+  const err = mock.method(process.stderr, 'write', () => true)
   try {
     const outDir = path.join(tmp, 'videos')
     const outcome = await runScriptable(
@@ -582,6 +583,7 @@ test('runScriptable creates the outDir, downloads with the best choice, and prin
     assert.equal(String(log.mock.calls[0]?.arguments[0]), path.join(outDir, 'v.mp4'))
   } finally {
     log.mock.restore()
+    err.mock.restore()
     fs.rmSync(tmp, {recursive: true, force: true})
   }
 })
@@ -589,6 +591,7 @@ test('runScriptable creates the outDir, downloads with the best choice, and prin
 test('runScriptable with --mp3 downloads the audio choice', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-out-'))
   const log = mock.method(console, 'log', () => {})
+  const err = mock.method(process.stderr, 'write', () => true)
   let seenArgs: string[] = []
   try {
     const outDir = path.join(tmp, 'musica')
@@ -609,6 +612,43 @@ test('runScriptable with --mp3 downloads the audio choice', async () => {
     assert.ok(seenArgs.includes('mp3'), 'audio choice must target mp3')
   } finally {
     log.mock.restore()
+    err.mock.restore()
+    fs.rmSync(tmp, {recursive: true, force: true})
+  }
+})
+
+test('runScriptable warns before the first download when ffmpeg is missing (2.2)', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-out-'))
+  const log = mock.method(console, 'log', () => {})
+  const calls: string[] = []
+  const err = mock.method(process.stderr, 'write', (chunk: unknown) => {
+    calls.push(String(chunk))
+    return true
+  })
+  try {
+    const outDir = path.join(tmp, 'videos')
+    await runScriptable(
+      'yt-dlp',
+      [{url: 'https://example.com/v'}],
+      {outDir, scriptable: 'best'},
+      {
+        probe: async () => ({info: info(), infoJsonPath: '/tmp/info.json'}),
+        download: async () => {
+          calls.push('download')
+          return path.join(outDir, 'v.mp4')
+        },
+        findFfmpeg: async () => ({available: false}),
+      },
+    )
+    const firstDownload = calls.indexOf('download')
+    const warning = calls.findIndex(line =>
+      /ffmpeg (no está disponible|no encontrado|not available|not found)/i.test(line),
+    )
+    assert.notEqual(warning, -1, 'the missing requirement must be named on stderr')
+    assert.ok(warning < firstDownload, 'the warning must land before the download starts')
+  } finally {
+    log.mock.restore()
+    err.mock.restore()
     fs.rmSync(tmp, {recursive: true, force: true})
   }
 })
