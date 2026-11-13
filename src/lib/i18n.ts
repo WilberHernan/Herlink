@@ -276,6 +276,8 @@ const es = {
   'ytdlp.needsFfmpeg':
     'Este video solo existe en partes: el video y el audio van por separado, y unirlos necesita ffmpeg. Instalalo con: pkg install ffmpeg',
   'ytdlp.ffmpegMissing': 'ffmpeg no está disponible — se omite {feature}',
+  'ytdlp.ffmpegMergeFeature': 'unir audio y video o convertir a MP3',
+  'ytdlp.ffmpegMergeMayFail': 'ffmpeg no está disponible — {feature} puede fallar',
   'ytdlp.sponsorblockAudioOnly': '{feature} solo aplica a videos de YouTube — se omite en descargas de solo audio',
   'ytdlp.mp3Subs': 'En MP3 los subtítulos van como archivo aparte, no incrustados — un audio no tiene pista de subtítulos',
   'ytdlp.aria2cMissing': 'aria2c no está disponible — se usa el descargador nativo de yt-dlp',
@@ -566,6 +568,8 @@ const en: Record<MessageKey, string> = {
   'ytdlp.needsFfmpeg':
     'This video only exists in parts: the video and the audio are served separately, and joining them needs ffmpeg. Install it with: pkg install ffmpeg',
   'ytdlp.ffmpegMissing': 'ffmpeg is not available — {feature} will be skipped',
+  'ytdlp.ffmpegMergeFeature': 'joining audio and video or converting to MP3',
+  'ytdlp.ffmpegMergeMayFail': 'ffmpeg is not available — {feature} may fail',
   'ytdlp.sponsorblockAudioOnly': '{feature} only applies to YouTube videos — skipped for audio-only downloads',
   'ytdlp.mp3Subs': 'For MP3, subtitles are saved as a separate file, not embedded — an audio file has no subtitle track',
   'ytdlp.aria2cMissing': 'aria2c is not available — yt-dlp’s native downloader is used',

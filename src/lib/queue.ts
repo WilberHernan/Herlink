@@ -6,6 +6,7 @@ import {
   bestChoice,
   coercedPlaylistCount,
   download,
+  ffmpegPreflightWarning,
   findFfmpeg,
   isPlaylistInfo,
   probe,
@@ -962,6 +963,10 @@ export async function runScriptable(
   await fs.access(opts.outDir, fs.constants.W_OK)
   const doFindFfmpeg = deps.findFfmpeg ?? findFfmpeg
   const ffmpeg = await doFindFfmpeg()
+  // No picker here, so this is the last chance to say it before the download:
+  // merging or MP3 extraction will fail if ffmpeg is actually needed.
+  const ffmpegWarning = ffmpegPreflightWarning(ffmpeg)
+  if (ffmpegWarning) process.stderr.write(`${ffmpegWarning}\n`)
   const outcome = await runQueue(
     items,
     {

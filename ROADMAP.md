@@ -450,7 +450,7 @@ criteria above were true, and the evidence was reviewed. Phase 2 is now the only
 
 ## Phase 2 — Speed and engine
 
-**Status:** active. Phase 1 closed on 2026-11-12; 2.1 is done, 2.2+ remain planned.
+**Status:** active. Phase 1 closed on 2026-11-12; 2.1 and 2.2 are done, 2.3+ remain planned.
 
 ### 2.1 Startup and first render
 
@@ -491,10 +491,36 @@ within the bundle budget; `npm run bench:startup -- --assert` within budget; rea
 capture of the first frame in a tmux pane. Merged as PR #2; CI green on Node 22, 24 and 26
 (run `43321556649`). The 2.1 subphase is done; Phase 2 stays active.
 
-- **2.2 Single-file output guarantee.** Every finished download is one container with cover
-  art, metadata, chapters and subtitles inside it. Add tests that assert no loose `.jpg`,
-  `.vtt`, `.m4a` or stray `.part` remains after success, and that a merge never leaves two
-  files. Make the ffmpeg requirement explicit before the download, not after.
+### 2.2 Single-file output guarantee
+
+**Status:** done (2026-11-13). **Depends on:** 2.1.
+
+**Objective:** every finished download is one container with cover art, metadata, chapters
+and subtitles inside it. No loose `.jpg`, `.vtt`, `.m4a` or stray `.part`; a merge never
+leaves two files; the ffmpeg requirement is explicit before the download.
+
+**What landed**
+
+- Video subtitles now pass `--write-subs --embed-subs --compat-options no-keep-subs`, so
+  yt-dlp deletes the `.vtt` after embedding. Without the compat switch it keeps the sidecar
+  beside the video (yt-dlp's documented behaviour). Audio keeps its sidecar: an MP3 has no
+  subtitle track, and the existing message explains that.
+- `--no-keep-video` and `--no-write-thumbnail` are explicit, so a user yt-dlp config cannot
+  re-enable an intermediate `.m4a`/`.webm` or a loose `.jpg` beside the result. They are
+  yt-dlp defaults; the flags make the guarantee independent of user config.
+- `runScriptable` warns on stderr before the first download when ffmpeg is missing; the
+  picker already warned interactively. The message says merging/extraction may fail, not
+  that it already did.
+- A fake-yt-dlp test creates the sidecars only when the flags ask for them and deletes the
+  subtitle only on `no-keep-subs`; it asserts the output directory ends with exactly one
+  `video.mp4`. Golden argv tests pin the new flags and the cases that must not use them.
+
+**Evidence:** `npm test` 561 passing (561 total, 0 failing); `npm run typecheck` clean;
+`npm run build` clean, entry 10.06 KB, largest chunk 55.86 KB, total 156 KB. No TUI layout
+change, so no tmux capture was required. Phase 2 stays active; 2.3+ remain planned.
+
+### Remaining subphases
+
 - **2.3 Read cache.** Cache the extraction JSON, replay it with `--load-info-json`, stamp it
   with engine version, cookies, proxy, impersonation and extractor args, and expire it
   aggressively (1 h for signed URLs).
