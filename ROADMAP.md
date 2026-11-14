@@ -450,7 +450,7 @@ criteria above were true, and the evidence was reviewed. Phase 2 is now the only
 
 ## Phase 2 — Speed and engine
 
-**Status:** active. Phase 1 closed on 2026-11-12; 2.1 and 2.2 are done, 2.3+ remain planned.
+**Status:** active. Phase 1 closed on 2026-11-12; 2.1–2.3 are done, 2.4+ remain planned.
 
 ### 2.1 Startup and first render
 
@@ -517,13 +517,39 @@ leaves two files; the ffmpeg requirement is explicit before the download.
 
 **Evidence:** `npm test` 561 passing (561 total, 0 failing); `npm run typecheck` clean;
 `npm run build` clean, entry 10.06 KB, largest chunk 55.86 KB, total 156 KB. No TUI layout
-change, so no tmux capture was required. Phase 2 stays active; 2.3+ remain planned.
+change, so no tmux capture was required. Phase 2 stays active; 2.4+ remain planned.
+
+### 2.3 Read cache
+
+**Status:** done (2026-11-14). **Depends on:** 2.2.
+
+**Objective:** don't pay for the same extraction twice. Cache the `-J` JSON for one hour and
+replay it with `--load-info-json`; a signed URL that has expired falls back to a fresh
+extraction instead of failing the download.
+
+**What landed**
+
+- `src/lib/read-cache.ts`: one raw JSON file per identity under
+  `~/.cache/herlink/read/herlink-info-<sha256>.json`, 1 h TTL from mtime, atomic temp+rename,
+  directory `0700`, file `0600`.
+- The key covers the URL, the resolved engine path/size/mtime, the cookie file content hash or
+  `--cookies-from-browser` value, the raw `--arg`/`--template` list (proxy, impersonation and
+  extractor args live there, including cookie files passed through it), and `--no-update`. The engine stamp avoids a `--version` spawn,
+  which costs ~0.85 s on Termux; the raw JSON also carries yt-dlp's own `_version`.
+- `probe()` reads the cache before spawning and writes it after a successful `-J`.
+  `runItem()` hands a reusable cache path to `download()` and deliberately drops it on the
+  fresh-extraction retry; a one-shot temp fallback is deleted and never replayed.
+- `buildDownloadArgs()` swaps the URL for `--load-info-json` on single videos. Playlists keep
+  the URL path, and the Facebook Cobalt fallback strips the cached path.
+- yt-dlp's `download_with_info_file` catches `DownloadError`/`ReExtractInfo` and retries from
+  `webpage_url`, so an expired signed URL self-heals without user action.
+
+**Evidence:** `npm test` 573 passing; `npm run typecheck` clean; `npm run build` clean, entry
+10.06 KB, largest chunk 55.86 KB, total 159 KB (within the 20/160/180 KB budget). No TUI layout
+change, so no tmux capture was required. Phase 2 stays active; 2.4+ remain planned.
 
 ### Remaining subphases
 
-- **2.3 Read cache.** Cache the extraction JSON, replay it with `--load-info-json`, stamp it
-  with engine version, cookies, proxy, impersonation and extractor args, and expire it
-  aggressively (1 h for signed URLs).
 - **2.4 Engine lifecycle.** `herlink engine status|update --channel`, staged download,
   size/zip validation, `--version` health check, atomic swap under a lock, rejected-tag
   memory, bundled fallback.

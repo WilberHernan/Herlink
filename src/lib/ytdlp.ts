@@ -15,6 +15,7 @@ import {
   resolveFacebookFallback,
 } from './facebook.js'
 import {sanitizeAnsi} from './sanitize.js'
+import {readCache, readCacheKey, writeCache} from './read-cache.js'
 import {buildOutputPath} from './filename-template.js'
 import {isSharedStorageDir, isTermux, releaseWakeLock, termuxFfmpegHint, termuxYtDlpError} from './termux.js'
 import {t} from './i18n.js'
@@ -402,14 +403,19 @@ export type ProbeExtra = {
   socketTimeout?: number
   downloadArchive?: string
   breakOnExisting?: boolean
+  /** Raw --arg/--template args. They can carry proxy, impersonation or
+   *  extractor settings, so probe must honour them and the cache key must
+   *  include them. */
+  extraArgs?: string[]
 }
 
 export type ProbeResult = {
   info: VideoInfo
-  /** Raw -J output, kept only for the duration of one item: it is deleted by
-   *  queue.ts once the choice is known, because the signed media URLs inside
-   *  expire long before a download starts — every download re-extracts. */
+  /** Raw -J output. A cache entry can be replayed with --load-info-json;
+   *  a one-shot temp fallback cannot (and is deleted by queue.ts). */
   infoJsonPath: string
+  /** true only when infoJsonPath is the reusable read-cache entry. */
+  cached?: boolean
 }
 
 export async function probe(
@@ -421,6 +427,27 @@ export async function probe(
   extra?: ProbeExtra,
   cookiesFromBrowser?: string,
 ): Promise<ProbeResult> {
+  const cacheKey = await readCacheKey({
+    url,
+    ytdlp,
+    cookies,
+    cookiesFromBrowser,
+    extraArgs: extra?.extraArgs,
+    noUpdate,
+  })
+  const cached = await readCache(cacheKey)
+  if (cached) {
+    try {
+      const info = JSON.parse(cached.raw) as VideoInfo
+      if (info !== null && typeof info === 'object' && !Array.isArray(info)) {
+        return {info, infoJsonPath: cached.path, cached: true}
+      }
+    } catch {
+      // A corrupt entry must not poison every subsequent probe.
+      await fs.rm(cached.path, {force: true}).catch(() => {})
+    }
+  }
+
   const argv = ['-J', '--no-playlist', '--no-warnings', '--compat-options', 'manifest-filesize-approx']
   if (cookies) argv.push('--cookies', cookies)
   if (cookiesFromBrowser) argv.push('--cookies-from-browser', cookiesFromBrowser)
@@ -432,6 +459,10 @@ export async function probe(
   argv.push('--socket-timeout', String(extra?.socketTimeout ?? DEFAULT_SOCKET_TIMEOUT))
   if (extra?.downloadArchive) argv.push('--download-archive', extra.downloadArchive)
   if (extra?.breakOnExisting && extra?.downloadArchive) argv.push('--break-on-existing')
+  // Extra args can carry proxy/impersonation/extractor settings. They must
+  // affect the extraction AND the cache key, or a proxy run could reuse a
+  // direct run's metadata.
+  if (extra?.extraArgs?.length) argv.push(...extra.extraArgs)
   argv.push(url)
   const stdout = await new Promise<string>((resolve, reject) => {
     const child = spawn(ytdlp, argv, {signal})
@@ -480,6 +511,14 @@ export async function probe(
     throw new Error(t('ytdlp.infoUnreadable'))
   }
 
+  try {
+    const infoJsonPath = await writeCache(cacheKey, stdout)
+    return {info, infoJsonPath, cached: true}
+  } catch {
+    // Cache is an optimisation, never a failure mode. Fall through to a
+    // one-shot temp file so the probe still works on a read-only cache dir.
+  }
+
   // nonce beyond pid+Date.now: two probes in the same millisecond write
   // distinct tmpfiles, neither overwrites the other (REQ-par-002 s2)
   let infoJsonPath = path.join(
@@ -496,7 +535,7 @@ export async function probe(
     infoJsonPath = path.join(fallbackDir, path.basename(infoJsonPath))
     await fs.writeFile(infoJsonPath, stdout)
   }
-  return {info, infoJsonPath}
+  return {info, infoJsonPath, cached: false}
 }
 
 export type DownloadChoice = {
@@ -798,6 +837,9 @@ export type DownloadArgs = {
   choice: DownloadChoice
   outDir: string
   ffmpeg: FfmpegStatus
+  /** Cached probe JSON. When present, yt-dlp replays it with --load-info-json
+   *  instead of extracting again. Callers must omit it on a fresh retry. */
+  infoJsonPath?: string
   /** --continue: resume a partial download instead of restarting (REQ-005). Default ON like yt-dlp man; --no-continue disables. */
   resume?: boolean  /** Netscape cookies file, passed to yt-dlp for auth (REQ-007). */
   cookies?: string
@@ -850,8 +892,14 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
   const wantsSubs = opts.subs !== undefined
   const embedsSubs =
     (opts.embedSubs ?? wantsSubs) && opts.choice.kind === 'video' && opts.ffmpeg.available
+  // --load-info-json ignores any URL passed with it, so replaying a single
+  // video is a source swap, not an extra flag. Playlists keep the URL path:
+  // the cached JSON is one video, not the whole list.
+  const source = opts.infoJsonPath && !opts.playlist
+    ? ['--load-info-json', opts.infoJsonPath]
+    : [opts.url]
   const args = [
-    opts.url,
+    ...source,
     ...(opts.cookies ? ['--cookies', opts.cookies] : []),
     ...(opts.cookiesFromBrowser ? ['--cookies-from-browser', opts.cookiesFromBrowser] : []),
     ...opts.choice.args,
@@ -1242,6 +1290,9 @@ export function download(
                 {
                   ...opts,
                   url: fallback.url,
+                  // The cached Facebook extractor JSON is not a direct media
+                  // file; replaying it here would ignore the Cobalt URL.
+                  infoJsonPath: undefined,
                   choice: {label: opts.choice.label, kind: 'video', args: []},
                   viaFallback: true,
                 },

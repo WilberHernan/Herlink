@@ -166,6 +166,9 @@ export async function runItem(
   const filepaths: string[] = []
   const errors: string[] = []
   let cancelled = false
+  // Set only for a reusable read-cache entry. A one-shot temp file is deleted
+  // immediately, because the download cannot use it after it is gone.
+  let reusableInfo: string | undefined
 
   if (signal?.aborted) {
     cancelled = true
@@ -186,13 +189,15 @@ export async function runItem(
         socketTimeout: opts.socketTimeout,
         downloadArchive: opts.downloadArchive,
         breakOnExisting: opts.breakOnExisting,
+        extraArgs: opts.extraArgs,
       },
       opts.cookiesFromBrowser,
     )
     info = result.info
-    // B1: probe writes a temp infoJson; downstream always re-extracts, so
-    // clean it up to avoid /tmp pile-up on long runs.
-    void fs.rm(result.infoJsonPath, {force: true}).catch(() => {})
+    // B1: a one-shot temp file cannot be replayed later; clean it up. A read
+    // cache entry is persistent and is handed to download() instead.
+    reusableInfo = result.cached === true ? result.infoJsonPath : undefined
+    if (!reusableInfo) void fs.rm(result.infoJsonPath, {force: true}).catch(() => {})
   } catch (error) {
     if (signal?.aborted) {
       cancelled = true
@@ -362,6 +367,7 @@ export async function runItem(
     choice,
     outDir: opts.outDir,
     ffmpeg: opts.ffmpeg,
+    ...(reusableInfo ? {infoJsonPath: reusableInfo} : {}),
     resume: opts.resume,
     cookies: opts.cookies,
     // A2: --cookies-from-browser silently dropped on retries and the DRM
@@ -446,7 +452,14 @@ export async function runItem(
       }
       try {
         const retryPath = await doDownload(
-          {...base, url: item.url, ...(item.playlistIndex ? {playlistIndex: item.playlistIndex} : {})},
+          {
+            ...base,
+            url: item.url,
+            // A retry is the moment to re-extract: the cached signed URLs have
+            // already failed once, so replaying them would only fail again.
+            infoJsonPath: undefined,
+            ...(item.playlistIndex ? {playlistIndex: item.playlistIndex} : {}),
+          },
           handlers,
           signal,
         )
