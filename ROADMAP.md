@@ -450,7 +450,7 @@ criteria above were true, and the evidence was reviewed. Phase 2 is now the only
 
 ## Phase 2 — Speed and engine
 
-**Status:** active. Phase 1 closed on 2026-11-12; 2.1–2.3 are done, 2.4+ remain planned.
+**Status:** active. Phase 1 closed on 2026-11-12; 2.1–2.4 are done, 2.5+ remain planned.
 
 ### 2.1 Startup and first render
 
@@ -517,7 +517,7 @@ leaves two files; the ffmpeg requirement is explicit before the download.
 
 **Evidence:** `npm test` 561 passing (561 total, 0 failing); `npm run typecheck` clean;
 `npm run build` clean, entry 10.06 KB, largest chunk 55.86 KB, total 156 KB. No TUI layout
-change, so no tmux capture was required. Phase 2 stays active; 2.4+ remain planned.
+change, so no tmux capture was required. Phase 2 stays active; 2.3+ remain planned.
 
 ### 2.3 Read cache
 
@@ -546,13 +546,46 @@ extraction instead of failing the download.
 
 **Evidence:** `npm test` 573 passing; `npm run typecheck` clean; `npm run build` clean, entry
 10.06 KB, largest chunk 55.86 KB, total 159 KB (within the 20/160/180 KB budget). No TUI layout
-change, so no tmux capture was required. Phase 2 stays active; 2.4+ remain planned.
+change, so no tmux capture was required. Phase 2 stays active; 2.5+ remain planned.
+
+### 2.4 Engine lifecycle
+
+**Status:** done (2026-11-15). **Depends on:** 2.3.
+
+**Objective:** make the managed yt-dlp a first-class lifecycle instead of an unverified download:
+channels, a real release check, staged verification and an atomic swap that never leaves the user
+with a broken binary.
+
+**What landed**
+
+- `src/lib/engine.ts` owns the lifecycle: `stable`/`nightly`/`master` map to
+  `yt-dlp/yt-dlp`, `yt-dlp/yt-dlp-nightly-builds` and `yt-dlp/yt-dlp-master-builds`; platform
+  assets cover Linux x64/arm64/armv7l (zip), macOS x64/arm64 and Windows x64/arm64/ia32.
+- Updates stage beside the target under `~/.herlink/bin`, check the release's `SHA2-256SUMS`,
+  the asset size and the zip entry CRC (armv7l), then require `yt-dlp --version` to equal the
+  release tag. Only a healthy staged binary is renamed over the old copy, under
+  `~/.herlink/engine.lock`; a failed check never touches the binary in use.
+- `~/.herlink/engine.json` records the channel, installed tag, asset, SHA-256 and rejected tags.
+  A tag that fails the health check is skipped on later runs, capped at five entries.
+- `herlink engine status` reports the active binary (PATH or own copy), the own copy, the
+  channel and rejected versions; `herlink engine update [--channel ...]` runs the same lifecycle
+  without loading the TUI. Termux refuses the glibc standalone build and points at `pkg`.
+- `ensureYtDlp()` and the startup `maybeSelfUpdate()` now route through the engine instead of an
+  unverified `releases/latest/download` fetch and `yt-dlp -U`. `--no-update` still disables the
+  startup check; `engine.downloading`/`engine.updated` surface through the existing status
+  callback.
+- Tests cover asset mapping, state parsing, GNU checksums, deflated/stored zip extraction, SHA-256
+  failure, health rejection and its memory, failed-swap cleanup, lock contention, release metadata failures,
+  PATH-vs-bundled status, CLI status/update/usage, and concurrent first-runs.
+
+**Evidence:** `npm test` 599 passing; `npm run typecheck` clean; `npm run build` clean, entry
+10.20 KB, largest chunk 55.90 KB, total 174.71 KB (within the 20/160/180 KB budget). Manual
+`node dist/cli.js engine status` showed the Termux PATH install and no own copy; `engine update`
+correctly refused on Termux. No TUI layout change, so no tmux capture was required. Phase 2 stays
+active; 2.5+ remain planned.
 
 ### Remaining subphases
 
-- **2.4 Engine lifecycle.** `herlink engine status|update --channel`, staged download,
-  size/zip validation, `--version` health check, atomic swap under a lock, rejected-tag
-  memory, bundled fallback.
 - **2.5 Progress and stages.** Parse rate/ETA from one place; map post-processing markers to
   named stages; never let progress regress below bytes on disk.
 - **2.6 Network state.** Wi-Fi-only checked once at run start, proxy fail-closed, no-internet

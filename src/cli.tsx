@@ -7,10 +7,11 @@ import {setActiveLocale, t} from './lib/i18n.js'
 const VERSION: string = createRequire(import.meta.url)('../package.json').version
 
 const rawArgs = process.argv.slice(2)
-// `retry` is a subcommand, not a url: strip it before parseArgs would reject
-// it, and let the rest of the flags behave exactly as they do for a normal run.
+// `retry` and `engine` are subcommands, not URLs: strip the word before
+// parseArgs would reject it, and let each mode own the rest of its arguments.
 const retryMode = rawArgs[0] === 'retry'
-const args = await parseArgs(retryMode ? rawArgs.slice(1) : rawArgs)
+const engineMode = rawArgs[0] === 'engine'
+const args = await parseArgs(engineMode ? [] : retryMode ? rawArgs.slice(1) : rawArgs)
 // parseArgs already set the active locale for its own errors; re-assert it here
 // so the lib layer and the TUI speak the language --lang/config asked for.
 setActiveLocale(args.language)
@@ -18,6 +19,12 @@ setActiveLocale(args.language)
 if (args.error) {
   console.error(`herlink: ${args.error}\n${t('cli.helpHint')}`)
   process.exit(1)
+}
+
+if (engineMode) {
+  // engine management is a small CLI of its own; it never loads the TUI
+  const {runEngineCommand} = await import('./lib/engine-cli.js')
+  process.exit(await runEngineCommand(rawArgs.slice(1), args.language))
 }
 
 if (args.help) {

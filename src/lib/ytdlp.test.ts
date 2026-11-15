@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
 import fs from 'node:fs'
-import fsPromises from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import {mock} from 'node:test'
@@ -123,64 +123,30 @@ test('ensureYtDlp() resolves a yt-dlp binary on PATH', async () => {
   }
 })
 
-test('ensureYtDlp(): two concurrent first-runs stage to distinct files and publish an intact binary (REQ-par-024)', async () => {
+test('ensureYtDlp(): concurrent first-runs publish one intact binary through the engine lock', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
   const prevHome = process.env.HOME
-  const prevFetch = globalThis.fetch
-  // alternating payloads: with a shared staging file the two streams interleave
-  // and the published binary is a mix, so an exact-match assertion is what
-  // actually proves the nonce
-  const payloads = ['#!/bin/sh\necho AAA\nexit 0\n', '#!/bin/sh\necho BBB\nexit 0\n']
-  const staged: string[] = []
-  let call = 0
-  // capture the real rename BEFORE mocking so publishing still happens
-  const realRename = fsPromises.rename.bind(fsPromises)
-
-  let nowMock: {mock: {restore: () => void}} | undefined
-  let renameMock: {mock: {restore: () => void}} | undefined
+  const payload = '#!/bin/sh\necho 2026.10.26\nexit 0\n'
+  const tag = '2026.10.26'
   try {
-    // Date.now frozen so pid+timestamp are identical for both calls and
-    // randomBytes is the only thing that can keep the paths apart
-    nowMock = mock.method(Date, 'now', () => 1_700_000_000_000)
-    renameMock = mock.method(fsPromises, 'rename', async (from: string, to: string) => {
-      staged.push(String(from))
-      await realRename(from, to)
-    })
     process.env.HOME = home
-    globalThis.fetch = (async () => {
-      const body = payloads[call % payloads.length]!
-      call++
-      return new Response(body, {status: 200})
-    }) as typeof fetch
-
     const restoreTermux = termuxEnv(false)
     const restorePath = withPath('/nonexistent')
     try {
-      await Promise.all([ensureYtDlp(noop), ensureYtDlp(noop)])
+      const options = {fetchImpl: releaseFetch(tag, payload), platform: 'linux' as const, arch: 'x64'}
+      await Promise.all([ensureYtDlp(noop, undefined, options), ensureYtDlp(noop, undefined, options)])
     } finally {
       restorePath()
       restoreTermux()
     }
 
-    assert.equal(staged.length, 2, 'both first-runs must publish their staging file')
-    assert.notEqual(staged[0], staged[1], `staging paths must differ, both were ${staged[0]}`)
-    for (const from of staged) {
-      assert.equal(fs.existsSync(from), false, `staging file ${from} must be renamed away, never left behind`)
-    }
-
     const local = path.join(home, '.herlink', 'bin', 'yt-dlp')
     assert.equal(fs.existsSync(local), true, 'the binary must be published')
+    assert.deepEqual(fs.readdirSync(path.dirname(local)), ['yt-dlp'], 'no staging leftovers')
     const mode = fs.statSync(local).mode & 0o777
     assert.equal(mode, 0o755, `the published binary must be executable, got ${mode.toString(8)}`)
-    const written = fs.readFileSync(local, 'utf8')
-    assert.ok(
-      payloads.includes(written),
-      `the published binary must be exactly one payload, never interleaved — got ${JSON.stringify(written)}`,
-    )
+    assert.equal(fs.readFileSync(local, 'utf8'), payload)
   } finally {
-    nowMock?.mock.restore()
-    renameMock?.mock.restore()
-    globalThis.fetch = prevFetch
     if (prevHome === undefined) delete process.env.HOME
     else process.env.HOME = prevHome
     fs.rmSync(home, {recursive: true, force: true})
@@ -2114,6 +2080,40 @@ test('effectiveNoUpdate() adds --no-update for the bundled binary (REQ-022 s2)',
   assert.equal(effectiveNoUpdate(true, pathBinary), true)
 })
 
+function releaseFetch(tag: string, payload: string, stats?: {downloads: number}): typeof fetch {
+  const assetName = 'yt-dlp_linux'
+  const sums = `${createHash('sha256').update(payload).digest('hex')}  ${assetName}\n`
+  return async input => {
+    const url = String(input)
+    if (url.endsWith('/releases/latest')) {
+      return new Response(
+        JSON.stringify({
+          tag_name: tag,
+          assets: [
+            {
+              name: assetName,
+              size: Buffer.byteLength(payload),
+              browser_download_url: 'https://example.test/yt-dlp_linux',
+            },
+            {
+              name: 'SHA2-256SUMS',
+              size: sums.length,
+              browser_download_url: 'https://example.test/SHA2-256SUMS',
+            },
+          ],
+        }),
+        {status: 200, headers: {'content-type': 'application/json'}},
+      )
+    }
+    if (url === 'https://example.test/yt-dlp_linux') {
+      if (stats) stats.downloads += 1
+      return new Response(payload, {status: 200})
+    }
+    if (url === 'https://example.test/SHA2-256SUMS') return new Response(sums, {status: 200})
+    return new Response('not found', {status: 404})
+  }
+}
+
 // Plants a fake yt-dlp at <tmpHome>/.herlink/bin/yt-dlp and points $HOME at
 // <tmpHome> so the bundled-path guard resolves to the fake (call-time read).
 // Forces desktop env — Termux installs must never self-update (REQ-020).
@@ -2138,7 +2138,7 @@ function withFakeBundledBinary(script: string): {binary: string; restore: () => 
   }
 }
 
-test('maybeSelfUpdate() skips a PATH yt-dlp without running -U (REQ-020)', async () => {
+test('maybeSelfUpdate() skips a PATH yt-dlp (REQ-020)', async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const argsOut = path.join(bin, 'args.txt')
   try {
@@ -2166,7 +2166,7 @@ test('maybeSelfUpdate() skips a PATH yt-dlp without running -U (REQ-020)', async
   }
 })
 
-test('maybeSelfUpdate() skips a Termux pkg install without running -U (REQ-020)', async () => {
+test('maybeSelfUpdate() skips a Termux pkg install (REQ-020)', async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const argsOut = path.join(bin, 'args.txt')
   try {
@@ -2194,11 +2194,16 @@ test('maybeSelfUpdate() skips a Termux pkg install without running -U (REQ-020)'
   }
 })
 
-test('maybeSelfUpdate() reports checked when the bundled binary is up to date, silently (REQ-021)', async () => {
-  const fake = withFakeBundledBinary('#!/bin/sh\necho "yt-dlp is up to date (2026.01.01)"\nexit 0\n')
+test('maybeSelfUpdate() reports checked when the bundled binary is current, silently', async () => {
+  const tag = '2026.01.01'
+  const fake = withFakeBundledBinary(`#!/bin/sh\necho '${tag}'\nexit 0\n`)
   const statuses: string[] = []
   try {
-    const result = await maybeSelfUpdate(fake.binary, status => statuses.push(status))
+    const result = await maybeSelfUpdate(fake.binary, status => statuses.push(status), {
+      fetchImpl: releaseFetch(tag, `#!/bin/sh\necho '${tag}'\nexit 0\n`),
+      platform: 'linux',
+      arch: 'x64',
+    })
     assert.deepEqual(result, {checked: true})
     assert.equal(statuses.length, 0, 'up to date must stay silent')
   } finally {
@@ -2206,40 +2211,36 @@ test('maybeSelfUpdate() reports checked when the bundled binary is up to date, s
   }
 })
 
-test('maybeSelfUpdate() reports the new version and emits status when updated (REQ-021)', async () => {
-  const fake = withFakeBundledBinary('#!/bin/sh\necho "Updated yt-dlp to 2026.08.10"\nexit 0\n')
+test('maybeSelfUpdate() reports the new version and emits status when updated', async () => {
+  const tag = '2026.08.10'
+  const payload = `#!/bin/sh\necho '${tag}'\nexit 0\n`
+  const fake = withFakeBundledBinary("#!/bin/sh\necho '2026.01.01'\nexit 0\n")
   const statuses: string[] = []
   try {
-    const result = await maybeSelfUpdate(fake.binary, status => statuses.push(status))
-    assert.deepEqual(result, {checked: true, updated: '2026.08.10'})
-    assert.equal(statuses.length, 1, 'the update status must surface once')
-    assert.match(statuses[0]!, /2026\.08\.10/)
+    const result = await maybeSelfUpdate(fake.binary, status => statuses.push(status), {
+      fetchImpl: releaseFetch(tag, payload),
+      platform: 'linux',
+      arch: 'x64',
+    })
+    assert.deepEqual(result, {checked: true, updated: tag})
+    assert.equal(statuses.length, 2, 'download and update progress surface')
+    assert.match(statuses.at(-1)!, /2026\.08\.10/)
   } finally {
     fake.restore()
   }
 })
 
-test('maybeSelfUpdate() treats a non-zero exit as a silent failure (REQ-020)', async () => {
-  const fake = withFakeBundledBinary('#!/bin/sh\necho "ERROR: network is down"\nexit 1\n')
+test('maybeSelfUpdate() reports a failed network check without throwing', async () => {
+  const fake = withFakeBundledBinary("#!/bin/sh\necho '2026.01.01'\nexit 0\n")
   const statuses: string[] = []
   try {
-    const result = await maybeSelfUpdate(fake.binary, status => statuses.push(status))
-    assert.deepEqual(result, {checked: false, reason: 'failed'})
-    assert.equal(statuses.length, 0, 'a failed update must stay silent')
-  } finally {
-    fake.restore()
-  }
-})
-
-test('maybeSelfUpdate() treats a pip-installed binary as a silent failure', async () => {
-  // a pip/wheel install cannot self-update — yt-dlp says so and exits 0;
-  // the message is the reliable signal, never a crash
-  const fake = withFakeBundledBinary(
-    '#!/bin/sh\necho "It looks like you installed yt-dlp with a package manager, please use that to update"\nexit 0\n',
-  )
-  const statuses: string[] = []
-  try {
-    const result = await maybeSelfUpdate(fake.binary, status => statuses.push(status))
+    const result = await maybeSelfUpdate(fake.binary, status => statuses.push(status), {
+      fetchImpl: async () => {
+        throw new Error('offline')
+      },
+      platform: 'linux',
+      arch: 'x64',
+    })
     assert.deepEqual(result, {checked: false, reason: 'failed'})
     assert.equal(statuses.length, 0)
   } finally {
@@ -2247,23 +2248,6 @@ test('maybeSelfUpdate() treats a pip-installed binary as a silent failure', asyn
   }
 })
 
-test('maybeSelfUpdate() never throws when the bundled binary is missing (REQ-020)', async () => {
-  // bundled path guard passes on the path string, but the file does not exist
-  // → spawn error must fall back silently, never crash startup
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
-  const prevHome = process.env.HOME
-  process.env.HOME = home
-  const restoreTermux = termuxEnv(false)
-  try {
-    const result = await maybeSelfUpdate(path.join(home, '.herlink', 'bin', 'yt-dlp'))
-    assert.deepEqual(result, {checked: false, reason: 'failed'})
-  } finally {
-    restoreTermux()
-    if (prevHome === undefined) delete process.env.HOME
-    else process.env.HOME = prevHome
-    fs.rmSync(home, {recursive: true, force: true})
-  }
-})
 
 test('buildDownloadArgs() adds --no-update after the choice args when requested (REQ-022)', () => {
   const restoreTermux = termuxEnv(false)
