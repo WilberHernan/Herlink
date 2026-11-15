@@ -97,7 +97,7 @@ npm link
 Then, optionally:
 
 ```sh
-pkg install python yt-dlp    # or let herlink fetch the standalone binary
+pkg install python yt-dlp
 pkg install ffmpeg           # merging, MP3, thumbnails
 pkg install aria2            # only if you want --aria2c
 ```
@@ -375,6 +375,32 @@ silently undo the resume, retry, playlist or progress behaviour this tool depend
 `-o`, `--paths`, `--output-template`, `--config-location`, `-i` and `--downloader`. Your intent
 (`--retries`, `--cookies`, `--download-archive`, …) stays allowed.
 
+### Engine
+
+At startup Herlink prefers the yt-dlp on `PATH` and only downloads its own copy when there is none. On Termux it never downloads the
+standalone build — that build is glibc and cannot run against Android's bionic libc, so install
+it with `pkg install python-yt-dlp`.
+
+| Command | Description |
+| --- | --- |
+| `herlink engine status` | Active binary, own copy, channel and rejected tags |
+| `herlink engine update` | Fetch, verify and install the latest release for the saved channel |
+| `herlink engine update --channel nightly` | Use the nightly channel |
+| `herlink engine update --channel master` | Use the master channel |
+
+Channels map to the upstream repositories: `stable` → `yt-dlp/yt-dlp`, `nightly` →
+`yt-dlp/yt-dlp-nightly-builds`, `master` → `yt-dlp/yt-dlp-master-builds`.
+
+Every release is staged beside the target and checked before it is published: the download
+size, the SHA-256 from the release's `SHA2-256SUMS`, the entry CRC when the asset is a zip
+(armv7l), and finally `yt-dlp --version` must equal the release tag. Only then is the staged
+file renamed over the old copy under `~/.herlink/engine.lock`. A tag that fails the health
+check is written to `~/.herlink/engine.json` and skipped on later runs. A failed download
+never touches the binary already in use.
+
+Startup uses the same path: it resolves `PATH` first, then the verified own copy, then a
+release. `--no-update` disables that check for the current run.
+
 ### Downloader
 
 | Flag | Description |
@@ -393,7 +419,7 @@ the yt-dlp you actually run. Override anything through `--arg`.
 | Flag | Default | Description |
 | --- | --- | --- |
 | `--continue` / `--no-continue` | continue | Resume a partial download |
-| `--no-update` | off | Silence yt-dlp's 90-day stale-binary warning |
+| `--no-update` | off | Skip the bundled-engine update and yt-dlp's stale-binary warning |
 | `--download-archive <path>` | — | Skip entries already fetched. Default `~/.herlink/archive.txt` |
 | `--break-on-existing` | off | With `--download-archive`, stop when a file already exists |
 
@@ -431,9 +457,10 @@ is not an error.
   it when you are ready.
 - **A playlist strategy that matches the situation**, instead of one approach that breaks on
   large or unknown-count playlists.
-- **It manages yt-dlp for you.** Resolves `PATH` first, then its own copy, then downloads the
-  standalone binary. Updates the bundled copy silently once per run, and never when you said
-  `--no-update`.
+- **It manages yt-dlp for you.** Resolves `PATH` first, then its own copy, then downloads and
+  verifies the standalone binary. Updates the bundled copy silently once per run, and never
+  when you said `--no-update`. `herlink engine status` and `herlink engine update --channel`
+  expose the same lifecycle without opening the TUI.
 - **Termux-first.** Shared-storage output, a CPU wakelock held for the duration of a run, no
   Python, no desktop assumptions, and a clipboard that degrades instead of hanging.
 - **Network reality.** `--continue` is on by default, so an interrupted download resumes instead

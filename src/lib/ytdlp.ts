@@ -1,11 +1,16 @@
 import {spawn, type ChildProcess} from 'node:child_process'
 import {randomBytes} from 'node:crypto'
-import {createWriteStream, existsSync} from 'node:fs'
+import {existsSync} from 'node:fs'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import {Readable} from 'node:stream'
-import {pipeline} from 'node:stream/promises'
+import {
+  engineBinaryPath,
+  engineVersion,
+  isBundledEngine,
+  updateEngine,
+  type UpdateEngineOptions,
+} from './engine.js'
 import {formatBytes} from './format.js'
 import {
   type CobaltConfig,
@@ -18,21 +23,7 @@ import {sanitizeAnsi} from './sanitize.js'
 import {readCache, readCacheKey, writeCache} from './read-cache.js'
 import {buildOutputPath} from './filename-template.js'
 import {isSharedStorageDir, isTermux, releaseWakeLock, termuxFfmpegHint, termuxYtDlpError} from './termux.js'
-import {t} from './i18n.js'
-
-// read at call time, not module load — tests flip $HOME between cases and a
-// cached const would freeze the first answer forever (termux.ts convention)
-function herlinkBinDir(): string {
-  return path.join(os.homedir(), '.herlink', 'bin')
-}
-
-const RELEASE_BASE = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download'
-
-function ytDlpAssetName(): string {
-  if (process.platform === 'win32') return 'yt-dlp.exe'
-  if (process.platform === 'darwin') return 'yt-dlp_macos'
-  return process.arch === 'arm64' ? 'yt-dlp_linux_aarch64' : 'yt-dlp_linux'
-}
+import {t, type MessageKey} from './i18n.js'
 
 // async on purpose: a spawnSync here blocks the event loop, which freezes
 // ink mid-frame — the user hits enter and sees nothing until it returns
@@ -64,34 +55,34 @@ function commandWorks(cmd: string, args: string[]): Promise<boolean> {
  * Resolve a usable yt-dlp binary: system install first, then a previously
  * downloaded copy, then download the standalone binary from GitHub releases.
  */
-export async function ensureYtDlp(onStatus: (message: string) => void, signal?: AbortSignal): Promise<string> {
+export async function ensureYtDlp(
+  onStatus: (message: string) => void,
+  signal?: AbortSignal,
+  options: UpdateEngineOptions = {},
+): Promise<string> {
   if (await commandWorks('yt-dlp', ['--version'])) return 'yt-dlp'
 
   // the standalone build is glibc and cannot exec on Termux's bionic libc —
   // PATH-only there, so fail with the install command instead of downloading
   if (isTermux()) throw new Error(termuxYtDlpError())
 
-  const local = path.join(herlinkBinDir(), process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp')
-  if (await commandWorks(local, ['--version'])) return local
+  const local = engineBinaryPath()
+  if (await engineVersion(local)) return local
 
   onStatus(t('ytdlp.firstRun'))
-  await fs.mkdir(herlinkBinDir(), {recursive: true})
-
-  const url = `${RELEASE_BASE}/${ytDlpAssetName()}`
-  const response = await fetch(url, {signal})
-  if (!response.ok || !response.body) {
-    throw new Error(t('ytdlp.downloadFailed', {status: response.status}))
+  const result = await updateEngine({...options, signal, onStatus: message => onStatus(message)})
+  if (result.kind === 'updated' || result.kind === 'current') return result.binary
+  if (result.kind === 'skipped' && result.reason === 'termux') throw new Error(termuxYtDlpError())
+  if (result.kind === 'skipped' && result.reason === 'unsupported') {
+    throw new Error(t('engine.skippedUnsupported'))
   }
-
-  // REQ-par-024: a fixed staging name let two herlink processes starting at once
-  // on a fresh machine interleave their bytes and rename a corrupt binary into
-  // place. Nonce it exactly like the probe tmpfile (REQ-par-002 s2) — pid + ts +
-  // random, so two starts in the same millisecond still differ.
-  const tmp = `${local}.${process.pid}-${Date.now()}-${randomBytes(4).toString('hex')}.download`
-  await pipeline(Readable.fromWeb(response.body as never), createWriteStream(tmp), {signal})
-  await fs.chmod(tmp, 0o755)
-  await fs.rename(tmp, local)
-  return local
+  const reason =
+    result.kind === 'rejected'
+      ? result.reason
+      : result.kind === 'failed'
+        ? t(`engine.reason.${result.reason}` as MessageKey)
+        : t('engine.skippedLocked')
+  throw new Error(t('ytdlp.engineFailed', {reason}))
 }
 
 export type SelfUpdateResult = {
@@ -103,17 +94,9 @@ export type SelfUpdateResult = {
   reason?: 'not-bundled' | 'termux' | 'failed'
 }
 
-// the -U run must never hang startup (REQ-020/021): a stuck update is killed
-// after 30s and treated as a silent failure
-const SELF_UPDATE_TIMEOUT_MS = 30_000
-
-// a pip/wheel install cannot self-update — yt-dlp says so and exits 0 on some
-// versions, so the message is the reliable signal (never a crash)
-const PACKAGE_MANAGER_RE = /pip|pypi|package manager/i
-
 /** True only for the bundled standalone copy under ~/.herlink/bin (D11, REQ-020). */
 export function isBundledBinary(binary: string): boolean {
-  return path.dirname(binary) === herlinkBinDir()
+  return isBundledEngine(binary)
 }
 
 /**
@@ -126,61 +109,24 @@ export function effectiveNoUpdate(userNoUpdate: boolean, binary: string): boolea
 }
 
 /**
- * Silent startup self-update (D11): runs `yt-dlp -U` ONLY for the bundled
- * ~/.herlink/bin copy — never for a PATH `yt-dlp` or a Termux pkg install
+ * Silent startup self-update (D11): runs the verified engine update ONLY for the
+ * bundled ~/.herlink/bin copy — never for a PATH `yt-dlp` or a Termux pkg install
  * (REQ-020). Never throws and never blocks startup: every failure path falls
- * back to {checked: false, reason: 'failed'}. onStatus fires only when the
- * binary was actually updated (silent otherwise).
+ * back to {checked: false, reason: 'failed'}. The updater only emits progress
+ * while a download is actually in flight; an up-to-date check stays silent.
  */
 export async function maybeSelfUpdate(
   binary: string,
   onStatus?: (message: string) => void,
+  options: UpdateEngineOptions = {},
 ): Promise<SelfUpdateResult> {
   if (isTermux()) return {checked: false, reason: 'termux'}
   if (!isBundledBinary(binary)) return {checked: false, reason: 'not-bundled'}
 
-  let stdout = ''
-  let stderr = ''
-  let code: number | null
-  try {
-    const result = await new Promise<{code: number | null; stdout: string; stderr: string}>((resolve, reject) => {
-      let child: ChildProcess
-      try {
-        // manual unref'd cap timer instead of the spawn {timeout} option: the
-        // option's internal timer stays ref'd after an ENOENT spawn in
-        // node:test's isolated child, delaying runner exit by the full cap
-        child = spawn(binary, ['-U'])
-      } catch (error) {
-        reject(error)
-        return
-      }
-      const killTimer = setTimeout(() => child.kill(), SELF_UPDATE_TIMEOUT_MS)
-      killTimer.unref()
-      child.stdout?.on('data', chunk => (stdout += chunk))
-      child.stderr?.on('data', chunk => (stderr += chunk))
-      child.on('error', error => {
-        clearTimeout(killTimer)
-        reject(error)
-      })
-      child.on('close', code => {
-        clearTimeout(killTimer)
-        resolve({code, stdout, stderr})
-      })
-    })
-    code = result.code
-  } catch {
-    // spawn error or timeout — silent fallback, never crash startup (REQ-020)
-    return {checked: false, reason: 'failed'}
-  }
-  if (code !== 0) return {checked: false, reason: 'failed'}
-  if (PACKAGE_MANAGER_RE.test(stdout + stderr)) return {checked: false, reason: 'failed'}
-  const updated = /Updated yt-dlp to (.+)/.exec(stdout)?.[1]
-  if (updated) {
-    onStatus?.(`yt-dlp actualizado a ${updated}`)
-    return {checked: true, updated}
-  }
-  // "yt-dlp is up to date (X)" or unrecognized exit-0 output — no-op (REQ-021)
-  return {checked: true}
+  const result = await updateEngine({...options, onStatus})
+  if (result.kind === 'updated') return {checked: true, updated: result.version}
+  if (result.kind === 'current') return {checked: true}
+  return {checked: false, reason: 'failed'}
 }
 
 /**

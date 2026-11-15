@@ -26,6 +26,8 @@ function SpanishHelp(categories: string): string {
   Uso
     $ herlink [url...]
     $ herlink retry
+    $ herlink engine status
+    $ herlink engine update [--channel stable|nightly|master]
 
   Ejemplos
     $ herlink https://youtu.be/dQw4w9WgXcQ
@@ -75,6 +77,11 @@ function SpanishHelp(categories: string): string {
     -h, --help        muestra esta ayuda
     -v, --version     muestra la versión
 
+  Motor
+    herlink engine status              muestra el motor activo y su versión
+    herlink engine update              descarga y verifica la última versión
+    --channel <canal>                  stable (def.), nightly o master
+
   Las descargas se guardan en ~/Downloads (~/storage/shared/Download/Downlink en Termux).
   Impulsado por yt-dlp — YouTube, X, Instagram, TikTok y más de 1600 sitios.
 
@@ -101,6 +108,8 @@ function EnglishHelp(categories: string): string {
   Usage
     $ herlink [url...]
     $ herlink retry
+    $ herlink engine status
+    $ herlink engine update [--channel stable|nightly|master]
 
   Examples
     $ herlink https://youtu.be/dQw4w9WgXcQ
@@ -149,6 +158,11 @@ function EnglishHelp(categories: string): string {
     --show-config      show the configuration in use and exit
     -h, --help        show this help
     -v, --version     show the version
+
+  Engine
+    herlink engine status              show the active engine and its version
+    herlink engine update              download and verify the latest release
+    --channel <channel>                stable (default), nightly or master
 
   Downloads are saved in ~/Downloads (~/storage/shared/Download/Downlink on Termux).
   Powered by yt-dlp — YouTube, X, Instagram, TikTok and 1600+ sites.
