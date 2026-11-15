@@ -29,6 +29,19 @@ import {
 } from './ytdlp.js'
 import {formatBytes} from './format.js'
 import {playlistItems} from './queue.js'
+import {READ_CACHE_TTL_MS, clearReadCache} from './read-cache.js'
+
+const previousReadCacheDir = process.env.HERLINK_READ_CACHE_DIR
+const readCacheRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-ytdlp-cache-'))
+process.env.HERLINK_READ_CACHE_DIR = readCacheRoot
+test.beforeEach(async () => {
+  await clearReadCache()
+})
+process.on('exit', () => {
+  fs.rmSync(readCacheRoot, {recursive: true, force: true})
+  if (previousReadCacheDir === undefined) delete process.env.HERLINK_READ_CACHE_DIR
+  else process.env.HERLINK_READ_CACHE_DIR = previousReadCacheDir
+})
 
 const PREFIX = '/data/data/com.termux/files/usr'
 const noop = () => {}
@@ -1537,6 +1550,121 @@ test('probe() omits --cookies when none are given', async () => {
   }
 })
 
+
+test('probe() reuses the read cache and skips a second extraction', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  const calls = path.join(bin, 'calls.txt')
+  try {
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      '#!/bin/sh\nprintf "x\\n" >> "$FAKE_CALLS"\nprintf \'{"title":"cached"}\'\n',
+      {mode: 0o755},
+    )
+    const prev = process.env.FAKE_CALLS
+    process.env.FAKE_CALLS = calls
+    try {
+      const first = await probe(path.join(bin, 'fake-ytdlp'), 'https://example.com/cache-hit')
+      const second = await probe(path.join(bin, 'fake-ytdlp'), 'https://example.com/cache-hit')
+      assert.equal(fs.readFileSync(calls, 'utf8').trim().split('\n').length, 1, 'only the first probe may spawn')
+      assert.equal(second.info.title, 'cached')
+      assert.equal(second.infoJsonPath, first.infoJsonPath)
+      assert.equal(second.cached, true)
+      assert.equal(fs.existsSync(second.infoJsonPath), true)
+    } finally {
+      if (prev === undefined) delete process.env.FAKE_CALLS
+      else process.env.FAKE_CALLS = prev
+    }
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+  }
+})
+
+test('probe() re-extracts when extra args change the extraction surface', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  const calls = path.join(bin, 'calls.txt')
+  const argsOut = path.join(bin, 'args.txt')
+  try {
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      '#!/bin/sh\nprintf "x\\n" >> "$FAKE_CALLS"\nprintf \'%s\\n\' "$@" >> "$FAKE_ARGS"\nprintf \'{"title":"args"}\'\n',
+      {mode: 0o755},
+    )
+    const prevCalls = process.env.FAKE_CALLS
+    const prevArgs = process.env.FAKE_ARGS
+    process.env.FAKE_CALLS = calls
+    process.env.FAKE_ARGS = argsOut
+    try {
+      const fake = path.join(bin, 'fake-ytdlp')
+      await probe(fake, 'https://example.com/cache-args', undefined, undefined, false, {
+        extraArgs: ['--proxy=http://127.0.0.1:8080'],
+      })
+      await probe(fake, 'https://example.com/cache-args', undefined, undefined, false, {
+        extraArgs: ['--proxy=http://127.0.0.1:9090'],
+      })
+      assert.equal(fs.readFileSync(calls, 'utf8').trim().split('\n').length, 2, 'different proxy must miss the cache')
+      assert.match(fs.readFileSync(argsOut, 'utf8'), /--proxy=http:\/\/127\.0\.0\.1:9090/)
+    } finally {
+      if (prevCalls === undefined) delete process.env.FAKE_CALLS
+      else process.env.FAKE_CALLS = prevCalls
+      if (prevArgs === undefined) delete process.env.FAKE_ARGS
+      else process.env.FAKE_ARGS = prevArgs
+    }
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+  }
+})
+
+test('probe() re-extracts after the read-cache TTL expires', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  const calls = path.join(bin, 'calls.txt')
+  try {
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      '#!/bin/sh\nprintf "x\\n" >> "$FAKE_CALLS"\nprintf \'{"title":"expiry"}\'\n',
+      {mode: 0o755},
+    )
+    const prev = process.env.FAKE_CALLS
+    process.env.FAKE_CALLS = calls
+    try {
+      const fake = path.join(bin, 'fake-ytdlp')
+      const first = await probe(fake, 'https://example.com/cache-expiry')
+      const old = new Date(Date.now() - READ_CACHE_TTL_MS - 1_000)
+      fs.utimesSync(first.infoJsonPath, old, old)
+      const second = await probe(fake, 'https://example.com/cache-expiry')
+      assert.equal(fs.readFileSync(calls, 'utf8').trim().split('\n').length, 2, 'expired entry must re-extract')
+      assert.equal(second.cached, true)
+    } finally {
+      if (prev === undefined) delete process.env.FAKE_CALLS
+      else process.env.FAKE_CALLS = prev
+    }
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+  }
+})
+
+test('buildDownloadArgs replays a cached probe with --load-info-json', () => {
+  const restoreTermux = termuxEnv(false)
+  try {
+    const base = {
+      url: 'https://example.com/v',
+      choice,
+      outDir: '/tmp/Downloads',
+      ffmpeg: {available: false},
+      infoJsonPath: '/tmp/herlink-info-cache.json',
+    }
+    const args = buildDownloadArgs(base)
+    assert.deepEqual(args.slice(0, 2), ['--load-info-json', '/tmp/herlink-info-cache.json'])
+    assert.equal(args.includes('https://example.com/v'), false, 'the URL is ignored by --load-info-json')
+    assert.ok(args.includes('--no-playlist'))
+
+    const playlist = buildDownloadArgs({...base, playlist: true})
+    assert.equal(playlist.includes('--load-info-json'), false, 'playlists keep the URL path')
+    assert.ok(playlist.includes('https://example.com/v'))
+  } finally {
+    restoreTermux()
+  }
+})
+
 const AUDIO_CHOICE: DownloadChoice = {
   label: 'solo audio · mp3',
   kind: 'audio',
@@ -2395,7 +2523,7 @@ test('download() fires onFile per printed filepath and onSkip per ERROR: line on
   }
 })
 
-test('probe() writes a nonced tmpfile so two same-ms probes never collide (REQ-par-002 s2)', async () => {
+test('probe() gives two same-ms probes distinct cache files (REQ-par-002 s2)', async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const nowMock = mock.method(Date, 'now', () => 1_700_000_000_000)
   try {
@@ -2404,12 +2532,12 @@ test('probe() writes a nonced tmpfile so two same-ms probes never collide (REQ-p
       probe(path.join(bin, 'fake-ytdlp'), 'https://a.example/v'),
       probe(path.join(bin, 'fake-ytdlp'), 'https://b.example/v'),
     ])
-    assert.notEqual(a.infoJsonPath, b.infoJsonPath, 'identical pid+ts must still yield distinct tmpfiles')
+    assert.notEqual(a.infoJsonPath, b.infoJsonPath, 'different URLs must yield different cache files')
     for (const {infoJsonPath} of [a, b]) {
       assert.match(
         path.basename(infoJsonPath),
-        new RegExp(`^herlink-info-${process.pid}-\\d+-[0-9a-f]{8}\\.json$`),
-        'tmpfile must carry pid, ts and an 8-hex nonce',
+        /^herlink-info-[0-9a-f]{64}\.json$/,
+        'cache file must be keyed by the extraction identity',
       )
       const parsed = JSON.parse(fs.readFileSync(infoJsonPath, 'utf8'))
       assert.equal(parsed.title, 'fake', 'each probe must write its own parseable info file')
@@ -2957,20 +3085,25 @@ test('probe() surfaces the config message on exit code 2 without stderr (LOW-1)'
   }
 })
 
-test('probe() falls back to ~/.cache/herlink when the tmpdir is unwritable (B1)', async () => {
+test('probe() falls back to ~/.cache/herlink when cache and tmpdir are unwritable (B1)', async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const tmpdirMock = mock.method(os, 'tmpdir', () => '/nonexistent-herlink-tmp')
+  const prevCache = process.env.HERLINK_READ_CACHE_DIR
+  process.env.HERLINK_READ_CACHE_DIR = '/nonexistent-herlink-cache'
   const fallbackDir = path.join(os.homedir(), '.cache', 'herlink')
   try {
     fs.writeFileSync(path.join(bin, 'fake-ytdlp'), '#!/bin/sh\nprintf \'{"title":"fake"}\'\n', {mode: 0o755})
     const result = await probe(path.join(bin, 'fake-ytdlp'), 'https://example.com/v')
     assert.equal(result.info.title, 'fake')
+    assert.equal(result.cached, false, 'a temp fallback must never be replayed by the queue')
     assert.ok(result.infoJsonPath.startsWith(fallbackDir), 'the info json must land in ~/.cache/herlink (B1)')
     assert.equal(fs.existsSync(result.infoJsonPath), true, 'the fallback info file must exist')
     const parsed = JSON.parse(fs.readFileSync(result.infoJsonPath, 'utf8'))
     assert.equal(parsed.title, 'fake', 'the fallback file must be the parseable probe output')
     await fs.promises.rm(result.infoJsonPath, {force: true})
   } finally {
+    if (prevCache === undefined) delete process.env.HERLINK_READ_CACHE_DIR
+    else process.env.HERLINK_READ_CACHE_DIR = prevCache
     tmpdirMock.mock.restore()
     fs.rmSync(bin, {recursive: true, force: true})
   }

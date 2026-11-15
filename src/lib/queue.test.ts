@@ -39,6 +39,82 @@ test('runQueue probes and downloads a single item in order, aggregating the file
   assert.equal(outcome.cancelled, false)
 })
 
+
+test('runItem replays a cached probe once and drops it for the fresh-extraction retry', async () => {
+  const seen: Array<string | undefined> = []
+  let attempts = 0
+  const outcome = await runQueue(
+    [{url: 'https://example.com/cache'}],
+    {ytdlp: 'yt-dlp', outDir: '/tmp/Downloads', ffmpeg: {available: false}, choiceFor: () => choice},
+    {
+      probe: async () => ({info: info(), infoJsonPath: '/tmp/cache.json', cached: true}),
+      download: async (opts: DownloadArgs & {ytdlp: string}) => {
+        seen.push(opts.infoJsonPath)
+        attempts++
+        if (attempts === 1) throw new Error('transient network error')
+        return '/tmp/Downloads/video.mp4'
+      },
+      sleep: async () => {},
+    },
+  )
+  assert.deepEqual(seen, ['/tmp/cache.json', undefined], 'the retry must re-extract instead of replaying a stale cache')
+  assert.deepEqual(outcome.filepaths, ['/tmp/Downloads/video.mp4'])
+  assert.equal(outcome.errors.length, 0)
+})
+
+test('runItem deletes a one-shot probe file and never hands it to download', async () => {
+  const temp = path.join(os.tmpdir(), `herlink-one-shot-${process.pid}-${Date.now()}.json`)
+  fs.writeFileSync(temp, '{"title":"one-shot"}')
+  let seen: string | undefined = 'not-called'
+  const outcome = await runQueue(
+    [{url: 'https://example.com/one-shot'}],
+    {ytdlp: 'yt-dlp', outDir: '/tmp/Downloads', ffmpeg: {available: false}, choiceFor: () => choice},
+    {
+      probe: async () => ({info: info(), infoJsonPath: temp, cached: false}),
+      download: async (opts: DownloadArgs & {ytdlp: string}) => {
+        seen = opts.infoJsonPath
+        return '/tmp/Downloads/video.mp4'
+      },
+    },
+  )
+  assert.equal(seen, undefined)
+  const deadline = Date.now() + 1_000
+  while (fs.existsSync(temp) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(fs.existsSync(temp), false, 'a one-shot file must be cleaned up immediately')
+  assert.deepEqual(outcome.filepaths, ['/tmp/Downloads/video.mp4'])
+})
+
+test('runItem passes extra args to the probe so the cache key matches the download', async () => {
+  let probeExtra: unknown
+  const outcome = await runQueue(
+    [{url: 'https://example.com/extra'}],
+    {
+      ytdlp: 'yt-dlp',
+      outDir: '/tmp/Downloads',
+      ffmpeg: {available: false},
+      choiceFor: () => choice,
+      extraArgs: ['--proxy=http://127.0.0.1:8080'],
+    },
+    {
+      probe: async (_ytdlp, _url, _signal, _cookies, _noUpdate, extra) => {
+        probeExtra = extra
+        return {info: info(), infoJsonPath: '/tmp/cache.json', cached: true}
+      },
+      download: async () => '/tmp/Downloads/video.mp4',
+    },
+  )
+  assert.deepEqual(probeExtra, {
+    retries: undefined,
+    fragmentRetries: undefined,
+    retrySleep: undefined,
+    socketTimeout: undefined,
+    downloadArchive: undefined,
+    breakOnExisting: undefined,
+    extraArgs: ['--proxy=http://127.0.0.1:8080'],
+  })
+  assert.deepEqual(outcome.filepaths, ['/tmp/Downloads/video.mp4'])
+})
+
 test('runQueue processes items strictly in order, firing onItem per index (REQ-017)', async () => {
   const order: string[] = []
   const items: number[] = []

@@ -401,6 +401,12 @@ Retries are already hardened and are not flags: 10 fragment retries, 10 download
 1s backoff, a 30s socket timeout, and up to 3 fresh-extraction attempts with exponential backoff
 before herlink gives up on an item.
 
+The probe result is cached for one hour in `~/.cache/herlink/read`. A download replays that JSON
+with `--load-info-json` instead of extracting the same page again. The key includes the engine
+binary, cookies, and the extra arguments passed through `--arg`, so a proxy or impersonation
+change never reuses the wrong metadata. If a signed URL has expired, yt-dlp falls back to the
+page URL and re-extracts; deleting the cache directory is always safe.
+
 ### Themes
 
 The <kbd>/tema</kbd> command opens the three themes as a list — `Cálido` (warm charcoal),
