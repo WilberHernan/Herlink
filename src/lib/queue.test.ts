@@ -6,7 +6,7 @@ import {mock} from 'node:test'
 import test from 'node:test'
 import {createParallelQueue, runQueue, runScriptable} from './queue.js'
 import type {DoneInfo, ParallelQueue, ParallelQueueOptions, QueueDeps} from './queue.js'
-import type {DownloadArgs, DownloadChoice, VideoInfo} from './ytdlp.js'
+import type {DownloadArgs, DownloadChoice, PostprocessStage, VideoInfo} from './ytdlp.js'
 
 const choice: DownloadChoice = {label: '1080p · mp4', kind: 'video', args: ['-f', 'bv*+ba/b']}
 const playlistChoice: DownloadChoice = {
@@ -486,6 +486,7 @@ test('REQ-033: a playlist stays "downloading" until every entry is in, then tick
   // the FIRST entry and stayed there for the rest of the playlist — while it was
   // plainly still downloading.
   const processingAt: number[] = []
+  const stages: Array<PostprocessStage | undefined> = []
   let entriesDone = 0
 
   const outcome = await runQueue(
@@ -496,7 +497,10 @@ test('REQ-033: a playlist stays "downloading" until every entry is in, then tick
       ffmpeg: {available: false},
       choiceFor: () => playlistChoice,
       // record how many entries were already in at each processing tick
-      onProcessing: () => processingAt.push(entriesDone),
+      onProcessing: stage => {
+        processingAt.push(entriesDone)
+        stages.push(stage)
+      },
     },
     {
       probe: async () => ({
@@ -516,6 +520,7 @@ test('REQ-033: a playlist stays "downloading" until every entry is in, then tick
   assert.equal(outcome.filepaths.length, 5, 'and all five files were kept')
   // the only processing tick allowed is the one after the last entry landed
   assert.deepEqual(processingAt, [5], `no processing tick may fire before the last entry, saw ${JSON.stringify(processingAt)}`)
+  assert.deepEqual(stages, ['finalizing'], 'per-entry stages stay suppressed; the final tick is finalizing')
 })
 
 test('REQ-033: playlist progress reports the whole run, not the entry in flight', async () => {
@@ -1851,4 +1856,27 @@ test('parallelQueue: holding mid-run does not swallow the drain when the last it
 
   assert.equal(doneCalls, 1, 'held stops starting queued work, not reporting a finished run')
   assert.deepEqual(queue.currentOutcome().filepaths, ['/tmp/Downloads/a.mp4'])
+})
+
+test('runQueue propagates a post-processing stage from the download handler (2.5)', async () => {
+  const stages: Array<PostprocessStage | undefined> = []
+  const outcome = await runQueue(
+    [{url: 'https://example.com/v'}],
+    {
+      ytdlp: 'yt-dlp',
+      outDir: '/tmp/Downloads',
+      ffmpeg: {available: false},
+      choiceFor: () => choice,
+      onProcessing: stage => stages.push(stage),
+    },
+    {
+      probe: async () => ({info: info(), infoJsonPath: '/tmp/info.json'}),
+      download: async (_opts: DownloadArgs & {ytdlp: string}, handlers) => {
+        handlers.onProcessing('metadata')
+        return '/tmp/Downloads/video.mp4'
+      },
+    },
+  )
+  assert.deepEqual(stages, ['metadata'])
+  assert.deepEqual(outcome.filepaths, ['/tmp/Downloads/video.mp4'])
 })

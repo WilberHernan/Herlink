@@ -24,6 +24,7 @@ actually went wrong.
 ## Contents
 
 - [Project status](#project-status)
+- [Project guide](docs/PROJECT.md)
 - [Installation](#installation)
 - [Usage](#usage)
 - [Flags](#flags)
@@ -59,6 +60,9 @@ CI runs on every pull request and on every push to `main`: the full suite, the t
 the build, on Node 22, 24 and 26. `main` accepts changes only through a pull request whose three
 checks are green; force pushes and deletions are rejected. `npm run verify` runs the same three
 gates locally, so what passes on your machine is what passes in CI.
+
+New to the codebase? [docs/PROJECT.md](docs/PROJECT.md) is the map: architecture, state
+ownership, current phase and the next subphase.
 
 ---
 
@@ -455,6 +459,10 @@ is not an error.
   made. <kbd>p</kbd> pauses the queue without killing what is on screen; a restored paused item
   keeps its place across a restart, is never started behind your back, and <kbd>p</kbd> resumes
   it when you are ready.
+- **A progress line that says what it is doing.** While a download is being finished, the row
+  names the phase — merging audio and video, embedding metadata, embedding subtitles, moving the
+  file — instead of one generic "converting" label. The percentage keeps the finished stream's
+  bytes when the second one starts, so it never falls back to zero at the merge.
 - **A playlist strategy that matches the situation**, instead of one approach that breaks on
   large or unknown-count playlists.
 - **It manages yt-dlp for you.** Resolves `PATH` first, then its own copy, then downloads and

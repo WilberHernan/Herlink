@@ -750,15 +750,148 @@ export type DownloadProgress = {
 
 export type DownloadHandlers = {
   onProgress: (progress: DownloadProgress) => void
-  onProcessing: () => void
+  onProcessing: (stage?: PostprocessStage) => void
   /** Every absolute filepath printed by --print after_move:filepath (one per downloaded file). */
   onFile?: (filepath: string) => void
   /** Each cleaned ERROR: stderr line from a run that ended successfully (skipped playlist entries). */
   onSkip?: (message: string) => void
 }
 
+/** Named post-processing phases yt-dlp prints while it finishes a file. */
+export type PostprocessStage =
+  | 'merge'
+  | 'audio'
+  | 'metadata'
+  | 'thumbnail'
+  | 'subtitles'
+  | 'fixup'
+  | 'move'
+  | 'other'
+  | 'finalizing'
+
+/**
+ * Which stage a post-processing line belongs to. Ordered most specific first:
+ * `[Merger]` and friends identify the phase, while yt-dlp's own
+ * `[download] Destination:` line belongs to the download, not a stage.
+ */
+export function postprocessStage(line: string): PostprocessStage | undefined {
+  // Post-processing lines always start with their own marker. Anchoring the
+  // match keeps a filename that happens to contain `[Merger]` from turning a
+  // `[Metadata]` line (or a destination line) into the wrong stage.
+  if (line.startsWith('[Merger]')) return 'merge'
+  if (line.startsWith('[ExtractAudio]')) return 'audio'
+  if (line.startsWith('[Metadata]')) return 'metadata'
+  if (line.startsWith('[EmbedThumbnail]')) return 'thumbnail'
+  if (line.startsWith('[EmbedSubtitle]')) return 'subtitles'
+  if (line.startsWith('[Fixup')) return 'fixup'
+  if (line.startsWith('[MoveFiles]')) return 'move'
+  if (
+    line.startsWith('[SponsorBlock]') ||
+    line.startsWith('[ModifyChapters]') ||
+    line.startsWith('[VideoConvertor]') ||
+    line.startsWith('[ThumbnailsConvertor]') ||
+    line.startsWith('[SubtitlesConvertor]') ||
+    line.startsWith('[SplitChapters]')
+  ) {
+    return 'other'
+  }
+  return undefined
+}
+
 const PROGRESS_PREFIX = 'HERLINK|'
-const PROGRESS_TEMPLATE = `${PROGRESS_PREFIX}%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s`
+// format_id leads so a part rollover (a new format) is distinguishable from a
+// retry of the same format, which restarts the byte count from zero.
+const PROGRESS_TEMPLATE = `${PROGRESS_PREFIX}%(info.format_id)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s`
+
+/**
+ * Parser state for the stdout progress stream.
+ *
+ * `completedBytes` accumulates finished parts, `partDownloaded`/`partTotal`
+ * describe the part in flight, and `formatId` identifies that part. Keeping
+ * the three apart is what lets the aggregate survive a part rollover without
+ * ever going backwards.
+ */
+export type ProgressParserState = DownloadProgress & {
+  completedBytes: number
+  partDownloaded: number
+  partTotal: number
+  formatId?: string
+}
+
+export function createProgressState(totalParts = 1): ProgressParserState {
+  return {
+    downloadedBytes: 0,
+    part: 0,
+    totalParts,
+    completedBytes: 0,
+    partDownloaded: 0,
+    partTotal: 0,
+  }
+}
+
+/**
+ * Fold one `HERLINK|` tick into the parser state.
+ *
+ * A different format id means a new part: the previous part's LAST REPORTED
+ * bytes move to `completedBytes` (never its advertised total, which can be a
+ * guess) and the new part starts at its own reported count. A lower count
+ * under the same format is a retry/restart of the current part, so the part
+ * number does not advance. When the template has no format id, the old
+ * byte-drop heuristic stands, still carrying the reported bytes forward.
+ */
+export function parseProgressLine(
+  line: string,
+  state: ProgressParserState,
+): ProgressParserState | undefined {
+  if (!line.startsWith(PROGRESS_PREFIX)) return undefined
+  const [rawFormat, rawDownloaded, rawTotal, rawEstimate, rawSpeed, rawEta] = line
+    .slice(PROGRESS_PREFIX.length)
+    .split('|')
+  const downloaded = toNumber(rawDownloaded)
+  if (downloaded === undefined) return undefined
+  const formatId = rawFormat && rawFormat !== 'NA' && rawFormat !== 'None' ? rawFormat : undefined
+  const reportedTotal = toNumber(rawTotal) ?? toNumber(rawEstimate)
+  const speed = toNumber(rawSpeed) ?? state.speed
+  const eta = toNumber(rawEta) ?? state.eta
+
+  const formatChanged =
+    state.formatId !== undefined && formatId !== undefined && state.formatId !== formatId
+  const byteDrop = downloaded < state.partDownloaded
+  // Without a format id on one side, a byte drop is the only rollover signal
+  // left (the pre-format_id behaviour). With the same format it is a retry.
+  const rollover = formatChanged || ((state.formatId === undefined || formatId === undefined) && byteDrop)
+
+  if (rollover) {
+    const part = Math.min(state.part + 1, Math.max(0, state.totalParts - 1))
+    const completedBytes = state.completedBytes + state.partDownloaded
+    return {
+      downloadedBytes: completedBytes + downloaded,
+      totalBytes: reportedTotal !== undefined && reportedTotal > 0 ? completedBytes + reportedTotal : undefined,
+      speed,
+      eta,
+      part,
+      totalParts: state.totalParts,
+      completedBytes,
+      partDownloaded: downloaded,
+      partTotal: reportedTotal ?? 0,
+      formatId: formatId ?? state.formatId,
+    }
+  }
+
+  const partTotal = reportedTotal ?? state.partTotal
+  return {
+    downloadedBytes: state.completedBytes + downloaded,
+    totalBytes: partTotal > 0 ? state.completedBytes + partTotal : undefined,
+    speed,
+    eta,
+    part: state.part,
+    totalParts: state.totalParts,
+    completedBytes: state.completedBytes,
+    partDownloaded: downloaded,
+    partTotal,
+    formatId: formatId ?? state.formatId,
+  }
+}
 
 // every probe/download child tracked so process exit can kill ALL of them,
 // not just the last one (REQ-par-018) — closed children are removed from the
@@ -1056,21 +1189,16 @@ export function download(
 
     let stderr = ''
     let filepath = ''
-    let part = 0
-    let totalParts = 1
-    let lastDownloaded = 0
     // REQ-053: yt-dlp reports `%(progress.speed)s` and `%(progress.eta)s` as
     // NA on the ticks where it cannot compute them — the first ones, and again
-    // whenever the estimate is recomputed. toNumber maps NA to undefined, so
-    // passing that straight through made the field vanish for a single tick.
-    // The value was never gone, it just was not repeated, and the UI reads these
-    // as a centred line: a segment appearing and disappearing changes the
-    // line's width, so the whole row jumped sideways on alternate ticks.
-    // Latch the last reported value and only replace it when a new one arrives.
-    let lastSpeed: number | undefined
-    let lastEta: number | undefined
-    let completedBytes = 0
-    let currentPartTotal = 0
+    // whenever the estimate is recomputed. parseProgressLine latches the last
+    // reported value so a segment disappearing for one tick cannot change the
+    // width of the centred row and make it jump sideways.
+    //
+    // The byte accounting lives in the same parser: a part rollover must carry
+    // the finished part's reported bytes forward instead of restarting the
+    // aggregate at zero.
+    let progressState = createProgressState()
     let buffer = ''
     // C1: set on spawn 'error' so 'close' never masks the real cause (an aborted
     // signal or null exit code must not overwrite a genuine spawn failure)
@@ -1090,28 +1218,18 @@ export function download(
       for (const rawLine of lines) {
         const line = rawLine.trim()
         if (!line) continue
+        const stage = postprocessStage(line)
         if (line.startsWith(PROGRESS_PREFIX)) {
-          const [downloaded, total, totalEstimate, speed, eta] = line.slice(PROGRESS_PREFIX.length).split('|')
-          const downloadedBytes = toNumber(downloaded) ?? 0
-          const totalBytes = toNumber(total) ?? toNumber(totalEstimate)
-          if (downloadedBytes < lastDownloaded) {
-            // new part started — previous part finished, accumulate its total
-            completedBytes += currentPartTotal
-            part++
-          }
-          lastDownloaded = downloadedBytes
-          currentPartTotal = totalBytes ?? 0
-          const reportedSpeed = toNumber(speed)
-          if (reportedSpeed !== undefined) lastSpeed = reportedSpeed
-          const reportedEta = toNumber(eta)
-          if (reportedEta !== undefined) lastEta = reportedEta
+          const next = parseProgressLine(line, progressState)
+          if (!next) continue
+          progressState = next
           const prog: DownloadProgress = {
-            downloadedBytes: downloadedBytes + completedBytes,
-            totalBytes: totalBytes != null ? completedBytes + totalBytes : undefined,
-            speed: lastSpeed,
-            eta: lastEta,
-            part,
-            totalParts,
+            downloadedBytes: next.downloadedBytes,
+            totalBytes: next.totalBytes,
+            speed: next.speed,
+            eta: next.eta,
+            part: next.part,
+            totalParts: next.totalParts,
           }
           const now = Date.now()
           if (now - lastProgressTime >= 100) {
@@ -1138,13 +1256,15 @@ export function download(
           // "parte n/1" during merges. Count the ids ("137+251" → 2).
           const ids = (line.split('format(s):')[1] ?? '').trim()
           const count = ids.split('+').filter(Boolean).length
-          if (count > 0) totalParts = count
-        } else if (line.includes('[Merger]') || line.includes('[ExtractAudio]')) {
+          // Immutable update: the parser owns the counters, so the new total
+          // has to travel inside its state or a later tick would overwrite it.
+          if (count > 0) progressState = {...progressState, totalParts: count}
+        } else if (stage !== undefined) {
           const merging = /^\[Merger\] Merging formats into "(.+)"$/.exec(line)?.[1]
           const extracting = /^\[ExtractAudio\] Destination: (.+)$/.exec(line)?.[1]
           const target = merging ?? extracting
           if (target) destinations.push(target)
-          handlers.onProcessing()
+          handlers.onProcessing(stage)
         } else if (line.startsWith('[download] Destination: ')) {
           destinations.push(line.slice('[download] Destination: '.length))
         } else if (line.startsWith('[download] ')) {

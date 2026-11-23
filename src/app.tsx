@@ -84,6 +84,7 @@ import {
   type DownloadChoice,
   type DownloadProgress,
   type FfmpegStatus,
+  type PostprocessStage,
   type VideoInfo,
 } from './lib/ytdlp.js'
 
@@ -319,6 +320,8 @@ export type ItemState = {
   url: string
   title?: string
   progress?: DownloadProgress
+  /** Named post-processing phase, only while status is `processing`. */
+  stage?: PostprocessStage
   error?: string
 }
 
@@ -402,7 +405,8 @@ export function itemStateTransition(
   event:
     | ItemStateStatus
     | {type: 'progress'; progress: DownloadProgress}
-    | {type: 'title'; title: string},
+    | {type: 'title'; title: string}
+    | {type: 'stage'; stage: PostprocessStage},
 ): ItemState {
   if (typeof event === 'object') {
     if (event.type === 'progress') {
@@ -411,13 +415,20 @@ export function itemStateTransition(
       }
       return {...prev, progress: event.progress}
     }
+    if (event.type === 'stage') {
+      if (prev.status !== 'processing') {
+        throw new Error(`invalid itemStateTransition: stage event in status ${prev.status}`)
+      }
+      return {...prev, stage: event.stage}
+    }
     // title event: stash the probe title on the row
     return {...prev, title: event.title}
   }
   if (!VALID_TRANSITIONS[prev.status].includes(event)) {
     throw new Error(`invalid itemStateTransition: ${prev.status} → ${event}`)
   }
-  return {...prev, status: event}
+  // A stage belongs to `processing`; any other status owns no stage.
+  return event === 'processing' ? {...prev, status: event} : {...prev, status: event, stage: undefined}
 }
 
 /**
@@ -432,7 +443,7 @@ export function itemStateTransition(
  */
 export function applyItemState(
   prev: Map<string, ItemState>,
-  event: {itemId: string; status: ItemStateStatus},
+  event: {itemId: string; status: ItemStateStatus; stage?: PostprocessStage},
   opts: {current: boolean; takeUrl?: () => string | undefined},
 ): Map<string, ItemState> {
   if (!opts.current) return prev
@@ -442,7 +453,9 @@ export function applyItemState(
     if (url === undefined) return prev
     return new Map(prev).set(event.itemId, {status: event.status, url})
   }
-  return new Map(prev).set(event.itemId, itemStateTransition(row, event.status))
+  const next = itemStateTransition(row, event.status)
+  const staged = event.stage ? itemStateTransition(next, {type: 'stage', stage: event.stage}) : next
+  return new Map(prev).set(event.itemId, staged)
 }
 
 /** An init attempt was aborted by the user (ESC), not failed. */
@@ -682,8 +695,8 @@ export function pauseAction(held: boolean, pausedCount: number): PauseAction {
 
 // The words for a job's state live in lib/status.ts: the downloads screen and
 // the background tray must not invent two vocabularies for the same job.
-export {statusLabel} from './lib/status.js'
-import {statusLabel} from './lib/status.js'
+export {stageLabel, statusLabel} from './lib/status.js'
+import {stageLabel, statusLabel} from './lib/status.js'
 
 // Exported for its test: the hint rows are user-facing copy, and they drifted
 // once already (REQ-042). A render test cannot reach the picker without a full
@@ -1246,7 +1259,7 @@ function AppContent({
           sponsorblockMark,
           extraArgs,
           held: heldRef.current,
-          onItemState: (itemId, status) => {
+          onItemState: (itemId, status, stage) => {
             if (runGenRef.current !== gen) return
             const meta = failureMetaRef.current.get(itemId)
             const failureAction = failureRecordAction(status)
@@ -1282,7 +1295,7 @@ function AppContent({
             // itemId so choiceFor knows which row its picker belongs to
             if (status === 'picking') pickForRef.current = itemId
             setItems(prev =>
-              applyItemState(prev, {itemId, status}, {
+              applyItemState(prev, {itemId, status, stage}, {
                 current: runGenRef.current === gen,
                 takeUrl: () => pendingUrlsRef.current.shift(),
               }),
@@ -2429,7 +2442,9 @@ function AppContent({
                       </Box>
                       <Gap />
                       <Box justifyContent="center">
-                        <Text color={theme.muted}>{statusLabel(item.status)}</Text>
+                        <Text color={theme.muted}>
+                          {item.stage ? stageLabel(item.stage) : statusLabel(item.status)}
+                        </Text>
                       </Box>
                     </Box>
                   ) : PROGRESS_STATUSES.includes(item.status) ? (
