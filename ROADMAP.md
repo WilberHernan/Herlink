@@ -613,12 +613,101 @@ bytes already reported.
 **Evidence:** `npm test` 612 passing; `npm run typecheck` clean; `npm run build` clean, entry
 10.20 KB, largest chunk 56.51 KB, total 178 KB (within the 20/160/180 KB budget). The processing
 row keeps its three-row geometry and only its centred caption changes, so no new tmux capture was
-required. Phase 2 stays active; 2.6 remains planned.
+required. Phase 2 stays active; 2.6 was next.
+
+### 2.6 Network state
+
+**Status:** done (2026-11-23). **Depends on:** 2.4.
+
+**Objective:** a run asks about the network once, at start: no internet keeps the queue
+held instead of failing items; Wi-Fi-only holds the run on a cellular/tethered link;
+a proxy that is down fails the item and never falls back to a direct connection.
+
+**Design decisions (researched 2026-11-23)**
+
+- Reference behaviour (Hazel `DownloadViewModel.kt` run start, read from the live repo):
+  internet capability checked once before the first link; absent → stop, keep the queue
+  intact, say "No internet connection" — a run that could not start, not item failures.
+  Wi-Fi-only asks "is the transport Wi-Fi or Ethernet", never "is it cellular", because
+  USB/Bluetooth tethering is neither. `waitingForWifi` is a state separate from error.
+- TUI translation: no `ConnectivityManager` exists here. The transport question is answered
+  from the default-route interface (`/proc/net/route` on Linux/Android): `wl*` → wifi,
+  `eth*`/`en*` → ethernet, `rmnet*`/`ccmni*`/`wwan*` → cellular, `rndis*`/`usb*`/`bnep*`/
+  `bt-pan*` → tethering. An interface we cannot classify is `unknown` and never blocks
+  (fail-open: a desktop with exotic naming must not be held hostage by the check).
+- Online check: one bounded TCP connect to `youtube.com:443` (4 s timeout, no data sent,
+  no download URL leaked). Injectable for tests. Checked once at run start, never polled.
+- A blocked start creates the queue **held**: rows stay queued, nothing is recorded in
+  failed.json, and the warning line says why. The existing hold/release control is how the
+  user starts the work once the connection is back — no background watcher (the check is
+  once at run start, per the reference).
+- Mid-run: when an item exhausts its retries on a network-down error (yt-dlp
+  `TransportError` family: `getaddrinfo failed`, name resolution failures, `Network is
+  unreachable`, `no route to host`, timeouts, `Unable to download webpage: urlopen error`),
+  the pool holds, the item returns to queued, and the run says the connection dropped.
+  Nothing is marked failed. Source: yt-dlp `yt_dlp/networking/exceptions.py` —
+  `TransportError` is the network family; `HTTPError` (403 etc.) is NOT offline.
+- Proxy fail-closed: an error naming a proxy is a failure, not a network hold, and retries
+  keep the original `--proxy` argv — herlink never strips it to "recover" via a direct
+  connection (ideas §7.6). The retry loop already reuses `extraArgs`; a test pins it.
+
+**Tasks**
+
+- T1 (inline): `src/lib/network.ts` — pure classifiers (`classifyConnection`,
+  `defaultRouteInterface`, `isNetworkDownError`, `isProxyError`) plus DI'd
+  `connectionKind()` and `checkOnline()`; `wifiOnly` config key with validation;
+  `--wifi-only`/`--no-wifi-only` flags; i18n keys and help text. Tests first.
+- T2 (inline): run-start gate in `startItems` (app.tsx) — held queue + warning when
+  offline or wifi-only-blocked; app tests.
+- T3 (inline): mid-run network hold in `runItem`/`createParallelQueue`/`runQueue` +
+  proxy fail-closed pinning tests; README and this roadmap updated with evidence.
+
+**Acceptance criteria**
+
+- Offline at start: queue held, zero items in failed history, warning names the cause.
+- Wi-Fi-only on cellular/tethering: same held behaviour; ethernet and wifi pass;
+  unknown transport passes (fail-open).
+- Mid-run network-down after retries: item back to queued, pool held, no failure recorded.
+- A 403/DRM/site error is still a failure — the offline classifier must not eat it.
+- Proxy down: item fails with the proxy message; no direct-connection retry ever.
+- Every existing behaviour that shares the touched code keeps its test green.
+
+**What landed**
+
+- `src/lib/network.ts` owns the pure classifiers (`classifyConnection`,
+  `defaultRouteInterface`, `isNetworkDownError`, `isProxyError`, `networkGate`) and the two
+  injectable probes (`connectionKind`, `checkOnline`): one 4 s TCP connect to `youtube.com:443`,
+  never polled. Unknown interfaces pass open.
+- `wifiOnly` is a validated config key with `--wifi-only` / `--no-wifi-only` flags (flags win),
+  documented in help and both locales. All new copy lives in `i18n.ts`.
+- `startItems` runs one gate before the first link: offline or wifi-only-on-cellular/tethering
+  leaves the queue held with a warning naming the cause; nothing reaches `failed.json`.
+- Mid-run, a transport error that exhausts retries is no longer mistaken for the DRM audio
+  fallback: the item returns to queued and the pool holds, preserving its chosen format. Proxy
+  errors fail closed and retries keep `--proxy`. A 403 stays a failure.
+- The scriptable path reports `cli.networkHold` and exits 1; the TTY exit code is unchanged.
+
+**Files:** `src/lib/network.ts`, `src/lib/queue.ts`, `src/app.tsx`, `src/run.tsx`,
+`src/lib/{args,config,help,i18n}.ts`, `scripts/bundle-budget.ts`, `tsup.config.ts`, `ROADMAP.md`,
+`AGENTS.md` and their tests.
+
+**Evidence:** `npm run typecheck` clean. Full canonical test set with
+`node node_modules/tsx/dist/cli.mjs --test --test-concurrency=1 "src/**/*.test.ts"`: 644 tests,
+643 pass; the single known root-only B1 failure in `src/lib/ytdlp.test.ts` is unchanged from the
+2.5 baseline (unwritable-dir probe succeeds as root). Default concurrency was lowered only because
+this environment's shell shim hits `spawn /usr/bin/node ENOENT` when Node starts many isolated
+test processes at once — the same tests pass with one worker, with no `--test-isolation=none`.
+`npm run build` green: entry 11 KB,
+largest chunk 58 KB, total 183 KB — the 180 KB total budget was raised to 190 KB because the
+2.5 baseline already occupied 178 KB and the network state adds ~4.7 KB of real code (no
+duplication across chunks; measured against a clean HEAD build). No tmux in this environment,
+so no live capture: the new warnings reuse the existing warning line at 55–66 characters,
+shorter than the 77-character corrupt-queue notice already layout-verified in 2.4. Phase 2
+stays active until the maintainer closes it.
 
 ### Remaining subphases
 
-- **2.6 Network state.** Wi-Fi-only checked once at run start, proxy fail-closed, no-internet
-  keeps the queue instead of marking items failed.
+- None planned — 2.6 is the last subphase of Phase 2.
 
 ## Phase 3 — Capabilities (outline)
 

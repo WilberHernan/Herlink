@@ -31,6 +31,7 @@ import {
   type Locale,
 } from './lib/i18n.js'
 import {deleteDownload, formatDownloadRow, listDownloads, type DownloadFile} from './lib/downloads.js'
+import {checkOnline, connectionKind, networkGate, type ConnectionKind} from './lib/network.js'
 import {formatBytes, formatDuration, formatSpeed, shortenPath, truncate, wrapText} from './lib/format.js'
 import {
   aboutBlocks,
@@ -693,6 +694,34 @@ export function pauseAction(held: boolean, pausedCount: number): PauseAction {
   return pausedCount > 0 ? 'resume-paused' : 'hold'
 }
 
+/** Injectable so the gate can be tested without a network or /proc. */
+export type NetworkCheckDeps = {
+  connectionKind?: () => Promise<ConnectionKind>
+  checkOnline?: () => Promise<boolean>
+}
+
+/**
+ * The one question a run asks before its first link (2.6). The facts are read
+ * once, here — never polled and never re-checked per item. A blocked start is
+ * a held queue with a reason, not a run of failed items.
+ */
+export async function runStartNetworkState(
+  wifiOnly: boolean,
+  deps: NetworkCheckDeps = {},
+): Promise<{held: boolean; warning?: string}> {
+  const kind = await (deps.connectionKind ?? connectionKind)()
+  // the transport already answers when wifi-only is on a data link — spending
+  // the online timeout there would only delay a message we already have
+  const wifiBlocked = wifiOnly && (kind === 'cellular' || kind === 'tethering')
+  const online = wifiBlocked ? false : await (deps.checkOnline ?? checkOnline)()
+  const gate = networkGate(wifiOnly, kind, online)
+  if (!gate.blocked) return {held: false}
+  return {
+    held: true,
+    warning: gate.reason === 'offline' ? t('ui.networkOffline') : t('ui.networkWifiOnly'),
+  }
+}
+
 // The words for a job's state live in lib/status.ts: the downloads screen and
 // the background tray must not invent two vocabularies for the same job.
 export {stageLabel, statusLabel} from './lib/status.js'
@@ -742,6 +771,10 @@ type AppProps = {
   sponsorblockRemove?: string
   sponsorblockMark?: string
   extraArgs?: string[]
+  /** 2.6: --wifi-only > config.json > off. Undefined means off. */
+  wifiOnly?: boolean
+  /** 2.6: injectable probes, so a held run can be tested offline. */
+  networkCheck?: NetworkCheckDeps
   onOutcome: (outcome: Outcome) => void
 }
 
@@ -874,6 +907,8 @@ function AppContent({
   sponsorblockRemove,
   sponsorblockMark,
   extraArgs,
+  wifiOnly,
+  networkCheck,
   onOutcome,
   selectTheme,
   selectLanguage,
@@ -905,6 +940,8 @@ function AppContent({
   sponsorblockRemove?: string
   sponsorblockMark?: string
   extraArgs?: string[]
+  wifiOnly?: boolean
+  networkCheck?: NetworkCheckDeps
   onOutcome: (outcome: Outcome) => void
   selectTheme: (mode: ThemeMode) => void
   selectLanguage: (locale: Locale) => void
@@ -1223,6 +1260,15 @@ function AppContent({
         // with InitCancelled and the catch below restores the input. No flag to
         // inspect here: a finished init can no longer be "cancelled" at all.
         const init = await getInit().get()
+        const netState = await runStartNetworkState(wifiOnly ?? false, networkCheck)
+        if (netState.held) {
+          // 2.6: no link at start means a held queue, never a run of failures.
+          // The existing pause control is how the user starts it once back.
+          heldRef.current = true
+          setHeld(true)
+          if (queuePersistence) persist(() => queuePersistence.setHeld(true))
+          if (netState.warning) setWarning(netState.warning)
+        }
         const merged = pendingJoinRef.current.length > 0 ? dedupeUrls([...urls, ...pendingJoinRef.current]) : dedupeUrls(urls)
         pendingJoinRef.current = []
         const entries: QueueItem[] = [
@@ -1259,6 +1305,15 @@ function AppContent({
           sponsorblockMark,
           extraArgs,
           held: heldRef.current,
+          onNetworkHold: () => {
+            if (runGenRef.current !== gen) return
+            // the pool held itself; the UI must agree or the footer would keep
+            // offering "pause" while nothing can start
+            heldRef.current = true
+            setHeld(true)
+            if (queuePersistence) persist(() => queuePersistence.setHeld(true))
+            setWarning(t('ui.networkDropped'))
+          },
           onItemState: (itemId, status, stage) => {
             if (runGenRef.current !== gen) return
             const meta = failureMetaRef.current.get(itemId)
@@ -1417,7 +1472,7 @@ function AppContent({
         startingRef.current = false
       }
     },
-    [outDir, resume, cookies, cookiesFromBrowser, embedMetadata, subs, retries, fragmentRetries, retrySleep, socketTimeout, downloadArchive, breakOnExisting, sponsorblockRemove, sponsorblockMark, extraArgs, embedThumbnail, embedSubs, filenameTemplate, aria2c, getInit, onOutcome, persist, persistFailure, rememberQueued, queuePersistence, failurePersistence],
+    [outDir, resume, cookies, cookiesFromBrowser, embedMetadata, subs, retries, fragmentRetries, retrySleep, socketTimeout, downloadArchive, breakOnExisting, sponsorblockRemove, sponsorblockMark, extraArgs, embedThumbnail, embedSubs, filenameTemplate, aria2c, wifiOnly, networkCheck, getInit, onOutcome, persist, persistFailure, rememberQueued, queuePersistence, failurePersistence],
   )
 
 

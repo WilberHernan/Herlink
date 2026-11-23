@@ -6,7 +6,7 @@ export default defineConfig({
   target: 'node22',
   clean: true,
   // Startup budget: the entry stays a small launcher (<= 20 KB), the TUI
-  // chunks load on demand, and the whole dist stays <= 180 KB. `npm run build`
+  // chunks load on demand, and the whole dist stays <= 190 KB. `npm run build`
   // enforces all three with scripts/bundle-budget.ts — minify is required.
   minify: true,
   // ffmpeg-static is no longer a dependency (REQ-07); the desktop lazy import

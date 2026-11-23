@@ -65,6 +65,8 @@ export type CliArgs = {
   templates?: Templates
   /** REQ-031: set only by --show-config, for the CLI to print. */
   config?: HerlinkConfig
+  /** 2.6: --wifi-only > config.json > off. Undefined until both are consulted. */
+  wifiOnly?: boolean
 }
 
 // async on purpose: --file/--cookies need file reads at parse time (D1)
@@ -198,6 +200,10 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
       result.aria2c = true
     } else if (arg === '--no-aria2c') {
       result.aria2c = false
+    } else if (arg === '--wifi-only') {
+      result.wifiOnly = true
+    } else if (arg === '--no-wifi-only') {
+      result.wifiOnly = false
     } else if (arg === '--embed-thumbnail') {
       result.embedThumbnail = true
     } else if (arg === '--no-embed-thumbnail') {
@@ -347,6 +353,11 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
   // always wins and a broken config.json never blocks a fully-flagged run
   const config = preloadedConfig
   if ('error' in config) return {...result, error: config.error}
+  // 2.6: the flag wins over config.json, and neither one turns the gate on by
+  // default — a saved choice survives a restart without changing old configs
+  if (result.wifiOnly === undefined && config.config.wifiOnly !== undefined) {
+    result.wifiOnly = config.config.wifiOnly
+  }
   if (filenameTemplate === undefined && config.config.filenameTemplate !== undefined) {
     const parsed = validateFilenameTemplate(config.config.filenameTemplate)
     if ('error' in parsed) {

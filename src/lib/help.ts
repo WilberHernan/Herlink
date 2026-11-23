@@ -70,6 +70,9 @@ function SpanishHelp(categories: string): string {
                         en audio se guardan como archivo aparte y se te avisa
     --aria2c         descarga con aria2c (más rápido en archivos grandes).
                         OJO: sin barra de progreso en vivo, el avance aparece al final
+    --wifi-only      arranca solo con Wi-Fi o cable; con datos o tethering la cola
+                        queda en espera. Se revisa una vez al arrancar
+    --no-wifi-only   ignora la preferencia guardada para esta corrida
     --arg <opción>     pasa una opción extra a yt-dlp (repetible)
     --template <nombre> aplica un template de ~/.config/herlink/templates.json
     --list-templates   lista los templates disponibles y sale
@@ -152,6 +155,9 @@ function EnglishHelp(categories: string): string {
                         they are saved as a separate file and you are told
     --aria2c         download with aria2c (faster on large files).
                         NOTE: no live progress bar, progress appears at the end
+    --wifi-only      start only on Wi-Fi or wired; on cellular or tethering the queue
+                        waits. Checked once at run start
+    --no-wifi-only   ignore the saved preference for this run
     --arg <option>     pass an extra option to yt-dlp (repeatable)
     --template <name>  apply a template from ~/.config/herlink/templates.json
     --list-templates   list the available templates and exit

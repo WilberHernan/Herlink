@@ -926,6 +926,7 @@ type PqOverrides = Partial<{
   onAllDone: ParallelQueueOptions['onAllDone']
   onItemError: ParallelQueueOptions['onItemError']
   onItemChoice: ParallelQueueOptions['onItemChoice']
+  onNetworkHold: ParallelQueueOptions['onNetworkHold']
   held: boolean
   maxRetryAttempts: number
 }>
@@ -1879,4 +1880,197 @@ test('runQueue propagates a post-processing stage from the download handler (2.5
   )
   assert.deepEqual(stages, ['metadata'])
   assert.deepEqual(outcome.filepaths, ['/tmp/Downloads/video.mp4'])
+})
+
+// ── 2.6 network state: a dropped connection is unfinished work, not a failure ──
+
+test('runQueue: a network-down probe holds the run and never touches the next item', async () => {
+  const probed: string[] = []
+  const outcome = await runQueue(
+    [{url: 'https://a.example/v'}, {url: 'https://b.example/v'}],
+    {ytdlp: 'yt-dlp', outDir: '/tmp/Downloads', ffmpeg: {available: false}, choiceFor: () => choice},
+    {
+      probe: async (_ytdlp, url) => {
+        probed.push(url)
+        throw new Error('ERROR: Unable to download webpage: <urlopen error [Errno -3] Temporary failure in name resolution>')
+      },
+    },
+  )
+  assert.deepEqual(probed, ['https://a.example/v'], 'the second item must stay queued, not fail')
+  assert.deepEqual(outcome.errors, [], 'a dropped connection is not an item failure')
+  assert.equal(outcome.networkHold, true)
+  assert.equal(outcome.cancelled, false)
+})
+
+test('runQueue: retries exhausted on a network-down error hold instead of failing', async () => {
+  let attempts = 0
+  const outcome = await runQueue(
+    [{url: 'https://a.example/v'}],
+    {
+      ytdlp: 'yt-dlp',
+      outDir: '/tmp/Downloads',
+      ffmpeg: {available: false},
+      choiceFor: () => choice,
+      maxRetryAttempts: 2,
+    },
+    {
+      probe: async () => ({info: info(), infoJsonPath: '/tmp/info.json'}),
+      download: async () => {
+        attempts++
+        throw new Error('ERROR: unable to download video data: <urlopen error [Errno 101] Network is unreachable>')
+      },
+      sleep: async () => {},
+    },
+  )
+  assert.equal(attempts, 3, 'the first attempt plus two fresh-extraction retries')
+  assert.deepEqual(outcome.errors, [])
+  assert.equal(outcome.networkHold, true)
+})
+
+test('runQueue: a 403 after retries is still a failure — the offline classifier must not eat it', async () => {
+  const outcome = await runQueue(
+    [{url: 'https://a.example/v'}],
+    {
+      ytdlp: 'yt-dlp',
+      outDir: '/tmp/Downloads',
+      ffmpeg: {available: false},
+      choiceFor: () => choice,
+      maxRetryAttempts: 1,
+    },
+    {
+      probe: async () => ({info: info(), infoJsonPath: '/tmp/info.json'}),
+      download: async () => {
+        throw new Error('ERROR: Unable to download webpage: HTTP Error 403: Forbidden')
+      },
+      sleep: async () => {},
+    },
+  )
+  assert.equal(outcome.networkHold, undefined)
+  assert.ok(outcome.errors.length > 0, 'a site error is still recorded as a failure')
+  assert.match(outcome.errors.join(' '), /403/)
+})
+
+test('runQueue: a proxy failure fails closed — recorded, never held, never stripped', async () => {
+  const seenArgs: Array<string[] | undefined> = []
+  const outcome = await runQueue(
+    [{url: 'https://a.example/v'}],
+    {
+      ytdlp: 'yt-dlp',
+      outDir: '/tmp/Downloads',
+      ffmpeg: {available: false},
+      choiceFor: () => choice,
+      maxRetryAttempts: 1,
+      extraArgs: ['--proxy', 'http://127.0.0.1:8080'],
+    },
+    {
+      probe: async () => ({info: info(), infoJsonPath: '/tmp/info.json'}),
+      download: async opts => {
+        seenArgs.push(opts.extraArgs)
+        throw new Error('ERROR: Unable to download webpage: <urlopen error Tunnel connection failed: 502 Bad Gateway>')
+      },
+      sleep: async () => {},
+    },
+  )
+  assert.equal(outcome.networkHold, undefined, 'a down proxy is a failure, not a network hold')
+  assert.equal(outcome.errors.length, 1)
+  assert.match(outcome.errors[0] ?? '', /Tunnel connection failed/)
+  assert.equal(seenArgs.length, 2)
+  for (const args of seenArgs) {
+    assert.deepEqual(args, ['--proxy', 'http://127.0.0.1:8080'], 'every retry keeps the proxy — never a direct-connection fallback')
+  }
+})
+
+test('runQueue: a mid-playlist network cut holds with the entries already fetched', async () => {
+  const outcome = await runQueue(
+    [{url: 'https://a.example/playlist'}],
+    {ytdlp: 'yt-dlp', outDir: '/tmp/Downloads', ffmpeg: {available: false}, choiceFor: () => playlistChoice},
+    {
+      probe: async () => ({
+        info: {...info(), _type: 'playlist', playlist_count: 3},
+        infoJsonPath: '/tmp/info.json',
+      }),
+      download: async opts => {
+        if (opts.playlistIndex === 1) return '/tmp/Downloads/entry1.mp4'
+        throw new Error('ERROR: unable to download video data: getaddrinfo failed')
+      },
+      sleep: async () => {},
+    },
+  )
+  assert.deepEqual(outcome.filepaths, ['/tmp/Downloads/entry1.mp4'], 'what already landed is kept')
+  assert.deepEqual(outcome.errors, [], 'the cut is not a per-entry failure')
+  assert.equal(outcome.networkHold, true)
+})
+
+test('parallelQueue: a network-down item returns to queued and the pool holds itself', async () => {
+  let offline = true
+  let choiceCalls = 0
+  const states: string[] = []
+  let holds = 0
+  let done: DoneInfo | undefined
+  let drainCalls = 0
+  const queue = makeParallelQueue(
+    {
+      probe: async () => ({info: info(), infoJsonPath: '/tmp/info.json'}),
+      download: async () => {
+        if (offline) throw new Error('ERROR: unable to download video data: <urlopen error [Errno 101] Network is unreachable>')
+        return '/tmp/Downloads/video.mp4'
+      },
+      sleep: async () => {},
+    },
+    {
+      maxRetryAttempts: 1,
+      choiceFor: () => {
+        choiceCalls++
+        return pqChoice
+      },
+      onItemState: (_itemId, status) => states.push(status),
+      onNetworkHold: () => holds++,
+      onAllDone: outcome => {
+        drainCalls++
+        done = outcome
+      },
+    },
+  )
+  queue.start({url: 'https://a.example/v'})
+  await new Promise(resolve => setTimeout(resolve, 30))
+  assert.equal(holds, 1, 'the app hears the connection dropped')
+  assert.equal(queue.isHeld(), true)
+  assert.equal(states.includes('error'), false, 'nothing failed — the item is unfinished work')
+  assert.equal(states[states.length - 1], 'queued', 'the item went back to the queue')
+  assert.equal(drainCalls, 0, 'a held pool has not drained')
+  assert.deepEqual(queue.currentOutcome().errors, [])
+
+  // the connection is back and the user releases: the item finishes without
+  // being asked for its format a second time
+  offline = false
+  queue.release()
+  await new Promise(resolve => setTimeout(resolve, 30))
+  assert.equal(choiceCalls, 1, 'the requeued item reproduces its decision')
+  assert.equal(states[states.length - 1], 'done')
+  assert.deepEqual(done?.filepaths, ['/tmp/Downloads/video.mp4'])
+  assert.deepEqual(done?.errors, [])
+})
+
+test('parallelQueue: a 403 still lands as an error row, not a network hold', async () => {
+  const states: string[] = []
+  let holds = 0
+  const queue = makeParallelQueue(
+    {
+      probe: async () => ({info: info(), infoJsonPath: '/tmp/info.json'}),
+      download: async () => {
+        throw new Error('ERROR: Unable to download webpage: HTTP Error 403: Forbidden')
+      },
+      sleep: async () => {},
+    },
+    {
+      maxRetryAttempts: 1,
+      onItemState: (_itemId, status) => states.push(status),
+      onNetworkHold: () => holds++,
+    },
+  )
+  queue.start({url: 'https://a.example/v'})
+  await new Promise(resolve => setTimeout(resolve, 30))
+  assert.equal(holds, 0)
+  assert.equal(queue.isHeld(), false)
+  assert.equal(states[states.length - 1], 'error')
 })

@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import {t} from './i18n.js'
+import {isNetworkDownError} from './network.js'
 import {
   audioChoice,
   audioFallbackChoice,
@@ -44,8 +45,8 @@ export type QueueItem = {
   /** Persisted pause state. A paused item is skipped by pump, never dropped. */
   paused?: boolean
 }
-export type QueueOutcome = {filepaths: string[]; errors: string[]; cancelled: boolean}
-export type Outcome = {filepaths?: string[]; errors?: string[]; cancelled?: boolean}
+export type QueueOutcome = {filepaths: string[]; errors: string[]; cancelled: boolean; networkHold?: boolean}
+export type Outcome = {filepaths?: string[]; errors?: string[]; cancelled?: boolean; networkHold?: boolean}
 
 // DRM-style failures (permanent 403 on the video stream) fall back to
 // audio-only once — a fresh extraction cannot fix them (D-DRM)
@@ -134,7 +135,7 @@ export type QueueRunOptions = {
   onStatus?: (message: string) => void
 }
 
-export type ItemResult = {filepaths: string[]; errors: string[]; cancelled: boolean}
+export type ItemResult = {filepaths: string[]; errors: string[]; cancelled: boolean; networkHold?: boolean}
 
 /** Per-item callbacks threaded through runItem (D2): drivers bind their own
  * progress/processing/retry handlers — runQueue from opts, parallelQueue per
@@ -204,7 +205,11 @@ export async function runItem(
       cancelled = true
       return {filepaths, errors, cancelled}
     }
-    errors.push(error instanceof Error ? error.message : String(error))
+    const message = error instanceof Error ? error.message : String(error)
+    // 2.6: the first probe of an item after the connection drops is exactly
+    // this error. Nothing was recorded as failed — it is unfinished work.
+    if (isNetworkDownError(message)) return {filepaths, errors, cancelled, networkHold: true}
+    errors.push(message)
     return {filepaths, errors, cancelled}
   }
   if (signal?.aborted) {
@@ -313,8 +318,12 @@ export async function runItem(
             cancelled = true
             break
           }
+          const message = error instanceof Error ? error.message : String(error)
+          // 2.6: a cut is not a per-entry failure. What already landed is kept;
+          // the rest of the playlist stays in the queue for the next attempt.
+          if (isNetworkDownError(message)) return {filepaths, errors, cancelled, networkHold: true}
           // per-entry error isolation — remaining entries continue (REQ-019)
-          errors.push(error instanceof Error ? error.message : String(error))
+          errors.push(message)
           done++
         }
       }
@@ -346,7 +355,17 @@ export async function runItem(
           }
           return {filepaths, errors, cancelled}
         }
-        errors.push(error instanceof Error ? error.message : String(error))
+        const message = error instanceof Error ? error.message : String(error)
+        if (isNetworkDownError(message)) {
+          // the run was cut mid-playlist: keep every file already collected and
+          // let the driver requeue the item instead of recording a failure
+          filepaths.push(...allFiles)
+          for (const skippedMessage of skipped) {
+            if (!errors.includes(skippedMessage)) errors.push(skippedMessage)
+          }
+          return {filepaths, errors, cancelled, networkHold: true}
+        }
+        errors.push(message)
       }
       // preserve files even when the whole-playlist run rejects (e.g. last entry deleted
       // with no final filepath) — without this, a single removed video makes the run report 0 files
@@ -402,7 +421,12 @@ export async function runItem(
       return {filepaths, errors, cancelled}
     }
     const firstMessage = error instanceof Error ? error.message : String(error)
-    if (choice.kind === 'video' && AUDIO_FALLBACK_RE.test(firstMessage)) {
+    // 2.6: a transport error often reads "unable to download video data", which
+    // AUDIO_FALLBACK_RE also matches (it was written for 403/DRM). A dropped
+    // connection is NOT a permanent stream failure — never divert it into the
+    // audio fallback, or a recoverable cut gets recorded as two item failures.
+    // Let it reach the retry loop, where an exhausted transport error holds (2.6).
+    if (!isNetworkDownError(firstMessage) && choice.kind === 'video' && AUDIO_FALLBACK_RE.test(firstMessage)) {
       // MED-3: DRM is permanent on the FIRST failure too — a fresh extraction
       // cannot fix it, so skip the backoff/retry loop entirely and fall back
       // to audio-only right away (the retry-loop check below stays for the
@@ -472,7 +496,9 @@ export async function runItem(
           return {filepaths, errors, cancelled}
         }
         const message = retryError instanceof Error ? retryError.message : String(retryError)
-        if (choice.kind === 'video' && AUDIO_FALLBACK_RE.test(message)) {
+        // same priority on retries: keep a transport cut in the retry loop so it
+        // can hold the run, rather than turning it into an audio-fallback failure
+        if (!isNetworkDownError(message) && choice.kind === 'video' && AUDIO_FALLBACK_RE.test(message)) {
           // DRM is permanent — a fresh extraction cannot fix it, so stop
           // retrying and fall back to audio-only (D-DRM)
           drmMessage = message
@@ -504,7 +530,12 @@ export async function runItem(
       }
       return {filepaths, errors, cancelled}
     }
-    errors.push(lastError instanceof Error ? lastError.message : String(lastError))
+    const lastMessage = lastError instanceof Error ? lastError.message : String(lastError)
+    // 2.6: after the retries, a transport error means the connection is gone —
+    // hold the item, do not write a failure the user did not cause. Proxy
+    // failures are excluded inside isNetworkDownError (fail-closed).
+    if (isNetworkDownError(lastMessage)) return {filepaths, errors, cancelled, networkHold: true}
+    errors.push(lastMessage)
   }
   return {filepaths, errors, cancelled}
 }
@@ -523,6 +554,7 @@ export async function runQueue(
   const filepaths: string[] = []
   const errors: string[] = []
   let cancelled = false
+  let networkHold = false
 
   const hooks: ItemHooks = {
     onRetry: opts.onRetry,
@@ -544,9 +576,14 @@ export async function runQueue(
       cancelled = true
       break
     }
+    if (result.networkHold) {
+      // the remaining items are untouched work, not failures (2.6)
+      networkHold = true
+      break
+    }
   }
 
-  return {filepaths, errors, cancelled}
+  return {filepaths, errors, cancelled, ...(networkHold ? {networkHold: true} : {})}
 }
 
 // ── parallelQueue driver (D1/D3/D11) ────────────────────────────────────────
@@ -616,6 +653,8 @@ export type ParallelQueueOptions = {
   onProgress: (itemId: string, progress: DownloadProgress) => void
   /** Fires once when the pool drains — aggregation lands with T3b (REQ-par-004). */
   onAllDone: (done: DoneInfo) => void
+  /** 2.6: the connection dropped — the pool holds and the item goes back to queued. */
+  onNetworkHold?: () => void
   deps?: QueueDeps
 }
 
@@ -730,6 +769,9 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
           const result = await opts.choiceFor(info)
           if (result !== 'cancel') {
             opts.onItemState(entry.itemId, 'downloading')
+            // 2.6: keep the answer on the item too, so a network hold can
+            // requeue it without asking the same question again on release
+            entry.item.choice = result
             // the app persists the answer so a restart does not ask again
             opts.onItemChoice?.(entry.itemId, result)
           }
@@ -740,20 +782,35 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
       },
     }
     void (async () => {
+      let requeued = false
       try {
         const result = await runItem(entry.item, runOpts, entry.controller.signal, itemHooks(entry.itemId), opts.deps)
         outcome.filepaths.push(...result.filepaths)
         outcome.errors.push(...result.errors)
-        // a cancelled item (picker-ESC or abort) must NOT render as a successful
-        // 'done' ✓ — it produced nothing — nor as an 'error' ✗: it renders as a
-        // distinct terminal 'cancelled'. Only a clean download is 'done'.
-        const status: ItemStateStatus = result.cancelled
-          ? 'cancelled'
-          : result.errors.length > 0
-            ? 'error'
-            : 'done'
-        if (status === 'error') opts.onItemError?.(entry.itemId, result.errors[0] ?? '')
-        opts.onItemState(entry.itemId, status)
+        if (result.networkHold) {
+          // 2.6: a dropped connection is not an item failure. The work goes back
+          // to the head of the queue with a fresh signal, and the pool holds so
+          // no sibling starts while the link is down. Nothing reaches errors,
+          // so no failure is recorded and no ✗ is painted.
+          requeued = true
+          const controller = new AbortController()
+          queue.unshift({item: entry.item, itemId: entry.itemId, controller})
+          controllers.set(entry.itemId, controller)
+          held = true
+          opts.onItemState(entry.itemId, 'queued')
+          opts.onNetworkHold?.()
+        } else {
+          // a cancelled item (picker-ESC or abort) must NOT render as a successful
+          // 'done' ✓ — it produced nothing — nor as an 'error' ✗: it renders as a
+          // distinct terminal 'cancelled'. Only a clean download is 'done'.
+          const status: ItemStateStatus = result.cancelled
+            ? 'cancelled'
+            : result.errors.length > 0
+              ? 'error'
+              : 'done'
+          if (status === 'error') opts.onItemError?.(entry.itemId, result.errors[0] ?? '')
+          opts.onItemState(entry.itemId, status)
+        }
       } catch (error) {
         // runItem catches its own failures; this guards a rejecting choiceFor
         const message = error instanceof Error ? error.message : String(error)
@@ -762,7 +819,9 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
         opts.onItemState(entry.itemId, 'error')
       } finally {
         active.delete(entry.itemId)
-        controllers.delete(entry.itemId)
+        // a requeued item keeps its fresh controller — deleting it here would
+        // leave a queued row whose cancel button points at a dead signal
+        if (!requeued) controllers.delete(entry.itemId)
         pump()
       }
     })().catch(error => {
@@ -1012,5 +1071,9 @@ export async function runScriptable(
   )
   for (const filepath of outcome.filepaths) console.log(filepath)
   for (const error of outcome.errors) console.error(`herlink: ${error}`)
+  // a dropped connection is not a silent success: scriptable mode has no hold
+  // control to resume, so say why the run stopped and let the exit code tell
+  // the caller to retry (2.6)
+  if (outcome.networkHold) console.error(`herlink: ${t('cli.networkHold')}`)
   return outcome
 }

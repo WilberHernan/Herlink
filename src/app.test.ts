@@ -29,9 +29,11 @@ import {
   pausedItemIds,
   restoredQueueItems,
   pauseAction,
+  runStartNetworkState,
   usesCompactHeader,
   type ItemState,
 } from './app.js'
+import {setActiveLocale} from './lib/i18n.js'
 import type {DoneInfo, ItemStateStatus} from './lib/queue.js'
 import {matchCommands} from './lib/commands.js'
 import type {DownloadProgress, VideoInfo} from './lib/ytdlp.js'
@@ -1024,4 +1026,68 @@ test('stageLabel(locale): the post-processing stages (2.5)', () => {
   assert.equal(stageLabel('metadata', 'es'), 'incrustando metadatos…')
   assert.equal(stageLabel('merge', 'en'), 'merging audio and video…')
   assert.equal(stageLabel('finalizing', 'en'), 'finishing…')
+})
+
+// ── 2.6 network state: the run-start gate ───────────────────────────────────
+
+test('runStartNetworkState: no internet holds the run and says why (2.6)', async () => {
+  const state = await runStartNetworkState(false, {
+    connectionKind: async () => 'wifi',
+    checkOnline: async () => false,
+  })
+  assert.equal(state.held, true)
+  assert.match(state.warning ?? '', /Sin internet/)
+})
+
+test('runStartNetworkState: wifi-only holds on cellular without probing the internet (2.6)', async () => {
+  let probes = 0
+  const state = await runStartNetworkState(true, {
+    connectionKind: async () => 'cellular',
+    checkOnline: async () => {
+      probes++
+      return true
+    },
+  })
+  assert.equal(state.held, true)
+  assert.match(state.warning ?? '', /Wi-Fi/)
+  assert.equal(probes, 0, 'the transport answer already blocks — no probe needed')
+})
+
+test('runStartNetworkState: wifi-only holds on tethering too (2.6)', async () => {
+  const state = await runStartNetworkState(true, {
+    connectionKind: async () => 'tethering',
+    checkOnline: async () => true,
+  })
+  assert.equal(state.held, true)
+})
+
+test('runStartNetworkState: online wifi passes, and an unknown transport is never blocked (2.6)', async () => {
+  const wifi = await runStartNetworkState(true, {
+    connectionKind: async () => 'wifi',
+    checkOnline: async () => true,
+  })
+  assert.deepEqual(wifi, {held: false})
+  const unknown = await runStartNetworkState(true, {
+    connectionKind: async () => 'unknown',
+    checkOnline: async () => true,
+  })
+  assert.deepEqual(unknown, {held: false}, 'fail-open: an exotic interface must not hold a desktop hostage')
+  const cellularAllowed = await runStartNetworkState(false, {
+    connectionKind: async () => 'cellular',
+    checkOnline: async () => true,
+  })
+  assert.deepEqual(cellularAllowed, {held: false})
+})
+
+test('runStartNetworkState: the waiting sentence speaks the active locale (2.6)', async () => {
+  setActiveLocale('en')
+  try {
+    const state = await runStartNetworkState(false, {
+      connectionKind: async () => 'ethernet',
+      checkOnline: async () => false,
+    })
+    assert.match(state.warning ?? '', /No internet/)
+  } finally {
+    setActiveLocale('es')
+  }
 })
