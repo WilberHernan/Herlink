@@ -37,7 +37,8 @@ A change is finished only when all of this is true:
       test renderer cannot see them.
 - [ ] `git diff` contains only the intended change: no debug output, no
       temporary files, no unrequested refactors.
-- [ ] The commit is proposed with its message and file list, not written.
+- [ ] The commit is one coherent unit with a Conventional Commit message, written
+      only after the checks above were observed.
 
 ## Phased improvement plan (mandatory)
 
@@ -57,8 +58,9 @@ The plan lives in `ROADMAP.md`. Work proceeds one phase at a time.
   because the maintainer closed it.
 - Update the subphase status and evidence in `ROADMAP.md` in the same unit of
   work that completes it, and save the state to Engram (`herlink/roadmap`).
-- Commits are still proposed, never written. The maintainer decides when history
-  is written.
+- The agent writes commits and pushes advances on the feature branch (maintainer
+  authorization, 2026-11-23). Merging to `main`, PRs and releases remain the
+  maintainer's decisions.
 
 ## Research first
 
@@ -102,8 +104,9 @@ source.
 
 ## Commits
 
-The human decides when history is written. Work until a unit is coherent, then
-propose it.
+The maintainer authorized the agent to write commits and push advances
+(2026-11-23). Work until a unit is coherent, verify it, then commit it and push
+it to the feature branch. Always ship progress, never fragments.
 
 - English, Conventional Commits: `feat:`, `fix:`, `refactor:`, `test:`,
   `docs:`, `chore:`.
@@ -111,8 +114,8 @@ propose it.
   sentence without "and"; when a change is one unit (a file rewritten whole), one
   commit is the honest shape.
 - Batch while a unit is still moving. Do not commit each fix, test, and copy
-  tweak as they happen: commit when the unit is coherent, and say so instead of
-  committing on your own.
+  tweak as they happen: one coherent advance is one commit, and the report says
+  what shipped.
 - Every commit must compile and pass `npm test` on its own. A split that leaves
   intermediate commits broken is not a split, it is a bisect trap.
 - Do not split a change into fragments that cannot stand alone, and do not bundle
@@ -122,7 +125,12 @@ propose it.
   never narrates the session.
 - A diff above ~400 lines is a signal to ask whether to split, not to split
   automatically.
-- Do not commit, push, or open a PR on your own.
+- Verify before every push: `npm test`, `npm run typecheck` and `npm run build`
+  must pass on the exact state being pushed. Never push a red state to any
+  branch — a branch only receives work that compiles and passes.
+- Work on a feature branch, never directly on `main`. Push advances to the
+  feature branch; merging to `main` and opening PRs remain the maintainer's
+  decisions.
 
 Good:
 
