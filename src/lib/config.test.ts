@@ -75,3 +75,24 @@ test('loadConfig: an unknown theme is a typed error, and a valid one round-trips
     assert.deepEqual(await loadConfig(), {config: {theme: 'warm'}})
   })
 })
+
+test('loadConfig: wifiOnly round-trips as a boolean and a non-boolean is a typed error (2.6)', async () => {
+  await withTempHome(async () => {
+    fs.mkdirSync(path.dirname(configFilePath()), {recursive: true})
+    fs.writeFileSync(configFilePath(), JSON.stringify({wifiOnly: true}), 'utf8')
+    assert.deepEqual(await loadConfig(), {config: {wifiOnly: true}})
+
+    fs.writeFileSync(configFilePath(), JSON.stringify({wifiOnly: 'yes'}), 'utf8')
+    const bad = await loadConfig()
+    assert.ok('error' in bad)
+    assert.match(bad.error, /"wifiOnly"/)
+  })
+})
+
+test('saveConfig: wifiOnly merges without dropping the other keys (2.6)', async () => {
+  await withTempHome(async () => {
+    await saveConfig({language: 'en'})
+    await saveConfig({wifiOnly: true})
+    assert.deepEqual(await loadConfig(), {config: {language: 'en', wifiOnly: true}})
+  })
+})

@@ -602,3 +602,33 @@ test('the saved theme is the default, and --theme overrides it for one run', asy
     fs.rmSync(home, {recursive: true, force: true})
   }
 })
+
+test('--wifi-only / --no-wifi-only resolve over the saved config (2.6)', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
+  const prevHome = process.env.HOME
+  try {
+    const dir = path.join(home, '.config', 'herlink')
+    fs.mkdirSync(dir, {recursive: true})
+    process.env.HOME = home
+
+    // nothing saved, no flag: the gate stays off by default
+    const bare = await parseArgs(['https://a.example/v'])
+    assert.equal(bare.wifiOnly, undefined)
+
+    const on = await parseArgs(['--wifi-only', 'https://a.example/v'])
+    assert.equal(on.wifiOnly, true)
+    const off = await parseArgs(['--no-wifi-only', 'https://a.example/v'])
+    assert.equal(off.wifiOnly, false)
+
+    // the saved preference is the default; the flag wins for one run
+    fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({wifiOnly: true}), 'utf8')
+    const saved = await parseArgs(['https://a.example/v'])
+    assert.equal(saved.wifiOnly, true, 'a chosen wifi-only survives a restart')
+    const overridden = await parseArgs(['--no-wifi-only', 'https://a.example/v'])
+    assert.equal(overridden.wifiOnly, false, '--no-wifi-only wins for the run without being saved')
+  } finally {
+    if (prevHome === undefined) delete process.env.HOME
+    else process.env.HOME = prevHome
+    fs.rmSync(home, {recursive: true, force: true})
+  }
+})

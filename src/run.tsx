@@ -94,8 +94,10 @@ export async function run(args: CliArgs, retryMode: boolean): Promise<void> {
         },
       )
       if (wakelock) releaseWakeLock()
-      // runScriptable already printed filepaths (stdout) and errors (stderr)
-      process.exit(outcome.errors.length > 0 || outcome.cancelled ? 1 : 0)
+      // runScriptable already printed filepaths (stdout) and errors (stderr).
+      // A held network is not a successful run: no hold control exists here, so
+      // the caller must be told to retry (2.6).
+      process.exit(outcome.errors.length > 0 || outcome.cancelled || outcome.networkHold ? 1 : 0)
     } catch (error) {
       console.error(`herlink: ${error instanceof Error ? error.message : String(error)}`)
       process.exit(1)
@@ -187,6 +189,7 @@ export async function run(args: CliArgs, retryMode: boolean): Promise<void> {
       embedSubs={args.embedSubs}
       filenameTemplate={args.filenameTemplate}
       aria2c={args.aria2c}
+      wifiOnly={args.wifiOnly}
       onOutcome={result => (outcome = result)}
     />,
     // keep a copy of every frame so clicks can be hit-tested against it
@@ -241,6 +244,7 @@ export async function run(args: CliArgs, retryMode: boolean): Promise<void> {
             embedSubs={args.embedSubs}
             filenameTemplate={args.filenameTemplate}
             aria2c={args.aria2c}
+            wifiOnly={args.wifiOnly}
             onOutcome={result => (outcome = result)}
           />,
         )

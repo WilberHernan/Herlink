@@ -26,6 +26,8 @@ export type HerlinkConfig = {
    * default), so an existing config keeps behaving exactly as before.
    */
   language?: Locale
+  /** 2.6: hold the run on cellular/tethered links. Absent means off. */
+  wifiOnly?: boolean
   /**
    * Interface theme chosen in the palette. Absent means 'warm', the matte
    * charcoal palette herlink ships with; --theme still wins for a single run.
@@ -59,9 +61,12 @@ export async function loadConfig(): Promise<{config: HerlinkConfig} | {error: st
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return {error: t('config.notObject', {file})}
   }
-  const {filenameTemplate, cobalt, language, theme} = parsed as Record<string, unknown>
+  const {filenameTemplate, cobalt, language, theme, wifiOnly} = parsed as Record<string, unknown>
   if (filenameTemplate !== undefined && typeof filenameTemplate !== 'string') {
     return {error: t('config.filenameTemplateType', {file})}
+  }
+  if (wifiOnly !== undefined && typeof wifiOnly !== 'boolean') {
+    return {error: t('config.wifiOnlyType', {file})}
   }
   if (language !== undefined && !isLocale(language)) {
     return {error: t('config.languageType', {file})}
@@ -90,6 +95,7 @@ export async function loadConfig(): Promise<{config: HerlinkConfig} | {error: st
       ...(filenameTemplate === undefined ? {} : {filenameTemplate: filenameTemplate as string}),
       ...(language === undefined ? {} : {language: language as Locale}),
       ...(parsedTheme === undefined ? {} : {theme: parsedTheme}),
+      ...(wifiOnly === undefined ? {} : {wifiOnly: wifiOnly as boolean}),
       ...(parsedCobalt === undefined ? {} : {cobalt: parsedCobalt}),
     },
   }

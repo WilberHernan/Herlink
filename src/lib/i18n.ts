@@ -47,6 +47,9 @@ const es = {
   'ui.exitBusy': '{count} en curso — ^c otra vez para salir',
   'ui.queueSaveFailed': 'No se pudo guardar la cola; la descarga continúa.',
   'ui.failedSaveFailed': 'No se pudo guardar el historial de fallos.',
+  'ui.networkOffline': 'Sin internet — la cola espera; reanudala cuando vuelva la conexión',
+  'ui.networkWifiOnly': 'Solo Wi-Fi activo — conectate a Wi-Fi y reanudá la cola',
+  'ui.networkDropped': 'Se cortó la conexión — la cola espera; reanudala cuando vuelva',
   'ui.link': 'enlace',
 
   // ── panels and list screens ───────────────────────────────────────────────
@@ -187,6 +190,7 @@ const es = {
   'cli.noTty':
     'herlink: no hay terminal interactiva — agregá --best (video, mejor calidad) o --mp3 (solo audio) para ejecutar sin interfaz.',
   'cli.downloaded': '✓ descargado → {path}',
+  'cli.networkHold': 'Sin conexión — la descarga quedó en espera; reintentá cuando vuelva',
   'cli.defaultName': 'filenameTemplate\t(sin definir — se usa el nombre predeterminado)',
 
   // ── argument errors ───────────────────────────────────────────────────────
@@ -230,6 +234,7 @@ const es = {
   'config.cobaltTokenType': '{file}: "cobalt.token" debe ser un texto',
   'config.languageType': '{file}: "language" debe ser "es" o "en"',
   'config.themeType': '{file}: "theme" debe ser "warm", "light" o "dark"',
+  'config.wifiOnlyType': '{file}: "wifiOnly" debe ser true o false',
 
   // ── yt-dlp / download layer ───────────────────────────────────────────────
   'args.templatesInvalidJson': '{file} no es JSON válido ({reason})',
@@ -388,6 +393,9 @@ const en: Record<MessageKey, string> = {
   'ui.exitBusy': '{count} running — ^c again to quit',
   'ui.queueSaveFailed': 'Could not save the queue; the download continues.',
   'ui.failedSaveFailed': 'Could not save the failed history.',
+  'ui.networkOffline': 'No internet — the queue waits; resume it when the connection is back',
+  'ui.networkWifiOnly': 'Wi-Fi only is on — join a Wi-Fi network and resume the queue',
+  'ui.networkDropped': 'The connection dropped — the queue waits; resume it when it is back',
   'ui.link': 'link',
 
   'picker.ffmpegBroken':
@@ -521,6 +529,7 @@ const en: Record<MessageKey, string> = {
   'cli.noTty':
     'herlink: no interactive terminal — add --best (video, best quality) or --mp3 (audio only) to run without the interface.',
   'cli.downloaded': '✓ downloaded → {path}',
+  'cli.networkHold': 'Connection lost — the download was left waiting; retry when it is back',
   'cli.defaultName': 'filenameTemplate\t(not set — the default name is used)',
 
   'args.themeNeedsValue': '--theme needs a value: auto, light or dark',
@@ -562,6 +571,7 @@ const en: Record<MessageKey, string> = {
   'config.cobaltTokenType': '{file}: "cobalt.token" must be a string',
   'config.languageType': '{file}: "language" must be "es" or "en"',
   'config.themeType': '{file}: "theme" must be "warm", "light" or "dark"',
+  'config.wifiOnlyType': '{file}: "wifiOnly" must be true or false',
 
   'args.templatesInvalidJson': '{file} is not valid JSON ({reason})',
   'extra.templatesNotObject': '{file} must be an object shaped like {"name": ["--flag", "value"]}',
