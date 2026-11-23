@@ -7,3 +7,6 @@ dist/
 # local skill registry (not part of the repo)
 .atl/
 .opencode/
+
+# local CodeGraph index (machine-specific, rebuilt on each checkout)
+.codegraph/

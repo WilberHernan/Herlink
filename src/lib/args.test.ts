@@ -632,3 +632,30 @@ test('--wifi-only / --no-wifi-only resolve over the saved config (2.6)', async (
     fs.rmSync(home, {recursive: true, force: true})
   }
 })
+
+test('search mode joins positionals into a query and never treats them as urls (3.1)', async () => {
+  const parsed = await parseArgs(['gatos', 'en', 'piano'], {search: true})
+  assert.equal(parsed.error, undefined)
+  assert.equal(parsed.searchQuery, 'gatos en piano')
+  assert.deepEqual(parsed.urls, [])
+})
+
+test('search --limit parses both forms and validates 1..50 (3.1)', async () => {
+  const spaced = await parseArgs(['piano', '--limit', '5'], {search: true})
+  assert.equal(spaced.error, undefined)
+  assert.equal(spaced.searchLimit, 5)
+
+  const equals = await parseArgs(['--limit=3', 'piano'], {search: true})
+  assert.equal(equals.error, undefined)
+  assert.equal(equals.searchLimit, 3)
+
+  assert.match((await parseArgs(['piano', '--limit', '0'], {search: true})).error ?? '', /entre 1 y 50/)
+  assert.match((await parseArgs(['piano', '--limit', '51'], {search: true})).error ?? '', /entre 1 y 50/)
+  assert.match((await parseArgs(['piano', '--limit'], {search: true})).error ?? '', /necesita un valor/)
+})
+
+test('search with no query fails before any work, and --limit stays unknown outside search (3.1)', async () => {
+  const empty = await parseArgs(['   '], {search: true})
+  assert.match(empty.error ?? '', /búsqueda necesita un texto/)
+  assert.match((await parseArgs(['https://a.example/v', '--limit', '5'])).error ?? '', /Opción desconocida/)
+})

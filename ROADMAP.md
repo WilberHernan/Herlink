@@ -709,10 +709,72 @@ stays active until the maintainer closes it.
 
 - None planned — 2.6 is the last subphase of Phase 2.
 
-## Phase 3 — Capabilities (outline)
+## Phase 3 — Capabilities (active)
 
-- **3.1 Search.** `herlink search <query>` through `ytsearchN:`, feeding the same selection
-  and queue pipeline.
+Phase 3 advances one subphase at a time. 3.1 is implemented; 3.2 and later stay untouched
+until the maintainer closes 3.1 explicitly.
+
+### 3.1 Search — implemented
+
+**Status:** implementation complete and verified; ready for maintainer review. Phase 3 stays
+open — the maintainer closes 3.1 explicitly before 3.2 starts.
+
+**Design** (research first; sources in Engram `herlink/roadmap`):
+
+- yt-dlp's official README documents `ytsearch:` and the counted `N:` form
+  (`gvsearch2:python` downloads two videos). Herlink builds `ytsearchN:<query>` with
+  `--flat-playlist`, so the answer is a list of entries, not a downloaded video.
+- Picking a candidate turns it into a URL and calls the existing `startItems([url])` →
+  probe → format picker → queue path. There is no second download implementation.
+- yt-dlp's installation wiki lists ffmpeg as *highly recommended*, not required; herlink
+  already self-manages yt-dlp in `src/lib/engine.ts`. This subphase installs nothing and
+  never touches the download path.
+
+**Tasks**
+
+- T1 (inline): `searchVideos()` in `src/lib/ytdlp.ts` — flat extraction, entry parsing,
+  injectable spawn, bounded `--limit`; RED tests with a fake yt-dlp recording argv.
+- T2 (inline): `search` subcommand in `src/lib/args.ts`, `src/cli.tsx`, `src/run.tsx` —
+  query positionals, `--limit` (1..50), no URL rejection, lazy TUI loading.
+- T3 (inline): candidate screen in `src/app.tsx` reusing `ListScreen`/`ScrollableList`;
+  Enter feeds the chosen URL to `startItems`, Esc returns home; copy in `i18n.ts`.
+- T4 (inline): help, README, ROADMAP evidence, full verification, one commit + push.
+
+**Acceptance criteria**
+
+- `herlink search <query>` shows a candidate list and downloads nothing until a row is picked.
+- The chosen URL goes through the same probe and format picker as a pasted link.
+- `--limit` is validated (1..50, default 10); an empty query fails before any TUI work.
+- Every existing behaviour sharing the touched parser, i18n and screen helpers keeps its test.
+
+**What landed**
+
+- `searchVideos()` returns lightweight `{id, title, url, duration?, uploader?}` results,
+  accepts an `AbortSignal`, writes no cache, and skips unusable entries.
+- `herlink search <query> [--limit <n>]` parses positionals as a query, not URLs. In
+  scriptable mode every result follows the same `--best`/`--mp3` downloader with no picker.
+- The candidate screen is a list screen: j/k, arrows and Enter are owned by
+  `ScrollableList`; Enter calls `startItems([url])`; Esc aborts an in-flight query and returns
+  home. All copy lives in `i18n.ts` for both locales.
+
+**Files:** `src/lib/ytdlp.ts`, `src/lib/args.ts`, `src/lib/{help,i18n}.ts`, `src/cli.tsx`,
+`src/run.tsx`, `src/app.tsx`, `README.md`, `ROADMAP.md` and their tests.
+
+**Evidence** (2026-11-23, this container's process spawner is broken, so npm's scripts were
+replaced by their exact underlying commands; the same `node:test` files were compiled with
+`tsc` and run in-process with `node <test>.js` because `node --test` spawns children):
+
+- Typecheck: `node node_modules/typescript/bin/tsc --noEmit` clean.
+- Full suite: 43 test files, 653 tests — 652 pass, 1 known baseline failure
+  (`probe() falls back to ~/.cache/herlink … (B1)`, root-only, unchanged from 2.5). All nine
+  new 3.1 tests pass; no regression in the touched parser, i18n, help or screen helpers.
+- Build: `node node_modules/tsup/dist/cli-default.js` green (entry `dist/cli.js` 10.86 KB),
+  then `bundle-budget`: entry 11 KB, largest `app-*.js` 59 KB, total 188 KB — under the
+  20/160/190 KB budgets (2.6 was 183 KB; search adds ~5 KB of real code).
+- Real-terminal layout capture was NOT possible: `tmux` is not installed in this container.
+  The new screen reuses the existing `ListScreen`, so its positioning is the already-verified
+  list layout; a maintainer with tmux should still capture it once before closing the phase.
+
 - **3.2 Storage safety.** Free-space preflight, writable check, fallback directory, real-path
   reporting, FAT filename rules.
 - **3.3 Cookie identity.** Store and send the user agent alongside the jar; one access object

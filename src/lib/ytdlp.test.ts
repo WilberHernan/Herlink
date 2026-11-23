@@ -24,6 +24,9 @@ import {
   playlistOptions,
   postprocessStage,
   probe,
+  searchVideos,
+  searchArgs,
+  parseSearchEntries,
   createProgressState,
   parseProgressLine,
   type DownloadChoice,
@@ -3273,4 +3276,140 @@ test('download() surfaces post-processing stages to onProcessing (2.5)', async (
     fs.rmSync(bin, {recursive: true, force: true})
     fs.rmSync(outDir, {recursive: true, force: true})
   }
+})
+
+// 3.1: a fake yt-dlp records argv and prints a canned flat-playlist JSON.
+function fakeSearchBin(json: string, exitCode = 0): {bin: string; args: string; cleanup: () => void} {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-search-'))
+  const args = path.join(dir, 'args.txt')
+  const body =
+    '#!/bin/sh\n' +
+    'printf \'%s\\n\' "$@" > "$FAKE_ARGS_OUT"\n' +
+    `printf '%s' "$FAKE_SEARCH_JSON"\n` +
+    `printf '%s\\n' "$FAKE_SEARCH_ERR" >&2\n` +
+    `exit ${exitCode}\n`
+  fs.writeFileSync(path.join(dir, 'fake-ytdlp'), body, {mode: 0o755})
+  const prevArgs = process.env.FAKE_ARGS_OUT
+  const prevJson = process.env.FAKE_SEARCH_JSON
+  const prevErr = process.env.FAKE_SEARCH_ERR
+  process.env.FAKE_ARGS_OUT = args
+  process.env.FAKE_SEARCH_JSON = json
+  process.env.FAKE_SEARCH_ERR = ''
+  return {
+    bin: path.join(dir, 'fake-ytdlp'),
+    args,
+    cleanup: () => {
+      if (prevArgs === undefined) delete process.env.FAKE_ARGS_OUT
+      else process.env.FAKE_ARGS_OUT = prevArgs
+      if (prevJson === undefined) delete process.env.FAKE_SEARCH_JSON
+      else process.env.FAKE_SEARCH_JSON = prevJson
+      if (prevErr === undefined) delete process.env.FAKE_SEARCH_ERR
+      else process.env.FAKE_SEARCH_ERR = prevErr
+      fs.rmSync(dir, {recursive: true, force: true})
+    },
+  }
+}
+
+test('searchVideos() uses ytsearchN: with --flat-playlist and parses entries (3.1)', async () => {
+  const fake = fakeSearchBin(
+    JSON.stringify({
+      _type: 'playlist',
+      entries: [
+        {id: 'aaa', title: 'First', duration: 42, uploader: 'Chan'},
+        {id: 'bbb', title: 'Second', url: 'https://example.com/watch?v=bbb'},
+      ],
+    }),
+  )
+  try {
+    const results = await searchVideos(fake.bin, 'gatos en piano')
+    assert.deepEqual(results, [
+      {
+        id: 'aaa',
+        title: 'First',
+        url: 'https://www.youtube.com/watch?v=aaa',
+        duration: 42,
+        uploader: 'Chan',
+      },
+      {id: 'bbb', title: 'Second', url: 'https://example.com/watch?v=bbb'},
+    ])
+    const argv = fs.readFileSync(fake.args, 'utf8').trim().split('\n')
+    assert.ok(argv.includes('--flat-playlist'))
+    assert.ok(!argv.includes('--no-playlist'))
+    assert.equal(argv[argv.indexOf('--playlist-end') + 1], '10')
+    assert.equal(argv[argv.length - 1], 'ytsearch10:gatos en piano')
+  } finally {
+    fake.cleanup()
+  }
+})
+
+test('searchVideos() rejects an empty query before spawning (3.1)', async () => {
+  const fake = fakeSearchBin('{"entries":[]}')
+  try {
+    await assert.rejects(() => searchVideos(fake.bin, '   '))
+    assert.equal(fs.existsSync(fake.args), false)
+  } finally {
+    fake.cleanup()
+  }
+})
+
+test('searchVideos() honours a custom limit and skips unusable entries (3.1)', async () => {
+  const fake = fakeSearchBin(
+    JSON.stringify({entries: [{title: 'no id'}, {id: 'ok', title: 'Ok'}]}),
+  )
+  try {
+    const results = await searchVideos(fake.bin, 'piano', {limit: 3})
+    assert.equal(results.length, 1)
+    assert.equal(results[0].id, 'ok')
+    const argv = fs.readFileSync(fake.args, 'utf8').trim().split('\n')
+    assert.equal(argv[argv.indexOf('--playlist-end') + 1], '3')
+    assert.equal(argv[argv.length - 1], 'ytsearch3:piano')
+  } finally {
+    fake.cleanup()
+  }
+})
+
+test('searchVideos() reports a failed extraction with the query in context (3.1)', async () => {
+  const fake = fakeSearchBin('', 1)
+  try {
+    await assert.rejects(() => searchVideos(fake.bin, 'piano'))
+  } finally {
+    fake.cleanup()
+  }
+})
+
+test('searchArgs() builds ytsearchN with flat extraction and no --no-playlist (3.1)', () => {
+  const {argv, pseudoUrl} = searchArgs('gatos en piano', {limit: 5, noUpdate: true, extraArgs: ['--proxy', 'x']})
+  assert.equal(pseudoUrl, 'ytsearch5:gatos en piano')
+  assert.deepEqual(argv, [
+    '-J',
+    '--flat-playlist',
+    '--no-warnings',
+    '--playlist-end',
+    '5',
+    '--no-update',
+    '--proxy',
+    'x',
+    'ytsearch5:gatos en piano',
+  ])
+  assert.ok(!argv.includes('--no-playlist'))
+  assert.equal(searchArgs('piano').argv.at(-1), 'ytsearch10:piano')
+  assert.throws(() => searchArgs('   '), /búsqueda necesita un texto/)
+})
+
+test('parseSearchEntries() skips unusable entries and keeps the pipeline url (3.1)', () => {
+  const results = parseSearchEntries(
+    JSON.stringify({
+      entries: [
+        {id: 'aaa', title: 'First', duration: 42, channel: 'Chan'},
+        {id: 'bbb', title: 'Second', url: 'https://example.com/watch?v=bbb'},
+        {title: 'no id'},
+        null,
+      ],
+    }),
+  )
+  assert.deepEqual(results, [
+    {id: 'aaa', title: 'First', url: 'https://www.youtube.com/watch?v=aaa', duration: 42, uploader: 'Chan'},
+    {id: 'bbb', title: 'Second', url: 'https://example.com/watch?v=bbb'},
+  ])
+  assert.throws(() => parseSearchEntries('not json'), /No se pudo leer/)
 })

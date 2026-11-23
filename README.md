@@ -153,6 +153,25 @@ The main loop:
    <kbd>j</kbd>/<kbd>k</kbd> or <kbd>PgUp</kbd>/<kbd>PgDn</kbd>, and <kbd>o</kbd> opens the
    repository in your browser.
 
+#### Searching
+
+You do not need to know a URL:
+
+```sh
+herlink search "cats playing piano"
+herlink search "cats playing piano" --limit 5
+```
+
+Herlink asks yt-dlp for `ytsearchN:` results and shows a list of candidates
+(title, channel, duration). Move with <kbd>↑</kbd>/<kbd>↓</kbd> or <kbd>j</kbd>/<kbd>k</kbd>, press
+<kbd>↵</kbd> on the one you want and it follows the exact same probe → format picker → queue
+path as a pasted link — a search never downloads anything by itself. <kbd>Esc</kbd> returns
+home. `--limit` accepts 1..50 and defaults to 10. Search needs network access and does not
+install any dependency on its own.
+
+In scriptable mode (`--best` / `--mp3`), `search` sends every result straight to the downloader
+with no picker.
+
 #### Reading the size column
 
 **A size appears in the picker only when it is exact.** A format with no size

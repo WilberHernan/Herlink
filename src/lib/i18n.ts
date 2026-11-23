@@ -208,6 +208,7 @@ const es = {
   'args.noTemplates': 'no hay templates en {file}',
   'args.scriptableNeedsUrl': '--best/--mp3 necesitan una url o --file',
   'args.needsNumeric': '{flag} necesita un valor numérico',
+  'args.searchLimitRange': '--limit debe estar entre 1 y 50',
   'args.needsNonNegativeInt': '{flag} necesita un entero no negativo (se recibió “{value}”)',
   'args.retrySleepNeedsValue': '--retry-sleep necesita un valor (ej. 1 o fragment:exp=1:20)',
   'args.retrySleep': '--retry-sleep: valor inválido “{value}”',
@@ -324,6 +325,17 @@ const es = {
     'Con aria2c no hay barra de progreso en vivo: va más rápido, pero el avance aparece al final.',
   'ytdlp.cancelled': 'Descarga cancelada.',
   'ytdlp.noSpace': 'No hay espacio en el disco. Liberá espacio e intentá de nuevo.',
+
+  // ── Search (3.1) ──────────────────────────────────────────────────────────
+  'search.emptyQuery': 'La búsqueda necesita un texto. Ejemplo: herlink search "gatos en piano"',
+  'search.failed': 'No se pudo buscar «{query}».',
+  'search.unreadable': 'No se pudo leer la información que yt-dlp devolvió para la búsqueda.',
+  'search.loading': 'Buscando «{query}»…',
+  'search.noResults': 'Sin resultados para «{query}».',
+  'search.title': 'Resultados',
+  'search.hint': '↵ elige · j/k navega · esc volver',
+  'search.count': '{count} resultados',
+  'search.empty': 'Buscá con: herlink search "lo que quieras"',
 
   // ── Termux ────────────────────────────────────────────────────────────────
   'termux.ytdlpMissing': 'yt-dlp no está instalado. Instálalo con: pkg install python-yt-dlp',
@@ -546,6 +558,7 @@ const en: Record<MessageKey, string> = {
   'args.noTemplates': 'no templates in {file}',
   'args.scriptableNeedsUrl': '--best/--mp3 need a url or --file',
   'args.needsNumeric': '{flag} needs a numeric value',
+  'args.searchLimitRange': '--limit must be between 1 and 50',
   'args.needsNonNegativeInt': '{flag} needs a non-negative integer (got “{value}”)',
   'args.retrySleepNeedsValue': '--retry-sleep needs a value (e.g. 1 or fragment:exp=1:20)',
   'args.retrySleep': '--retry-sleep invalid value “{value}”',
@@ -661,6 +674,16 @@ const en: Record<MessageKey, string> = {
   'ytdlp.cancelled': 'Download canceled.',
   'ytdlp.noSpace': 'The disk is full. Free some space and try again.',
 
+  'search.emptyQuery': 'Search needs a query. Example: herlink search "cats playing piano"',
+  'search.failed': 'Could not search for "{query}".',
+  'search.unreadable': 'Could not read the information yt-dlp returned for the search.',
+  'search.loading': 'Searching for "{query}"…',
+  'search.noResults': 'No results for "{query}".',
+  'search.title': 'Results',
+  'search.hint': '↵ select · j/k navigate · esc back',
+  'search.count': '{count} results',
+  'search.empty': 'Search with: herlink search "anything you want"',
+
   'termux.ytdlpMissing': 'yt-dlp is not installed. Install it with: pkg install python-yt-dlp',
   'termux.ffmpegHint': 'ffmpeg not found. Install it with: pkg install ffmpeg',
   'termux.apiHint': 'The clipboard needs the Termux:API app. Install it with: pkg install termux-api',
@@ -751,7 +774,7 @@ export function localeName(locale: Locale): string {
   return t(locale === 'es' ? 'locale.nameEs' : 'locale.nameEn')
 }
 
-export type HintScreen = 'input' | 'picker' | 'downloads' | 'done' | 'history' | 'files' | 'background' | 'about'
+export type HintScreen = 'input' | 'picker' | 'downloads' | 'done' | 'search' | 'history' | 'files' | 'background' | 'about'
 
 /** Footer shortcut rows, translated. Keys (↵, esc, …) never change. */
 export function hints(locale: Locale = activeLocale): Record<HintScreen, Array<[string, string]>> {
@@ -774,6 +797,11 @@ export function hints(locale: Locale = activeLocale): Record<HintScreen, Array<[
     ],
     done: [
       ['↵', t('hint.back', undefined, locale)],
+      ['^c', t('hint.exit', undefined, locale)],
+    ],
+    search: [
+      ['↵', t('hint.use', undefined, locale)],
+      ['esc', t('hint.back', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
     ],
     history: [

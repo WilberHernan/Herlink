@@ -25,6 +25,7 @@ function SpanishHelp(categories: string): string {
 
   Uso
     $ herlink [url...]
+    $ herlink search <consulta> [--limit <n>]
     $ herlink retry
     $ herlink engine status
     $ herlink engine update [--channel stable|nightly|master]
@@ -33,11 +34,13 @@ function SpanishHelp(categories: string): string {
     $ herlink https://youtu.be/dQw4w9WgXcQ
     $ herlink https://x.com/user/status/123456
     $ herlink https://youtube.com/playlist?list=... --best
+    $ herlink search "gatos en piano" --limit 5
     $ herlink --file urls.txt
     $ herlink retry           (reintenta lo que falló)
     $ herlink                 (pide una url)
 
   Opciones
+    --limit <n>       cantidad de resultados de búsqueda (1..50, def. 10; solo con search)
     --lang <idioma>   idioma de la interfaz: es o en (def. el guardado, si no es)
     --theme <modo>    usa warm, light o dark en esta ejecución
     --best            descarga la mejor calidad sin interactividad (cada url)
@@ -110,6 +113,7 @@ function EnglishHelp(categories: string): string {
 
   Usage
     $ herlink [url...]
+    $ herlink search <query> [--limit <n>]
     $ herlink retry
     $ herlink engine status
     $ herlink engine update [--channel stable|nightly|master]
@@ -118,11 +122,13 @@ function EnglishHelp(categories: string): string {
     $ herlink https://youtu.be/dQw4w9WgXcQ
     $ herlink https://x.com/user/status/123456
     $ herlink https://youtube.com/playlist?list=... --best
+    $ herlink search "cats playing piano" --limit 5
     $ herlink --file urls.txt
     $ herlink retry           (retries what failed)
     $ herlink                 (asks for a url)
 
   Options
+    --limit <n>       number of search results (1..50, default 10; search only)
     --lang <language>  interface language: es or en (def. the saved one, else es)
     --theme <mode>    use warm, light or dark for this run
     --best            download the best quality without interaction (each url)
