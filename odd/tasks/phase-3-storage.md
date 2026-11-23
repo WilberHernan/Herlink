@@ -1,6 +1,6 @@
 # Phase 3.2 — Storage safety
 
-Branch: `feat/2.6-network-state` · Work unit: `af86e19` (base `bae51e4`) · Delivery: one work-unit commit plus this evidence record on the feature branch · Runner: `node node_modules/tsx/dist/cli.mjs --test --test-concurrency=1 "src/**/*.test.ts"` (file-by-file in this proot container; see L7/L9).
+Branch: `feat/2.6-network-state` · Work unit: `af86e19` (rebased as `e20e39a` on `main` via PR #7; base `bae51e4`, rebased as `17162dc`) · Delivery: one work-unit commit plus this evidence record on the feature branch, merged into `main` by rebase · Runner: `node node_modules/tsx/dist/cli.mjs --test --test-concurrency=1 "src/**/*.test.ts"` (file-by-file in this proot container; see L7/L9).
 
 ## Specs
 
@@ -40,4 +40,6 @@ L9 — Final verification (before commit): suite per file 670 tests; the only re
 
 L10 — Phase 3.2 is ready for the maintainer to close. 3.3 does not start without an explicit close. No PR, merge to `main` or release.
 
-L11 — Work unit `af86e19 feat: add storage safety preflight and FAT-safe filenames` committed on `feat/2.6-network-state` (12 files, 451 insertions, 18 deletions). Verification on that exact state: 670 tests / 669 pass / 1 known root-only B1 baseline failure; typecheck green; build green (entry 11 KB, largest chunk 60 KB, total 192 KB under the new 200 KB cap). No debug output or temp files in the diff. Risk: none.
+L11 — Work unit `af86e19 feat: add storage safety preflight and FAT-safe filenames` committed on `feat/2.6-network-state` and rebased as `e20e39a` when PR #7 merged into `main` (12 files, 451 insertions, 18 deletions). Verification on that exact state: 670 tests / 669 pass / 1 known root-only B1 baseline failure; typecheck green; build green (entry 11 KB, largest chunk 60 KB, total 192 KB under the new 200 KB cap). No debug output or temp files in the diff. Risk: none.
+
+L12 (maintainer decision, 2026-11-23): the maintainer asked to publish the accumulated work to `main` and required all three CI checks to pass first. `main` rejected a direct push through its ruleset, so PR #7 was opened from `feat/2.6-network-state`; Node 22.x, 24.x and 26.x all passed, and the PR was merged by rebase. The rebase rewrote the ten feature-branch hashes, so this evidence record now names both the original hash and the hash on `main`. CI on `main` also passed all three checks after the merge. Verification: 670 tests / 669 pass / 1 known root-only B1 baseline failure, typecheck and build unchanged (docs-only change).
