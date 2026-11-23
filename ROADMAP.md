@@ -736,13 +736,15 @@ open — the maintainer closes 3.1 explicitly before 3.2 starts.
   injectable spawn, bounded `--limit`; RED tests with a fake yt-dlp recording argv.
 - T2 (inline): `search` subcommand in `src/lib/args.ts`, `src/cli.tsx`, `src/run.tsx` —
   query positionals, `--limit` (1..50), no URL rejection, lazy TUI loading.
-- T3 (inline): candidate screen in `src/app.tsx` reusing `ListScreen`/`ScrollableList`;
-  Enter feeds the chosen URL to `startItems`, Esc returns home; copy in `i18n.ts`.
+- T3 (inline): inline search in `src/app.tsx` — `^g` turns the normal input into a search
+  bar, live debounced results under it, ↑/↓ navigate, ↵ feeds the chosen URL to `startItems`,
+  Esc leaves search mode; copy in `i18n.ts`.
 - T4 (inline): help, README, ROADMAP evidence, full verification, one commit + push.
 
 **Acceptance criteria**
 
-- `herlink search <query>` shows a candidate list and downloads nothing until a row is picked.
+- `herlink search <query>` and `^g` show live candidates inline; nothing is downloaded until a
+  row is picked.
 - The chosen URL goes through the same probe and format picker as a pasted link.
 - `--limit` is validated (1..50, default 10); an empty query fails before any TUI work.
 - Every existing behaviour sharing the touched parser, i18n and screen helpers keeps its test.
@@ -753,27 +755,34 @@ open — the maintainer closes 3.1 explicitly before 3.2 starts.
   accepts an `AbortSignal`, writes no cache, and skips unusable entries.
 - `herlink search <query> [--limit <n>]` parses positionals as a query, not URLs. In
   scriptable mode every result follows the same `--best`/`--mp3` downloader with no picker.
-- The candidate screen is a list screen: j/k, arrows and Enter are owned by
-  `ScrollableList`; Enter calls `startItems([url])`; Esc aborts an in-flight query and returns
-  home. All copy lives in `i18n.ts` for both locales.
+- The search bar is the normal input in a `^g`-toggled mode. Typing fires a 250 ms debounced
+  `searchVideos()` (min 2 chars, previous request aborted) and renders at most five
+  single-line hits in the reserved menu slot under the input, so the URL row and the footer
+  never move. ↑/↓ move the highlight, ↵ calls `startItems([url])`, Esc aborts the in-flight
+  query and restores the URL input. `herlink search <query>` opens the same UI prefilled.
+  All copy lives in `i18n.ts` for both locales.
 
 **Files:** `src/lib/ytdlp.ts`, `src/lib/args.ts`, `src/lib/{help,i18n}.ts`, `src/cli.tsx`,
-`src/run.tsx`, `src/app.tsx`, `README.md`, `ROADMAP.md` and their tests.
+`src/run.tsx`, `src/app.tsx`, `scripts/text-allowlist.txt`, `README.md`, `ROADMAP.md` and their
+tests.
 
-**Evidence** (2026-11-23, this container's process spawner is broken, so npm's scripts were
-replaced by their exact underlying commands; the same `node:test` files were compiled with
-`tsc` and run in-process with `node <test>.js` because `node --test` spawns children):
+**Evidence** (2026-11-23; this container's process spawner degrades under orphaned node/tsx/
+esbuild processes — clearing them restored the official commands, so the final run used the
+project runner directly with `--test-concurrency=1`):
 
 - Typecheck: `node node_modules/typescript/bin/tsc --noEmit` clean.
-- Full suite: 43 test files, 653 tests — 652 pass, 1 known baseline failure
+- Full suite: 43 test files, 658 tests — 657 pass, 1 known baseline failure
   (`probe() falls back to ~/.cache/herlink … (B1)`, root-only, unchanged from 2.5). All nine
-  new 3.1 tests pass; no regression in the touched parser, i18n, help or screen helpers.
-- Build: `node node_modules/tsup/dist/cli-default.js` green (entry `dist/cli.js` 10.86 KB),
-  then `bundle-budget`: entry 11 KB, largest `app-*.js` 59 KB, total 188 KB — under the
-  20/160/190 KB budgets (2.6 was 183 KB; search adds ~5 KB of real code).
+  earlier 3.1 tests plus five new ones (query threshold, subtle row cap/debounce, keyboard
+  contract, footer hints, inline-search copy) pass; no regression in the touched parser, i18n,
+  help or screen helpers.
+- Build: `npm run build` green (entry `dist/cli.js` 10.86 KB), then `bundle-budget`: entry 11 KB,
+  largest `app-*.js` 60 KB, total 189 KB — under the 20/160/190 KB budgets (2.6 was 183 KB;
+  search adds ~6 KB of real code).
 - Real-terminal layout capture was NOT possible: `tmux` is not installed in this container.
-  The new screen reuses the existing `ListScreen`, so its positioning is the already-verified
-  list layout; a maintainer with tmux should still capture it once before closing the phase.
+  The live results deploy into the same reserved 8-row slot the command palette uses, so the
+  input row and the footer stay put by construction; a maintainer with tmux should still
+  capture the search mode once before closing the phase.
 
 - **3.2 Storage safety.** Free-space preflight, writable check, fallback directory, real-path
   reporting, FAT filename rules.

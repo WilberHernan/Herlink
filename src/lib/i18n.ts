@@ -143,6 +143,7 @@ const es = {
 
   // ── footer shortcuts ──────────────────────────────────────────────────────
   'hint.download': 'descargar',
+  'hint.search': 'buscar',
   'hint.exit': 'salir',
   'hint.choose': 'elegir',
   'hint.select': 'elegir',
@@ -332,10 +333,10 @@ const es = {
   'search.unreadable': 'No se pudo leer la información que yt-dlp devolvió para la búsqueda.',
   'search.loading': 'Buscando «{query}»…',
   'search.noResults': 'Sin resultados para «{query}».',
-  'search.title': 'Resultados',
-  'search.hint': '↵ elige · j/k navega · esc volver',
-  'search.count': '{count} resultados',
-  'search.empty': 'Buscá con: herlink search "lo que quieras"',
+  'input.placeholder': 'https://youtube.com/watch?v=…',
+  'search.placeholder': 'Buscá un video…',
+  'search.typeMore': 'Escribí al menos 2 letras…',
+  'search.hint': '↵ elige · ↑↓ navega · esc volver',
 
   // ── Termux ────────────────────────────────────────────────────────────────
   'termux.ytdlpMissing': 'yt-dlp no está instalado. Instálalo con: pkg install python-yt-dlp',
@@ -497,6 +498,7 @@ const en: Record<MessageKey, string> = {
   'done.okSubMany': 'They are in:',
 
   'hint.download': 'download',
+  'hint.search': 'search',
   'hint.exit': 'quit',
   'hint.choose': 'choose',
   'hint.select': 'select',
@@ -679,10 +681,10 @@ const en: Record<MessageKey, string> = {
   'search.unreadable': 'Could not read the information yt-dlp returned for the search.',
   'search.loading': 'Searching for "{query}"…',
   'search.noResults': 'No results for "{query}".',
-  'search.title': 'Results',
-  'search.hint': '↵ select · j/k navigate · esc back',
-  'search.count': '{count} results',
-  'search.empty': 'Search with: herlink search "anything you want"',
+  'input.placeholder': 'https://youtube.com/watch?v=…',
+  'search.placeholder': 'Search for a video…',
+  'search.typeMore': 'Type at least 2 letters…',
+  'search.hint': '↵ select · ↑↓ navigate · esc back',
 
   'termux.ytdlpMissing': 'yt-dlp is not installed. Install it with: pkg install python-yt-dlp',
   'termux.ffmpegHint': 'ffmpeg not found. Install it with: pkg install ffmpeg',
@@ -781,6 +783,7 @@ export function hints(locale: Locale = activeLocale): Record<HintScreen, Array<[
   return {
     input: [
       ['↵', t('hint.download', undefined, locale)],
+      ['^g', t('hint.search', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
     ],
     picker: [
@@ -800,6 +803,7 @@ export function hints(locale: Locale = activeLocale): Record<HintScreen, Array<[
       ['^c', t('hint.exit', undefined, locale)],
     ],
     search: [
+      ['↑↓', t('hint.choose', undefined, locale)],
       ['↵', t('hint.use', undefined, locale)],
       ['esc', t('hint.back', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],

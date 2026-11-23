@@ -155,19 +155,23 @@ The main loop:
 
 #### Searching
 
-You do not need to know a URL:
+You do not need to know a URL. On the normal input screen press <kbd>Ctrl</kbd>+<kbd>g</kbd>:
+the same field turns into a search bar — nothing else about the interface changes. Type at
+least two characters and results appear live underneath it (title, channel, duration), at
+most five at a time. Move with <kbd>↑</kbd>/<kbd>↓</kbd>, press <kbd>↵</kbd> on the one you want
+and it follows the exact same probe → format picker → queue path as a pasted link — a search
+never downloads anything by itself. <kbd>Esc</kbd> leaves search mode and restores the URL
+input. Each keystroke cancels the previous query, so only the newest answer can show up.
+
+The command line opens the same inline search with the query already filled in:
 
 ```sh
 herlink search "cats playing piano"
 herlink search "cats playing piano" --limit 5
 ```
 
-Herlink asks yt-dlp for `ytsearchN:` results and shows a list of candidates
-(title, channel, duration). Move with <kbd>↑</kbd>/<kbd>↓</kbd> or <kbd>j</kbd>/<kbd>k</kbd>, press
-<kbd>↵</kbd> on the one you want and it follows the exact same probe → format picker → queue
-path as a pasted link — a search never downloads anything by itself. <kbd>Esc</kbd> returns
-home. `--limit` accepts 1..50 and defaults to 10. Search needs network access and does not
-install any dependency on its own.
+`--limit` accepts 1..50 and defaults to 10. Search needs network access and does not install
+any dependency on its own.
 
 In scriptable mode (`--best` / `--mp3`), `search` sends every result straight to the downloader
 with no picker.
