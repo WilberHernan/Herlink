@@ -68,53 +68,95 @@ ownership, current phase and the next subphase.
 
 ## Installation
 
-### Requirements
+Herlink is built from source. There is no binary to fetch and no package published under its
+name, so you clone the repository, compile it once, and put the `herlink` command on your PATH.
+It takes about a minute. The only system-wide change is a small symlink created by the last
+step; everything else lives in the folder you cloned and in herlink's own files.
 
-| Dependency | Required | Notes |
+### What you need
+
+| Dependency | Needed | Why |
 | --- | --- | --- |
-| Node.js ≥ 22 | Yes | For running herlink itself. CI covers 22, 24 and 26 |
-| yt-dlp | No | Herlink downloads and manages it for you |
-| ffmpeg | Recommended | Needed to merge streams, extract MP3, embed art/subs |
-| aria2c | Optional | Only with `--aria2c`. See [limitations](#limitations) |
+| Node.js 22 or newer | Yes | Runs herlink. CI checks 22, 24 and 26 |
+| git | Yes | Gets the source |
+| yt-dlp | Yes, in one form or another | Extracts and downloads; see below |
+| ffmpeg | Recommended | Joins separate video and audio streams, writes MP3, embeds art and subtitles |
+| aria2 | No | Only if you plan to use `--aria2c` |
 
-### Linux
+### Three steps
+
+On Linux:
 
 ```sh
 git clone https://github.com/WilberHernan/Herlink.git
-cd herlink
-npm install
-npm run build
-npm link          # puts `herlink` on your PATH
-```
-
-### Termux (Android)
-
-```sh
-pkg install nodejs
-git clone https://github.com/WilberHernan/Herlink.git
-cd herlink
+cd Herlink
 npm install
 npm run build
 npm link
 ```
 
-Then, optionally:
+On Termux, install the runtime first and then the same steps:
 
 ```sh
-pkg install python yt-dlp
-pkg install ffmpeg           # merging, MP3, thumbnails
-pkg install aria2            # only if you want --aria2c
+pkg install nodejs git
+git clone https://github.com/WilberHernan/Herlink.git
+cd Herlink
+npm install
+npm run build
+npm link
 ```
 
-**You do not need Python.** If no yt-dlp is on `PATH`, herlink downloads the standalone binary
-to `~/.herlink/bin/yt-dlp` and keeps it fresh.
+`npm install` fetches the two libraries herlink runs with, `ink` and `react`, plus the tools
+that compile it. `npm run build` turns the TypeScript into `dist/`. `npm link` is the step
+that makes `herlink` available as a command everywhere, which is what a global install would
+do. It has to come after the build: the linked command points at `dist/cli.js`.
 
-**ffmpeg is not optional for high quality.** Most sites serve video and audio as separate
-streams, and joining them is ffmpeg's job — MP3, cover art and subtitles need it too. The
-picker always lists every resolution it finds; if ffmpeg is missing or broken it says so
-above the list, and a download that needs a merge will fail until it is repaired. In
-non-interactive mode the same warning goes to stderr before the first download. A linking
-error on `ffmpeg -version` means the package is half-upgraded — `pkg upgrade` fixes it.
+Now check the result:
+
+```sh
+herlink --version
+herlink
+```
+
+The first line prints the version. The second opens the interface. Paste a link, press Enter,
+pick a format, and the file lands in `~/Downloads` — `~/storage/shared/Download/Downlink` on
+Termux. Press Ctrl+C to leave. That is the whole loop.
+
+### Where the other pieces come from
+
+Herlink does not carry yt-dlp or ffmpeg inside it. It watches over them instead.
+
+On Linux, when no yt-dlp is on PATH, herlink downloads the standalone binary from the
+official release, verifies its checksum and keeps it current under `~/.herlink/bin/yt-dlp`.
+You do not have to update it yourself.
+
+On Termux it does not, and this is worth knowing before you wonder. The standalone build is
+linked against glibc and cannot run on Android's bionic libc, so herlink refuses to download
+it and asks for the Python package instead:
+
+```sh
+pkg install python-yt-dlp
+```
+
+That is the only place Python enters the picture. It is a package-manager detail, not
+something you will ever invoke directly.
+
+ffmpeg is separate on both platforms and matters more than it looks. Most sites serve video
+and audio as two streams; joining them is ffmpeg's job, as are MP3, cover art and subtitles.
+The picker still lists every resolution it finds, but it warns you above the list when ffmpeg
+is missing, and a download that needs a merge will fail until the tool is repaired. On Termux:
+
+```sh
+pkg install ffmpeg
+```
+
+A linking error on `ffmpeg -version` means the package is half-upgraded; `pkg upgrade` repairs
+it. Install `aria2` as well only if you intend to use `--aria2c`. Nothing else is required.
+
+Herlink is beta software and says so plainly: the queue, the resume logic and the yt-dlp
+management are the oldest and most tested parts, while the newer switches are named in
+[project status](#project-status). The ambition is modest and worth stating without decoration:
+a link goes in, a file comes back, and when something breaks the tool tells you why.
 
 ---
 
