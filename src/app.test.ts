@@ -16,6 +16,11 @@ import {
   pickerWheelStep,
   resolveInitialOutDir,
   restoreAfterRejectedSubmit,
+  searchKeyAction,
+  searchQueryReady,
+  SEARCH_DEBOUNCE_MS,
+  SEARCH_INPUT_LIMIT,
+  visibleSearchResults,
   screenAfterPickerCancel,
   exitAction,
   finishScreen,
@@ -1090,4 +1095,61 @@ test('runStartNetworkState: the waiting sentence speaks the active locale (2.6)'
   } finally {
     setActiveLocale('es')
   }
+})
+
+// ── 3.1 search mode: the input itself is the search bar ──────────────────────
+
+test('search only runs for a query of two or more characters', () => {
+  assert.equal(searchQueryReady(''), false)
+  assert.equal(searchQueryReady(' '), false)
+  assert.equal(searchQueryReady('g'), false)
+  assert.equal(searchQueryReady(' g '), false)
+  assert.equal(searchQueryReady('ga'), true)
+  assert.equal(searchQueryReady('gatos en piano'), true)
+})
+
+test('live results stay subtle: at most a few rows, in arrival order', () => {
+  const hits = Array.from({length: 9}, (_, index) => ({
+    id: `id-${index}`,
+    title: `Video ${index}`,
+    url: `https://youtu.be/${index}`,
+  }))
+  assert.equal(SEARCH_INPUT_LIMIT, 5)
+  assert.deepEqual(
+    visibleSearchResults(hits).map(hit => hit.id),
+    ['id-0', 'id-1', 'id-2', 'id-3', 'id-4'],
+  )
+  assert.equal(visibleSearchResults(hits, 2).length, 2)
+  assert.equal(visibleSearchResults([]).length, 0)
+  // a short debounce keeps typing responsive without one request per keystroke
+  assert.ok(SEARCH_DEBOUNCE_MS > 0 && SEARCH_DEBOUNCE_MS <= 300)
+})
+
+test('search mode owns ^g, the arrows and ↵ without swallowing plain typing', () => {
+  const key = (over: Record<string, unknown>) => ({...over})
+  assert.equal(searchKeyAction(key({ctrl: true, input: 'g'}), false), 'toggle')
+  assert.equal(searchKeyAction(key({escape: true}), false), 'close')
+  // arrows only navigate when there is something to move the cursor over
+  assert.equal(searchKeyAction(key({upArrow: true}), false), undefined)
+  assert.equal(searchKeyAction(key({downArrow: true}), false), undefined)
+  assert.equal(searchKeyAction(key({upArrow: true}), true), 'up')
+  assert.equal(searchKeyAction(key({downArrow: true}), true), 'down')
+  // ↵ is consumed even with no hits, so the query never reaches the URL handler
+  assert.equal(searchKeyAction(key({return: true}), false), 'pick')
+  assert.equal(searchKeyAction(key({input: 'a'}), true), undefined)
+  assert.equal(searchKeyAction(key({ctrl: true, input: 'c'}), true), undefined)
+})
+
+test('the input footer advertises search, and the search footer advertises the arrows', () => {
+  const input = HINTS.input
+  assert.ok(input.some(([key]) => key === '^g'), `input must advertise ^g, got ${JSON.stringify(input)}`)
+  assert.ok(
+    input.some(([, label]) => label === 'buscar'),
+    `the ^g label must say buscar, got ${JSON.stringify(input)}`,
+  )
+  const search = (HINTS as unknown as Record<string, Array<[string, string]>>).search
+  assert.deepEqual(
+    search.map(([key]) => key),
+    ['↑↓', '↵', 'esc', '^c'],
+  )
 })

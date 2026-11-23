@@ -110,6 +110,18 @@ test('hints() translates the labels but never the keys', () => {
   ])
 })
 
+test('the inline search bar has copy in both locales', () => {
+  const es = MESSAGES.es
+  const en = MESSAGES.en
+  for (const key of ['search.placeholder', 'search.typeMore', 'hint.search'] as const) {
+    assert.ok(es[key], `es.${key} must be defined`)
+    assert.ok(en[key], `en.${key} must be defined`)
+    assert.notEqual(es[key], en[key], `${key} must be translated, not copied`)
+  }
+  assert.match(es['search.placeholder'], /video/i)
+  assert.match(en['search.placeholder'], /video/i)
+})
+
 test('localeName names the language in the active locale', () => {
   const previous = getActiveLocale()
   try {

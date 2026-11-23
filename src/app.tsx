@@ -195,7 +195,7 @@ export const logoIsCompact = (termRows: number): boolean => termRows < LOGO_MIN_
  * only when the room it costs leaves enough lines for the content.
  */
 export const isListScreen = (screen: Screen): boolean =>
-  screen === 'search' || screen === 'history' || screen === 'files' || screen === 'background' || screen === 'about'
+  screen === 'history' || screen === 'files' || screen === 'background' || screen === 'about'
 
 /**
  * Below this height a list screen drops the rose. The full layout needs the
@@ -223,6 +223,42 @@ export const formatSearchRow = (result: SearchResult, width: number): string => 
     .filter(Boolean)
     .join(' · ')
   return truncate(meta ? `${title} · ${meta}` : title, width)
+}
+
+// 3.1: the input doubles as a search bar. A handful of rows under it keeps the
+// home screen quiet instead of turning a query into another full-screen page.
+export const SEARCH_INPUT_LIMIT = 5
+export const SEARCH_DEBOUNCE_MS = 250
+const SEARCH_MIN_QUERY = 2
+
+export const searchQueryReady = (query: string): boolean => query.trim().length >= SEARCH_MIN_QUERY
+
+export const visibleSearchResults = (
+  results: SearchResult[],
+  limit = SEARCH_INPUT_LIMIT,
+): SearchResult[] => results.slice(0, limit)
+
+export type SearchKey = {
+  ctrl?: boolean
+  input?: string
+  upArrow?: boolean
+  downArrow?: boolean
+  return?: boolean
+  escape?: boolean
+}
+
+export type SearchKeyAction = 'toggle' | 'close' | 'up' | 'down' | 'pick'
+
+/** Pure keyboard contract, so the keys that own the input are pinned by tests. */
+export const searchKeyAction = (key: SearchKey, hasResults: boolean): SearchKeyAction | undefined => {
+  if (key.ctrl && key.input === 'g') return 'toggle'
+  if (key.escape) return 'close'
+  if (key.upArrow && hasResults) return 'up'
+  if (key.downArrow && hasResults) return 'down'
+  // ↵ is consumed even with no hits: falling through would submit the query
+  // as a URL and show "not a link" over the search results.
+  if (key.return) return 'pick'
+  return undefined
 }
 
 // C9/C10/C11: the compact per-item progress line — percentage, downloaded/total
@@ -327,7 +363,7 @@ export function resolveInitialOutDir(outDirOverride: string | undefined, homeDir
 
 /** Screen model replacing the phase enum (D4) — 'error' is gone: failures are
  * per-item rows in done (REQ-par-016). */
-export type Screen = 'input' | 'picker' | 'downloads' | 'done' | 'search' | 'history' | 'files' | 'background' | 'about'
+export type Screen = 'input' | 'picker' | 'downloads' | 'done' | 'history' | 'files' | 'background' | 'about'
 
 /** One row of the downloads screen, keyed by itemId in insertion order (D5). */
 export type ItemState = {
@@ -970,11 +1006,9 @@ function AppContent({
   const {exit} = useApp()
   const {columns: termCols, rows: termRows} = useWindowSize()
   const [screen, setScreen] = useState<Screen>(
-    initialSearch
-      ? 'search'
-      : initialUrls?.length || (initialQueue?.items.length ?? 0) > 0
-        ? 'downloads'
-        : 'input',
+    initialUrls?.length || (initialQueue?.items.length ?? 0) > 0
+      ? 'downloads'
+      : 'input',
   )
   // one row per link, keyed by itemId in insertion order (D5)
   const [items, setItems] = useState<Map<string, ItemState>>(new Map())
@@ -984,7 +1018,11 @@ function AppContent({
   // `items` minus this set is the current run; this set alone is /fondo.
   const [detachedIds, setDetachedIds] = useState<ReadonlySet<string>>(() => new Set<string>())
   const [doneInfo, setDoneInfo] = useState<DoneInfo>()
-  const [urlInput, setUrlInput] = useState('')
+  // 3.1: the same input turns into a search bar with ^g. While it is in that
+  // mode the value is a query, not a URL, and live results sit under the field.
+  const [searchMode, setSearchMode] = useState(Boolean(initialSearch))
+  const [urlInput, setUrlInput] = useState(initialSearch?.query ?? '')
+  const [searchIndex, setSearchIndex] = useState(0)
   // slash palette: cursor inside the match list, cursor inside a list screen,
   // and the listing captured when the files screen opened
   const [commandIndex, setCommandIndex] = useState(0)
@@ -1071,9 +1109,8 @@ function AppContent({
   // initialUrls are submitted exactly once; on Termux the async outDir
   // resolution recreates startItems and would otherwise re-enqueue them
   const initialSubmittedRef = useRef(false)
-  // 3.1: a search is a query, not a queue — one execution per mount, even if
-  // the async outDir resolution recreates the callbacks underneath us.
-  const searchStartedRef = useRef(false)
+  // 3.1: a live search cancels the previous request on every keystroke. The ref
+  // holds the in-flight controller so Esc and a fresh query can both stop it.
   const searchAbortRef = useRef<AbortController | undefined>(undefined)
   const highlightRef = useRef(0) // choice under the cursor, for the ↵ hint click
   const submittedRef = useRef<string[]>([])
@@ -1121,8 +1158,9 @@ function AppContent({
   const progressBarWidth = Math.max(10, Math.min(20, Math.round(columns * 0.18)))
   const downloadTitleMax = Math.max(16, boxWidth - progressBarWidth - 6)
 
-  // a leading slash opens the palette below the input
-  const commandMenuOpen = isCommandQuery(urlInput)
+  // a leading slash opens the palette below the input — except in search mode,
+  // where the field is a query and slash is an ordinary character in it
+  const commandMenuOpen = !searchMode && isCommandQuery(urlInput)
   // The theme command reports the live mode, so removing the footer hint does
   // not hide which palette is active.
   const commandMatches = matchCommands(urlInput, language).map(command => {
@@ -1559,37 +1597,56 @@ function AppContent({
     void startItems(initialUrls ?? [], resumed, {preserveWarning: true})
   }, [initialUrls, startItems])
 
-  // 3.1: `herlink search <query>` runs once, off the render path, before the
-  // candidate list can be shown. The selection is NOT enqueued here: Enter on
-  // a row hands its URL to startItems, i.e. the exact same probe → format
-  // picker → queue path a pasted link takes.
+  // 3.1: search runs from the input itself, on a short debounce, so a query
+  // shows hits while it is typed instead of waiting for Enter. Every new query
+  // aborts the previous request: a slower, older answer can never overwrite a
+  // newer one. Nothing is queued here — picking a row hands its URL to
+  // startItems, the exact probe → picker → queue path a pasted link takes.
   useEffect(() => {
-    if (!initialSearch || searchStartedRef.current) return
-    searchStartedRef.current = true
+    if (!searchMode) {
+      searchAbortRef.current?.abort()
+      return
+    }
+    const query = urlInput.trim()
+    if (!searchQueryReady(query)) {
+      searchAbortRef.current?.abort()
+      setSearchResults([])
+      setSearchError(undefined)
+      setSearchLoading(false)
+      return
+    }
     const controller = new AbortController()
     searchAbortRef.current = controller
-    ;(async () => {
-      try {
-        const init = await getInit().get()
-        if (controller.signal.aborted) return
-        const hits = await searchVideos(init.ytdlp, initialSearch.query, {
-          limit: initialSearch.limit,
-          noUpdate: init.noUpdate,
-          extraArgs,
-          signal: controller.signal,
-        })
-        if (controller.signal.aborted) return
-        setSearchResults(hits)
-        setListIndex(0)
-      } catch (error) {
-        if (controller.signal.aborted) return
-        setSearchError(error instanceof Error ? error.message : String(error))
-      } finally {
-        if (!controller.signal.aborted) setSearchLoading(false)
-      }
-    })()
-    return () => controller.abort()
-  }, [initialSearch, getInit, extraArgs])
+    setSearchLoading(true)
+    setSearchError(undefined)
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          const init = await getInit().get()
+          if (controller.signal.aborted) return
+          const hits = await searchVideos(init.ytdlp, query, {
+            limit: initialSearch?.limit,
+            noUpdate: init.noUpdate,
+            extraArgs,
+            signal: controller.signal,
+          })
+          if (controller.signal.aborted) return
+          setSearchResults(visibleSearchResults(hits))
+          setSearchIndex(0)
+        } catch (error) {
+          if (controller.signal.aborted) return
+          setSearchError(error instanceof Error ? error.message : String(error))
+          setSearchResults([])
+        } finally {
+          if (!controller.signal.aborted) setSearchLoading(false)
+        }
+      })()
+    }, SEARCH_DEBOUNCE_MS)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [searchMode, urlInput, getInit, extraArgs, initialSearch?.limit])
 
   // early exit mid-run still reports the partial outcome (REQ-par-019); a
   // finished run already reported via onAllDone, so queueRef is undefined here
@@ -1875,7 +1932,71 @@ function AppContent({
     setRepoNotice(result.ok ? undefined : result.reason)
   }
 
+  /** Enter or leave search mode; either way no stale query or request survives. */
+  const toggleSearchMode = () => {
+    searchAbortRef.current?.abort()
+    setSearchMode(on => !on)
+    setUrlInput('')
+    setSearchResults([])
+    setSearchError(undefined)
+    setSearchLoading(false)
+    setSearchIndex(0)
+    setWarning(undefined)
+  }
+
+  /** A picked row is just a URL entering the normal pipeline. */
+  const pickSearchResult = (result: SearchResult) => {
+    searchAbortRef.current?.abort()
+    setSearchMode(false)
+    setUrlInput('')
+    setSearchResults([])
+    setSearchError(undefined)
+    setSearchLoading(false)
+    void startItems([result.url])
+  }
+
   const handleInputKey = (_input: string, key: Key): boolean => {
+    // Search mode owns the arrow keys and ↵ while it has hits: the arrows move
+    // the highlight instead of recalling URL history, and ↵ picks a result
+    // instead of trying to download the query text as a URL (TextInput otherwise
+    // handles all three before our onSubmit/onTab).
+    if (searchMode) {
+      const action = searchKeyAction(
+        {
+          ctrl: key.ctrl,
+          input: _input,
+          upArrow: key.upArrow,
+          downArrow: key.downArrow,
+          return: key.return,
+          escape: key.escape,
+        },
+        searchResults.length > 0,
+      )
+      if (action === 'toggle') {
+        toggleSearchMode()
+        return true
+      }
+      if (action === 'close') {
+        toggleSearchMode()
+        return true
+      }
+      if (action === 'up' || action === 'down') {
+        setSearchIndex(index => nextCommandIndex(index, action === 'up' ? -1 : 1, searchResults.length))
+        return true
+      }
+      if (action === 'pick') {
+        const result = searchResults[searchIndex]
+        if (result) pickSearchResult(result)
+        return true
+      }
+      return false
+    }
+    // ^g from the plain URL input opens search. It is not a signal, not tmux's
+    // prefix, and no readline key already claims it.
+    if (key.ctrl && _input === 'g') {
+      toggleSearchMode()
+      return true
+    }
     if (!commandMenuOpen) return false
     // Inside a submenu the arrows move through the options, Enter picks one and
     // Esc steps back to the command list instead of closing the palette.
@@ -1955,13 +2076,11 @@ function AppContent({
           return
         }
         if (
-          screen === 'search' ||
           screen === 'history' ||
           screen === 'files' ||
           screen === 'background' ||
           screen === 'about'
         ) {
-          if (screen === 'search') searchAbortRef.current?.abort()
           if (screen === 'background') sweepBackground()
           setScreen('input')
           setRepoNotice(undefined)
@@ -2100,7 +2219,7 @@ function AppContent({
         ['esc', t('hint.cancel', undefined, language)],
       ]
     : footerHints({
-        screen,
+        screen: searchMode ? 'search' : screen,
         locale: language,
         palette: screen === 'input' && commandMenuOpen ? (paletteMenu ? 'menu' : 'list') : 'closed',
         historyCount: history.length,
@@ -2146,11 +2265,6 @@ function AppContent({
           setDeleteNotice(undefined)
         }
       }
-      if (screen === 'search')
-        return () => {
-          searchAbortRef.current?.abort()
-          setScreen('input')
-        }
       if (screen === 'history' || screen === 'files') return () => setScreen('input')
       if (screen === 'background')
         return () => {
@@ -2221,6 +2335,11 @@ function AppContent({
           if (command) runCommand(command)
           return
         }
+        if (searchMode) {
+          const result = searchResults[searchIndex]
+          if (result) pickSearchResult(result)
+          return
+        }
         handleUrlSubmit(urlInput)
       },
     })
@@ -2233,6 +2352,15 @@ function AppContent({
         for (const command of commandMatches) {
           clickTargets.push({match: command.name, action: () => runCommand(command)})
         }
+      }
+    }
+    if (searchMode) {
+      // Clicking a search row takes the same path as ↵ on the highlighted one.
+      for (const result of searchResults) {
+        clickTargets.push({
+          match: formatSearchRow(result, boxWidth - 3),
+          action: () => pickSearchResult(result),
+        })
       }
     }
   }
@@ -2380,7 +2508,7 @@ function AppContent({
 
       {screen === 'input' && (
         <Box flexDirection="column" alignItems="center">
-          <UnderlineInput width={boxWidth} button={t('hint.download')}>
+          <UnderlineInput width={boxWidth} button={t(searchMode ? 'hint.search' : 'hint.download')}>
             <TextInput
               value={urlInput}
               onChange={value => {
@@ -2389,11 +2517,11 @@ function AppContent({
                 if (paletteMenu) setPaletteMenu(undefined)
                 setUrlInput(value)
               }}
-              onSubmit={handleUrlSubmit}
-              placeholder="https://youtube.com/watch?v=…"
+              onSubmit={searchMode ? () => {} : handleUrlSubmit}
+              placeholder={t(searchMode ? 'search.placeholder' : 'input.placeholder')}
               width={boxWidth - underlineButtonWidth() - 3}
               history={history}
-              submitOnPaste={isProbablyUrl}
+              submitOnPaste={searchMode ? undefined : isProbablyUrl}
               onTab={() => {
                 if (commandMenuOpen) return commandMatches[activeCommandIndex]?.name
                 return clipboardOffered ? clipboardUrl : undefined
@@ -2622,34 +2750,6 @@ function AppContent({
         />
       )}
 
-      {screen === 'search' && (
-        <ListScreen
-          title={t('search.title')}
-          subtitle={searchLoading ? t('search.loading', {query: initialSearch?.query ?? ''}) : t('search.count', {count: searchResults.length})}
-          items={searchResults.map((result, index) => ({
-            key: result.id,
-            value: index,
-            label: formatSearchRow(result, listWidth - 2),
-          }))}
-          selectedIndex={listIndex}
-          onActiveIndexChange={setListIndex}
-          onSelect={item => {
-            const result = searchResults[item.value]
-            if (result) void startItems([result.url])
-          }}
-          emptyText={
-            searchLoading
-              ? t('search.loading', {query: initialSearch?.query ?? ''})
-              : searchError
-                ? searchError
-                : t('search.noResults', {query: initialSearch?.query ?? ''})
-          }
-          termRows={termRows}
-          width={listWidth}
-          compactHeader={usesCompactHeader(screen, termRows)}
-        />
-      )}
-
       {screen === 'history' && (
         <ListScreen
           title={t('ui.historyTitle')}
@@ -2712,13 +2812,43 @@ function AppContent({
               before the footer, with one line of air above and below: rows
               touching the input read as part of the URL, rows touching the
               footer read as shortcuts. */}
-          {screen === 'input' && commandMenuOpen ? (
+          {screen === 'input' && (commandMenuOpen || searchMode) ? (
             <Box flexDirection="column" height={COMMAND_SLOT_ROWS} width={columns} alignItems="center" flexShrink={0}>
               <Gap lines={1} />
-              {paletteMenu ? (
-                <ChoiceMenu choices={paletteChoices} selectedIndex={activeChoiceIndex} width={boxWidth} />
+              {commandMenuOpen ? (
+                paletteMenu ? (
+                  <ChoiceMenu choices={paletteChoices} selectedIndex={activeChoiceIndex} width={boxWidth} />
+                ) : (
+                  <CommandMenu commands={commandMatches} selectedIndex={activeCommandIndex} width={boxWidth} />
+                )
               ) : (
-                <CommandMenu commands={commandMatches} selectedIndex={activeCommandIndex} width={boxWidth} />
+                <Box flexDirection="column" width={boxWidth} alignItems="center">
+                  {searchLoading && searchResults.length === 0 ? (
+                    <Text color={theme.muted}>{t('search.loading', {query: urlInput.trim()})}</Text>
+                  ) : searchError ? (
+                    <Text color={theme.warning}>{searchError}</Text>
+                  ) : searchResults.length > 0 ? (
+                    <>
+                      {searchResults.map((result, index) => (
+                        <Text
+                          key={result.id}
+                          color={index === searchIndex ? theme.accent : theme.muted}
+                          dimColor={index !== searchIndex}
+                        >
+                          {index === searchIndex ? '▸ ' : '  '}
+                          {formatSearchRow(result, boxWidth - 3)}
+                        </Text>
+                      ))}
+                      <Text color={theme.muted}>{t('search.hint')}</Text>
+                    </>
+                  ) : (
+                    <Text color={theme.muted}>
+                      {searchQueryReady(urlInput)
+                        ? t('search.noResults', {query: urlInput.trim()})
+                        : t('search.typeMore')}
+                    </Text>
+                  )}
+                </Box>
               )}
               <Gap lines={1} />
             </Box>

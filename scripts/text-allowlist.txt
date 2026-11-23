@@ -1,7 +1,6 @@
 # Hardcoded user-facing strings the text gate must let through.
 # Format: file<TAB>literal<TAB>reason (literal `*` covers the whole file).
 # Every entry needs a reason; one that stops matching is reported as stale.
-src/app.tsx	https://youtube.com/watch?v=…	example URL shown in the input placeholder, not interface copy
 src/lib/platforms.ts	*	platform names are proper nouns and stay untranslated
 src/lib/queue-store.ts	queue store	internal error label for lock contention, never rendered
 src/lib/failed.ts	failed store	internal error label for lock contention, never rendered
