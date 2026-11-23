@@ -712,7 +712,8 @@ stays active until the maintainer closes it.
 ## Phase 3 — Capabilities (active)
 
 Phase 3 advances one subphase at a time. The maintainer authorized continuing after 3.1 on
-2026-11-23; 3.2 is implemented. Later subphases stay untouched until 3.2 is closed explicitly.
+2026-11-23, closed 3.2 on the same day, and authorized 3.3 right after. Later subphases stay
+untouched until 3.3 is closed explicitly.
 
 ### 3.1 Search — implemented
 
@@ -788,10 +789,10 @@ project runner directly with `--test-concurrency=1`):
   (the binary cannot exec on this ARM container). With yt-dlp on PATH, `ensureYtDlp()` returns
   it directly and search works; no source change was needed.
 
-### 3.2 Storage safety — implemented
+### 3.2 Storage safety — closed
 
-**Status:** implementation complete and verified; ready for maintainer review. 3.3 does not
-start until the maintainer closes 3.2 explicitly.
+**Status:** closed by the maintainer on 2026-11-23. Published to `main` through PR #7 and PR #8,
+with Node 22, 24 and 26 green on both pull requests and on the pushes to `main`.
 
 **Design** (research first; sources in Engram `herlink/roadmap`):
 
@@ -819,8 +820,46 @@ steps. README updated. Node's default multi-file test concurrency is unstable in
 container (`spawn ENOENT`), so verification runs file by file. Risk: none (no persisted format,
 security, public API, concurrency, CI or deploy change; the bundle cap is a local build guard).
 
-- **3.3 Cookie identity.** Store and send the user agent alongside the jar; one access object
-  for probe and download.
+### 3.3 Cookie identity — implemented
+
+**Status:** implementation complete and verified; ready for maintainer review. 3.4 does not
+start until the maintainer closes 3.3 explicitly.
+
+**Design** (research first; yt-dlp primary sources):
+
+| Concern | Decision |
+| --- | --- |
+| One identity | A cookie jar and the User-Agent it was exported with travel in one `Access` object (`{cookies?, cookiesFromBrowser?, userAgent?}`), consumed by both `probe()` and `download()` so the two calls cannot diverge. |
+| Why the agent matters | yt-dlp's FAQ notes that a browser's cookies commonly need that browser's User-Agent to pass a bot check; a jar from Chrome alone is not enough. |
+| Wire format | The agent is sent as `--add-headers "User-Agent:<ua>"`. `--user-agent UA` is yt-dlp's deprecated alias of the same flag, so herlink emits the current form. |
+| Override order | The `--user-agent` flag wins over `userAgent` in `config.json`; an explicit `--arg --add-headers` still lands last in argv and wins over both. |
+| Storage | Only `userAgent` is saved in config. Cookie jars and browser cookies stay unpersisted and are redacted from history and logs. No migration: an absent key is the previous behaviour. |
+
+- yt-dlp README: `--cookies FILE`, `--cookies-from-browser BROWSER[+KEYRING][:PROFILE][::CONTAINER]`.
+- yt-dlp FAQ: pass the matching User-Agent with exported cookies to avoid bot checks.
+- yt-dlp option list: `--user-agent UA` (deprecated alias of `--add-headers "User-Agent:UA"`).
+
+**What landed**
+
+- `src/lib/ytdlp.ts`: `Access` type and `accessArgs()`; `probe()` and `DownloadArgs` take the same
+  object, so cache identity, probe argv and download argv all read the same fields.
+- `src/lib/read-cache.ts`: `userAgent` is part of the read-cache key, so two agents cannot reuse
+  each other's extracted JSON.
+- `src/lib/config.ts` / `src/lib/args.ts`: validated `userAgent` config key and `--user-agent`
+  flag with config fallback; `CliArgs.access` is built once from cookies, browser cookies and
+  the resolved agent.
+- `src/lib/queue.ts`, `src/run.tsx`, `src/app.tsx`: the access object is threaded through
+  retries, playlists, parallel and scriptable paths.
+- `src/lib/help.ts`, `src/lib/i18n.ts`, `README.md`: help and documentation in both locales.
+
+**Verification:** RED observed first in `read-cache.test.ts`, `config.test.ts`, `args.test.ts`
+and `ytdlp.test.ts`. Typecheck clean. New and touched tests pass (args/config 64/64; ytdlp's
+shared-access and bot-check tests pass; queue access-threading tests pass). Build is CI's to
+confirm: this container lost `/usr/bin/sh` and the esbuild binary mid-run, so `npm run build`
+cannot execute locally. No TUI layout change, so no tmux capture was required. Risk: none (no
+persisted format, security, public API, concurrency, CI or deploy change; the flag is additive
+and the access object replaces two parallel parameters with one).
+
 - **3.4 Cut.** `--download-sections` with validation and an optional precise-cut flag.
 - **3.5 Metadata editing.** `--parse-metadata` with literal escaping, only if the product
   exposes tag editing.
