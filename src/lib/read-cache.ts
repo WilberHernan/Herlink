@@ -27,6 +27,7 @@ export type ReadCacheIdentity = {
   ytdlp: string
   cookies?: string
   cookiesFromBrowser?: string
+  userAgent?: string
   extraArgs?: string[]
   noUpdate?: boolean
 }
@@ -119,6 +120,7 @@ export async function readCacheKey(identity: ReadCacheIdentity): Promise<string>
     engine: await engineIdentity(identity.ytdlp),
     cookies: await cookieIdentity(identity.cookies),
     cookiesFromBrowser: identity.cookiesFromBrowser ?? null,
+    userAgent: identity.userAgent ?? null,
     extraCookieFiles: await Promise.all(extraCookies.files.map(cookieIdentity)),
     extraCookieBrowsers: extraCookies.browsers,
     extraArgs: identity.extraArgs ?? [],

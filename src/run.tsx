@@ -84,8 +84,7 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false)
         {
           outDir,
           scriptable: args.scriptable,
-          cookies: args.cookies,
-          cookiesFromBrowser: args.cookiesFromBrowser,
+          access: args.access,
           embedMetadata: args.embedMetadata,
           subs: args.subs,
           noUpdate,
@@ -186,8 +185,7 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false)
       initialThemeMode={initialThemeMode}
       outDirOverride={args.outDir}
       resume={args.resume}
-      cookies={args.cookies}
-      cookiesFromBrowser={args.cookiesFromBrowser}
+      access={args.access}
       embedMetadata={args.embedMetadata}
       subs={args.subs}
       noUpdate={args.noUpdate}
@@ -242,8 +240,7 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false)
             initialThemeMode={initialThemeMode}
             outDirOverride={args.outDir}
             resume={args.resume}
-            cookies={args.cookies}
-            cookiesFromBrowser={args.cookiesFromBrowser}
+            access={args.access}
             embedMetadata={args.embedMetadata}
             subs={args.subs}
             noUpdate={args.noUpdate}

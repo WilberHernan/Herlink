@@ -321,10 +321,18 @@ test('REQ-031: the three embed switches parse independently, and --embed-subs ne
   assert.equal((await parseArgs(['--subs', 'es', '--best', 'https://a.example/v'])).error, undefined)
 })
 
-test('-o, --cookies and --file require a value', async () => {
+test('-o, --cookies, --user-agent and --file require a value', async () => {
   assert.match((await parseArgs(['-o'])).error ?? '', /necesita un valor/)
   assert.match((await parseArgs(['--cookies'])).error ?? '', /necesita un valor/)
+  assert.match((await parseArgs(['--user-agent'])).error ?? '', /necesita un valor/)
   assert.match((await parseArgs(['--file'])).error ?? '', /necesita un valor/)
+})
+
+test('--user-agent is stored and reaches the access object', async () => {
+  const result = await parseArgs(['--user-agent', 'Mozilla/5.0 (herlink test)', 'https://example.com/v'])
+  assert.equal(result.error, undefined)
+  assert.equal(result.userAgent, 'Mozilla/5.0 (herlink test)')
+  assert.deepEqual(result.access, {userAgent: 'Mozilla/5.0 (herlink test)'})
 })
 
 test('-o sets the outDir override', async () => {

@@ -21,6 +21,8 @@ export function configFilePath(): string {
 export type HerlinkConfig = {
   /** Filename pattern without the extension; see filename-template.ts. */
   filenameTemplate?: string
+  /** User agent kept next to the cookie jar so both match the same browser. */
+  userAgent?: string
   /**
    * Interface language chosen in the palette. Absent means Spanish (herlink's
    * default), so an existing config keeps behaving exactly as before.
@@ -61,9 +63,12 @@ export async function loadConfig(): Promise<{config: HerlinkConfig} | {error: st
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return {error: t('config.notObject', {file})}
   }
-  const {filenameTemplate, cobalt, language, theme, wifiOnly} = parsed as Record<string, unknown>
+  const {filenameTemplate, cobalt, language, theme, wifiOnly, userAgent} = parsed as Record<string, unknown>
   if (filenameTemplate !== undefined && typeof filenameTemplate !== 'string') {
     return {error: t('config.filenameTemplateType', {file})}
+  }
+  if (userAgent !== undefined && typeof userAgent !== 'string') {
+    return {error: t('config.userAgentType', {file})}
   }
   if (wifiOnly !== undefined && typeof wifiOnly !== 'boolean') {
     return {error: t('config.wifiOnlyType', {file})}
@@ -93,6 +98,7 @@ export async function loadConfig(): Promise<{config: HerlinkConfig} | {error: st
   return {
     config: {
       ...(filenameTemplate === undefined ? {} : {filenameTemplate: filenameTemplate as string}),
+      ...(userAgent === undefined ? {} : {userAgent: userAgent as string}),
       ...(language === undefined ? {} : {language: language as Locale}),
       ...(parsedTheme === undefined ? {} : {theme: parsedTheme}),
       ...(wifiOnly === undefined ? {} : {wifiOnly: wifiOnly as boolean}),

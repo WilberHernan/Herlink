@@ -49,6 +49,24 @@ test('saveConfig: merges into the existing file instead of replacing it', async 
   })
 })
 
+test('loadConfig: userAgent is a string that survives a save', async () => {
+  await withTempHome(async () => {
+    assert.deepEqual(await loadConfig(), {config: {}})
+    await saveConfig({userAgent: 'Mozilla/5.0 (herlink test)'})
+    assert.deepEqual(await loadConfig(), {config: {userAgent: 'Mozilla/5.0 (herlink test)'}})
+  })
+})
+
+test('loadConfig: a non-string userAgent is a typed error, not a crash', async () => {
+  await withTempHome(async () => {
+    fs.mkdirSync(path.dirname(configFilePath()), {recursive: true})
+    fs.writeFileSync(configFilePath(), JSON.stringify({userAgent: 42}), 'utf8')
+    const loaded = await loadConfig()
+    assert.ok('error' in loaded)
+    assert.match(loaded.error, /"userAgent"/)
+  })
+})
+
 test('loadConfig: a language other than es/en is a typed error, not a crash', async () => {
   await withTempHome(async () => {
     fs.mkdirSync(path.dirname(configFilePath()), {recursive: true})

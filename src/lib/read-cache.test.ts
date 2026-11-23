@@ -57,6 +57,20 @@ test('read-cache: key is stable and changes with every extraction input', async 
   assert.notEqual(await readCacheKey({...base, ytdlp: otherEngine}), first)
 })
 
+test('read-cache: the user agent is part of the extraction identity', async () => {
+  const engine = fakeEngine('yt-dlp-ua', '#!/bin/sh\necho 2026.01.01\n')
+  const base = {url: 'https://example.com/ua', ytdlp: engine}
+  const plain = await readCacheKey(base)
+  const chrome = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0.0.0'
+
+  assert.equal(await readCacheKey({...base, userAgent: chrome}), await readCacheKey({...base, userAgent: chrome}))
+  assert.notEqual(await readCacheKey({...base, userAgent: chrome}), plain)
+  assert.notEqual(
+    await readCacheKey({...base, userAgent: chrome}),
+    await readCacheKey({...base, userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Firefox/130.0'}),
+  )
+})
+
 test('read-cache: writes one reusable raw JSON file with private permissions', async () => {
   const engine = fakeEngine('yt-dlp-write', '#!/bin/sh\nexit 0\n')
   const key = await readCacheKey({url: 'https://example.com/write', ytdlp: engine})
