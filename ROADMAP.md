@@ -854,11 +854,12 @@ start until the maintainer closes 3.3 explicitly.
 
 **Verification:** RED observed first in `read-cache.test.ts`, `config.test.ts`, `args.test.ts`
 and `ytdlp.test.ts`. Typecheck clean. New and touched tests pass (args/config 64/64; ytdlp's
-shared-access and bot-check tests pass; queue access-threading tests pass). Build is CI's to
-confirm: this container lost `/usr/bin/sh` and the esbuild binary mid-run, so `npm run build`
-cannot execute locally. No TUI layout change, so no tmux capture was required. Risk: none (no
-persisted format, security, public API, concurrency, CI or deploy change; the flag is additive
-and the access object replaces two parallel parameters with one).
+shared-access and bot-check tests pass; queue access-threading tests pass). PR #9 ran
+`npm run verify` green on Node 22, 24 and 26; the local container lost `/usr/bin/sh` and the
+esbuild binary mid-run, so `npm run build` could not execute here. No TUI layout change, so no
+tmux capture was required. Risk: none (no persisted format, security, public API, concurrency,
+CI or deploy change; the flag is additive and the access object replaces two parallel
+parameters with one).
 
 - **3.4 Cut.** `--download-sections` with validation and an optional precise-cut flag.
 - **3.5 Metadata editing.** `--parse-metadata` with literal escaping, only if the product
