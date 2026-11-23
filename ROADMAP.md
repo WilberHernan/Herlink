@@ -779,10 +779,14 @@ project runner directly with `--test-concurrency=1`):
 - Build: `npm run build` green (entry `dist/cli.js` 10.86 KB), then `bundle-budget`: entry 11 KB,
   largest `app-*.js` 60 KB, total 189 KB — under the 20/160/190 KB budgets (2.6 was 183 KB;
   search adds ~6 KB of real code).
-- Real-terminal layout capture was NOT possible: `tmux` is not installed in this container.
-  The live results deploy into the same reserved 8-row slot the command palette uses, so the
-  input row and the footer stay put by construction; a maintainer with tmux should still
-  capture the search mode once before closing the phase.
+- Real terminal (tmux 3.8, 100×28): `^g` turned the same input into `Buscá un video…`; typing
+  `gatos en piano` showed five live single-line hits (title · channel · duration) in the
+  reserved slot, `↑↓` moved the highlight, `esc` restored `https://youtube.com/watch?v=…`, and
+  the logo, input row and footer stayed at the same rows in every state. The query resolved
+  real yt-dlp results after installing yt-dlp 2025.12.08 + ffmpeg 9.1 from pacman: before that,
+  the engine tried the standalone `yt-dlp_linux_aarch64` asset and `--version exited null`
+  (the binary cannot exec on this ARM container). With yt-dlp on PATH, `ensureYtDlp()` returns
+  it directly and search works; no source change was needed.
 
 - **3.2 Storage safety.** Free-space preflight, writable check, fallback directory, real-path
   reporting, FAT filename rules.
