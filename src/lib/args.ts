@@ -67,6 +67,10 @@ export type CliArgs = {
   config?: HerlinkConfig
   /** 2.6: --wifi-only > config.json > off. Undefined until both are consulted. */
   wifiOnly?: boolean
+  /** 3.1: `herlink search <query>` — positionals joined into one query. */
+  searchQuery?: string
+  /** 3.1: --limit, the number of search results to request (1..50). */
+  searchLimit?: number
 }
 
 // async on purpose: --file/--cookies need file reads at parse time (D1)
@@ -96,7 +100,7 @@ function langFromArgs(args: string[]): string | undefined {
   return undefined
 }
 
-export async function parseArgs(args: string[]): Promise<CliArgs> {
+export async function parseArgs(args: string[], opts: {search?: boolean} = {}): Promise<CliArgs> {
   // The locale is resolved before anything can fail: a parse error has to come
   // out in the language the user asked for, not the default one.
   const preloadedConfig = await loadConfig()
@@ -123,6 +127,9 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
     extraArgs: [],
     aria2c: false,
   }
+  // 3.1: in search mode positionals are the query, not links. Kept separate
+  // from result.urls so the URL-only code below can never see a search term.
+  const queryTokens: string[] = []
   let noEmbed = false // --no-embed-metadata wins regardless of order (D3)
   // REQ-030: collected during the scan, resolved after it
   let templateName: string | undefined
@@ -320,8 +327,22 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
       const parsed = parseSponsorBlockCategories(arg.slice('--sponsorblock-mark='.length), 'mark')
       if ('error' in parsed) return {...result, error: parsed.error}
       result.sponsorblockMark = parsed.value
+    } else if (opts.search && (arg === '--limit' || arg.startsWith('--limit='))) {
+      // 3.1: only meaningful for search; a bare --limit elsewhere stays unknown
+      const raw = arg === '--limit' ? args[index + 1] : arg.slice('--limit='.length)
+      if (raw === undefined || raw.startsWith('-')) {
+        return {...result, error: t('args.needsNumeric', {flag: '--limit'})}
+      }
+      const parsed = Number(raw)
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 50) {
+        return {...result, error: t('args.searchLimitRange')}
+      }
+      result.searchLimit = parsed
+      if (arg === '--limit') index++
     } else if (arg.startsWith('-')) {
       return {...result, error: t('args.unknownOption', {arg})}
+    } else if (opts.search) {
+      queryTokens.push(arg)
     } else if (isProbablyUrl(arg)) {
       result.urls.push(arg)
     } else {
@@ -330,9 +351,16 @@ export async function parseArgs(args: string[]): Promise<CliArgs> {
     }
   }
 
+  // 3.1: a search has no links. Join the positionals into one query and fail
+  // here, before any TUI or yt-dlp work, when the user gave no words at all.
+  if (opts.search) {
+    result.searchQuery = queryTokens.join(' ').trim()
+    if (!result.searchQuery) return {...result, error: t('search.emptyQuery')}
+  }
+
   // --file read at parse time (D1, REQ-016): newline-separated urls, junk
   // lines filtered, survivors appended after the positionals
-  if (result.file) {
+  if (!opts.search && result.file) {
     let content: string
     try {
       content = await fs.readFile(result.file, 'utf8')

@@ -484,6 +484,134 @@ export async function probe(
   return {info, infoJsonPath, cached: false}
 }
 
+/** 3.1: one search hit, already turned into a URL the normal pipeline accepts. */
+export type SearchResult = {
+  id: string
+  title: string
+  url: string
+  duration?: number
+  uploader?: string
+}
+
+export const DEFAULT_SEARCH_LIMIT = 10
+const MAX_SEARCH_LIMIT = 50
+
+export type SearchExtra = {
+  limit?: number
+  signal?: AbortSignal
+  noUpdate?: boolean
+  extraArgs?: string[]
+}
+
+/** 3.1: build the flat-search argv. Pure so it can be tested without a spawn. */
+export function searchArgs(
+  query: string,
+  extra: {limit?: number; noUpdate?: boolean; extraArgs?: string[]} = {},
+): {argv: string[]; pseudoUrl: string; term: string} {
+  const term = query.trim()
+  if (!term) throw new Error(t('search.emptyQuery'))
+
+  const requested = extra.limit ?? DEFAULT_SEARCH_LIMIT
+  const limit = Number.isFinite(requested)
+    ? Math.max(1, Math.min(MAX_SEARCH_LIMIT, Math.trunc(requested)))
+    : DEFAULT_SEARCH_LIMIT
+  const pseudoUrl = `ytsearch${limit}:${term}`
+  const argv = ['-J', '--flat-playlist', '--no-warnings', '--playlist-end', String(limit)]
+  if (extra.noUpdate) argv.push('--no-update')
+  if (extra.extraArgs?.length) argv.push(...extra.extraArgs)
+  argv.push(pseudoUrl)
+  return {argv, pseudoUrl, term}
+}
+
+/** 3.1: turn yt-dlp's flat-playlist JSON into candidate rows. Pure. */
+export function parseSearchEntries(stdout: string): SearchResult[] {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(stdout)
+  } catch {
+    throw new Error(t('search.unreadable'))
+  }
+
+  const entries = Array.isArray(parsed)
+    ? parsed
+    : parsed !== null &&
+        typeof parsed === 'object' &&
+        Array.isArray((parsed as {entries?: unknown}).entries)
+      ? (parsed as {entries: unknown[]}).entries
+      : [parsed]
+
+  const results: SearchResult[] = []
+  for (const raw of entries) {
+    if (raw === null || typeof raw !== 'object') continue
+    const entry = raw as Record<string, unknown>
+    const id = typeof entry.id === 'string' && entry.id ? entry.id : undefined
+    const url =
+      typeof entry.url === 'string' && entry.url
+        ? entry.url
+        : typeof entry.webpage_url === 'string' && entry.webpage_url
+          ? entry.webpage_url
+          : id
+            ? `https://www.youtube.com/watch?v=${id}`
+            : undefined
+    if (!id || !url) continue
+    const result: SearchResult = {
+      id,
+      title: typeof entry.title === 'string' && entry.title ? entry.title : id,
+      url,
+    }
+    if (typeof entry.duration === 'number' && Number.isFinite(entry.duration)) {
+      result.duration = entry.duration
+    }
+    const uploader =
+      typeof entry.uploader === 'string'
+        ? entry.uploader
+        : typeof entry.channel === 'string'
+          ? entry.channel
+          : undefined
+    if (uploader) result.uploader = uploader
+    results.push(result)
+  }
+  return results
+}
+
+/**
+ * 3.1: enumerate a YouTube search with yt-dlp's `ytsearchN:` pseudo-URL and
+ * --flat-playlist. The result is a list of lightweight entries, NOT a video:
+ * the caller shows them as candidates and hands the chosen URL to the same
+ * probe, format picker and queue used by a pasted link. No cache is written —
+ * a search is a fresh query, so replaying stale metadata would be a bug.
+ */
+export async function searchVideos(
+  ytdlp: string,
+  query: string,
+  extra: SearchExtra = {},
+): Promise<SearchResult[]> {
+  const {argv, pseudoUrl, term} = searchArgs(query, extra)
+
+  const stdout = await new Promise<string>((resolve, reject) => {
+    const child = spawn(ytdlp, argv, {signal: extra.signal})
+    activeChildren.add(child)
+    let out = ''
+    let stderr = ''
+    child.stdout.on('data', chunk => (out += chunk))
+    child.stderr.on('data', chunk => (stderr += chunk))
+    child.on('error', error => {
+      activeChildren.delete(child)
+      reject(error)
+    })
+    child.on('close', code => {
+      activeChildren.delete(child)
+      if (code !== 0) {
+        reject(new Error(describeFailure(code, stderr, pseudoUrl, t('search.failed', {query: term}))))
+      } else {
+        resolve(out)
+      }
+    })
+  })
+
+  return parseSearchEntries(stdout)
+}
+
 export type DownloadChoice = {
   label: string
   kind: 'video' | 'audio'

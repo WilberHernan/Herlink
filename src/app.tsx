@@ -86,7 +86,9 @@ import {
   type DownloadProgress,
   type FfmpegStatus,
   type PostprocessStage,
+  type SearchResult,
   type VideoInfo,
+  searchVideos,
 } from './lib/ytdlp.js'
 
 // SelectInput sentinel values for the playlist options (REQ-018): multiple
@@ -193,7 +195,7 @@ export const logoIsCompact = (termRows: number): boolean => termRows < LOGO_MIN_
  * only when the room it costs leaves enough lines for the content.
  */
 export const isListScreen = (screen: Screen): boolean =>
-  screen === 'history' || screen === 'files' || screen === 'background' || screen === 'about'
+  screen === 'search' || screen === 'history' || screen === 'files' || screen === 'background' || screen === 'about'
 
 /**
  * Below this height a list screen drops the rose. The full layout needs the
@@ -210,6 +212,18 @@ export const LIST_FULL_MIN_ROWS = 36
  */
 export const usesCompactHeader = (screen: Screen, termRows: number): boolean =>
   logoIsCompact(termRows) || (isListScreen(screen) && termRows < LIST_FULL_MIN_ROWS)
+
+/** 3.1: one flat search hit — title first, then the metadata that identifies it. */
+export const formatSearchRow = (result: SearchResult, width: number): string => {
+  const title = result.title.replace(/_/g, ' ')
+  const meta = [
+    result.uploader,
+    result.duration === undefined ? undefined : formatDuration(result.duration),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  return truncate(meta ? `${title} · ${meta}` : title, width)
+}
 
 // C9/C10/C11: the compact per-item progress line — percentage, downloaded/total
 // bytes, speed and a live ETA — centered under the title|bar row.
@@ -313,7 +327,7 @@ export function resolveInitialOutDir(outDirOverride: string | undefined, homeDir
 
 /** Screen model replacing the phase enum (D4) — 'error' is gone: failures are
  * per-item rows in done (REQ-par-016). */
-export type Screen = 'input' | 'picker' | 'downloads' | 'done' | 'history' | 'files' | 'background' | 'about'
+export type Screen = 'input' | 'picker' | 'downloads' | 'done' | 'search' | 'history' | 'files' | 'background' | 'about'
 
 /** One row of the downloads screen, keyed by itemId in insertion order (D5). */
 export type ItemState = {
@@ -749,6 +763,8 @@ type AppProps = {
   /** Record terminal failures and clear them when the same link succeeds. */
   failurePersistence?: FailurePersistence
   initialLanguage?: Locale
+  /** 3.1: `herlink search <query>` — run once on mount, then show the hits. */
+  initialSearch?: {query: string; limit?: number}
   clipboardUrl?: string
   initialThemeMode?: ThemeMode
   outDirOverride?: string
@@ -913,6 +929,7 @@ function AppContent({
   selectTheme,
   selectLanguage,
   language,
+  initialSearch,
 }: {
   initialUrls?: string[]
   initialWarning?: string
@@ -920,6 +937,8 @@ function AppContent({
   queuePersistence?: QueuePersistence
   failurePersistence?: FailurePersistence
   clipboardUrl?: string
+  /** 3.1: `herlink search <query>` — run once on mount, then show the hits. */
+  initialSearch?: {query: string; limit?: number}
   outDirOverride?: string
   resume?: boolean
   cookies?: string
@@ -951,7 +970,11 @@ function AppContent({
   const {exit} = useApp()
   const {columns: termCols, rows: termRows} = useWindowSize()
   const [screen, setScreen] = useState<Screen>(
-    initialUrls?.length || (initialQueue?.items.length ?? 0) > 0 ? 'downloads' : 'input',
+    initialSearch
+      ? 'search'
+      : initialUrls?.length || (initialQueue?.items.length ?? 0) > 0
+        ? 'downloads'
+        : 'input',
   )
   // one row per link, keyed by itemId in insertion order (D5)
   const [items, setItems] = useState<Map<string, ItemState>>(new Map())
@@ -970,6 +993,12 @@ function AppContent({
   const [paletteMenu, setPaletteMenu] = useState<'theme' | 'language'>()
   const [paletteChoiceIndex, setPaletteChoiceIndex] = useState(0)
   const [listIndex, setListIndex] = useState(0)
+  // 3.1: the candidate list is data, not downloads. Nothing is queued until
+  // the user picks a row, and a failed search stays on screen as an empty
+  // state rather than hijacking the input field.
+  const [searchResults, setSearchResults] = useState<SearchResult[]>([])
+  const [searchLoading, setSearchLoading] = useState(Boolean(initialSearch))
+  const [searchError, setSearchError] = useState<string>()
   const [files, setFiles] = useState<DownloadFile[]>([])
   const [filesDir, setFilesDir] = useState('')
   // one-file delete is a two-step action: `d` arms the selected row, Enter
@@ -1042,6 +1071,10 @@ function AppContent({
   // initialUrls are submitted exactly once; on Termux the async outDir
   // resolution recreates startItems and would otherwise re-enqueue them
   const initialSubmittedRef = useRef(false)
+  // 3.1: a search is a query, not a queue — one execution per mount, even if
+  // the async outDir resolution recreates the callbacks underneath us.
+  const searchStartedRef = useRef(false)
+  const searchAbortRef = useRef<AbortController | undefined>(undefined)
   const highlightRef = useRef(0) // choice under the cursor, for the ↵ hint click
   const submittedRef = useRef<string[]>([])
   // A1: the picker-cancel path goes home (input) while the run continues; its
@@ -1526,6 +1559,38 @@ function AppContent({
     void startItems(initialUrls ?? [], resumed, {preserveWarning: true})
   }, [initialUrls, startItems])
 
+  // 3.1: `herlink search <query>` runs once, off the render path, before the
+  // candidate list can be shown. The selection is NOT enqueued here: Enter on
+  // a row hands its URL to startItems, i.e. the exact same probe → format
+  // picker → queue path a pasted link takes.
+  useEffect(() => {
+    if (!initialSearch || searchStartedRef.current) return
+    searchStartedRef.current = true
+    const controller = new AbortController()
+    searchAbortRef.current = controller
+    ;(async () => {
+      try {
+        const init = await getInit().get()
+        if (controller.signal.aborted) return
+        const hits = await searchVideos(init.ytdlp, initialSearch.query, {
+          limit: initialSearch.limit,
+          noUpdate: init.noUpdate,
+          extraArgs,
+          signal: controller.signal,
+        })
+        if (controller.signal.aborted) return
+        setSearchResults(hits)
+        setListIndex(0)
+      } catch (error) {
+        if (controller.signal.aborted) return
+        setSearchError(error instanceof Error ? error.message : String(error))
+      } finally {
+        if (!controller.signal.aborted) setSearchLoading(false)
+      }
+    })()
+    return () => controller.abort()
+  }, [initialSearch, getInit, extraArgs])
+
   // early exit mid-run still reports the partial outcome (REQ-par-019); a
   // finished run already reported via onAllDone, so queueRef is undefined here
   useEffect(() => {
@@ -1889,7 +1954,14 @@ function AppContent({
           setDeleteNotice(undefined)
           return
         }
-        if (screen === 'history' || screen === 'files' || screen === 'background' || screen === 'about') {
+        if (
+          screen === 'search' ||
+          screen === 'history' ||
+          screen === 'files' ||
+          screen === 'background' ||
+          screen === 'about'
+        ) {
+          if (screen === 'search') searchAbortRef.current?.abort()
           if (screen === 'background') sweepBackground()
           setScreen('input')
           setRepoNotice(undefined)
@@ -2074,6 +2146,11 @@ function AppContent({
           setDeleteNotice(undefined)
         }
       }
+      if (screen === 'search')
+        return () => {
+          searchAbortRef.current?.abort()
+          setScreen('input')
+        }
       if (screen === 'history' || screen === 'files') return () => setScreen('input')
       if (screen === 'background')
         return () => {
@@ -2542,6 +2619,34 @@ function AppContent({
           title={t('ui.backgroundTitle', undefined, language)}
           subtitle={truncate(t('ui.backgroundSubtitle', undefined, language), listWidth - 2)}
           empty={t('ui.backgroundEmpty', undefined, language)}
+        />
+      )}
+
+      {screen === 'search' && (
+        <ListScreen
+          title={t('search.title')}
+          subtitle={searchLoading ? t('search.loading', {query: initialSearch?.query ?? ''}) : t('search.count', {count: searchResults.length})}
+          items={searchResults.map((result, index) => ({
+            key: result.id,
+            value: index,
+            label: formatSearchRow(result, listWidth - 2),
+          }))}
+          selectedIndex={listIndex}
+          onActiveIndexChange={setListIndex}
+          onSelect={item => {
+            const result = searchResults[item.value]
+            if (result) void startItems([result.url])
+          }}
+          emptyText={
+            searchLoading
+              ? t('search.loading', {query: initialSearch?.query ?? ''})
+              : searchError
+                ? searchError
+                : t('search.noResults', {query: initialSearch?.query ?? ''})
+          }
+          termRows={termRows}
+          width={listWidth}
+          compactHeader={usesCompactHeader(screen, termRows)}
         />
       )}
 

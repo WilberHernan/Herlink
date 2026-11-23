@@ -7,11 +7,15 @@ import {setActiveLocale, t} from './lib/i18n.js'
 const VERSION: string = createRequire(import.meta.url)('../package.json').version
 
 const rawArgs = process.argv.slice(2)
-// `retry` and `engine` are subcommands, not URLs: strip the word before
-// parseArgs would reject it, and let each mode own the rest of its arguments.
+// `retry`, `engine` and `search` are subcommands, not URLs: strip the word
+// before parseArgs would reject it, and let each mode own the rest.
 const retryMode = rawArgs[0] === 'retry'
 const engineMode = rawArgs[0] === 'engine'
-const args = await parseArgs(engineMode ? [] : retryMode ? rawArgs.slice(1) : rawArgs)
+const searchMode = rawArgs[0] === 'search'
+const args = await parseArgs(
+  engineMode ? [] : retryMode || searchMode ? rawArgs.slice(1) : rawArgs,
+  {search: searchMode},
+)
 // parseArgs already set the active locale for its own errors; re-assert it here
 // so the lib layer and the TUI speak the language --lang/config asked for.
 setActiveLocale(args.language)
@@ -64,4 +68,4 @@ if (args.config) {
 // Ink, the probes and the queue are only paid for by a run that needs them.
 // `--version` and `--help` answer without loading the TUI.
 const {run} = await import('./run.js')
-await run(args, retryMode)
+await run(args, retryMode, searchMode)
