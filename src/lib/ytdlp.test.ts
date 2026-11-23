@@ -22,7 +22,10 @@ import {
   isPlaylistInfo,
   maybeSelfUpdate,
   playlistOptions,
+  postprocessStage,
   probe,
+  createProgressState,
+  parseProgressLine,
   type DownloadChoice,
   type DownloadProgress,
   type VideoInfo,
@@ -1323,7 +1326,7 @@ test('buildDownloadArgs() pins the desktop sequence and adds no --restrict-filen
       '--no-quiet',
       '--progress',
       '--progress-template',
-      'download:HERLINK|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s',
+      'download:HERLINK|%(info.format_id)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s',
       '--print',
       'after_move:filepath',
       '--no-simulate',
@@ -1374,7 +1377,7 @@ test('buildDownloadArgs() adds --continue after the choice args when resume is s
       '--no-quiet',
       '--progress',
       '--progress-template',
-      'download:HERLINK|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s',
+      'download:HERLINK|%(info.format_id)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s',
       '--print',
       'after_move:filepath',
       '--no-simulate',
@@ -1427,7 +1430,7 @@ test('buildDownloadArgs() inserts --cookies right after the url when cookies are
       '--no-quiet',
       '--progress',
       '--progress-template',
-      'download:HERLINK|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s',
+      'download:HERLINK|%(info.format_id)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s',
       '--print',
       'after_move:filepath',
       '--no-simulate',
@@ -1657,7 +1660,7 @@ const DESKTOP_TAIL = [
   '--no-quiet',
   '--progress',
   '--progress-template',
-  'download:HERLINK|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s',
+  'download:HERLINK|%(info.format_id)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s',
   '--print',
   'after_move:filepath',
   '--no-simulate',
@@ -3109,9 +3112,9 @@ test('REQ-053: a progress value reported as NA on a later tick is not dropped (R
       path.join(bin, 'fake-ytdlp'),
       [
         '#!/bin/sh',
-        'echo "HERLINK|1000000|12000000|NA|100|NA"',
-        'echo "HERLINK|2000000|12000000|NA|200|NA"',
-        'echo "HERLINK|3000000|12000000|NA|NA|NA"',
+        'echo "HERLINK|137|1000000|12000000|NA|100|NA"',
+        'echo "HERLINK|137|2000000|12000000|NA|200|NA"',
+        'echo "HERLINK|137|3000000|12000000|NA|NA|NA"',
         `printf '%s\\n' '${real}'`,
       ].join('\n'),
       {mode: 0o755},
@@ -3145,6 +3148,127 @@ test('REQ-053: a progress value reported as NA on a later tick is not dropped (R
       false,
       `speed must never drop back to undefined, got ${JSON.stringify(speeds)}`,
     )
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+    fs.rmSync(outDir, {recursive: true, force: true})
+  }
+})
+
+// ── 2.5 progress and stages ─────────────────────────────────────────────────
+
+test('postprocessStage maps every post-processing marker class (2.5)', () => {
+  assert.equal(postprocessStage('[Merger] Merging formats into "/x/v.mp4"'), 'merge')
+  assert.equal(postprocessStage('[ExtractAudio] Destination: /x/a.mp3'), 'audio')
+  assert.equal(postprocessStage('[Metadata] Adding metadata to "/x/v.mp4"'), 'metadata')
+  assert.equal(postprocessStage('[EmbedThumbnail] Adding thumbnail to "/x/v.mp4"'), 'thumbnail')
+  assert.equal(postprocessStage('[EmbedSubtitle] Embedding subtitles in "/x/v.mp4"'), 'subtitles')
+  assert.equal(postprocessStage('[FixupM3u8] Fixing MPEG-TS in MP4 container of "/x/v.mp4"'), 'fixup')
+  assert.equal(postprocessStage('[FixupM4a] Correcting container of "/x/a.m4a"'), 'fixup')
+  assert.equal(postprocessStage('[MoveFiles] Moving file "/x/v.mp4"'), 'move')
+  assert.equal(postprocessStage('[SponsorBlock] Marking chapters'), 'other')
+  assert.equal(postprocessStage('[ModifyChapters] Removing chapters'), 'other')
+  assert.equal(postprocessStage('[VideoConvertor] Converting video'), 'other')
+  assert.equal(postprocessStage('[ThumbnailsConvertor] Converting thumbnail'), 'other')
+  assert.equal(postprocessStage('[SubtitlesConvertor] Converting subtitles'), 'other')
+  assert.equal(postprocessStage('[SplitChapters] Splitting chapters'), 'other')
+  assert.equal(postprocessStage('[download] Destination: /x/v.mp4'), undefined)
+  assert.equal(postprocessStage('[download] Destination: /x/[Merger] v.mp4'), undefined)
+  assert.equal(postprocessStage('[Metadata] Adding metadata to "/x/[Merger] v.mp4"'), 'metadata')
+  assert.equal(postprocessStage('[Merger] Merging formats into "/x/[Metadata] v.mp4"'), 'merge')
+  assert.equal(postprocessStage('[download] 100% of 1.00MiB'), undefined)
+  assert.equal(postprocessStage('some unrelated line'), undefined)
+})
+
+test('parseProgressLine latches speed and ETA across NA ticks (2.5)', () => {
+  let state = createProgressState(1)
+  state = parseProgressLine('HERLINK|137|1000000|12000000|NA|100|5', state)!
+  assert.equal(state.speed, 100)
+  assert.equal(state.eta, 5)
+  state = parseProgressLine('HERLINK|137|2000000|12000000|NA|NA|NA', state)!
+  assert.equal(state.speed, 100, 'a reported speed survives an NA tick')
+  assert.equal(state.eta, 5, 'a reported ETA survives an NA tick')
+})
+
+test('parseProgressLine ignores lines that are not progress ticks (2.5)', () => {
+  const state = createProgressState(1)
+  assert.equal(parseProgressLine('[download] Destination: /x/v.mp4', state), undefined)
+  assert.equal(parseProgressLine('HERLINK|137|NA|12000000|NA|100|5', state), undefined)
+})
+
+test('parseProgressLine rolls a new format into the next part (2.5)', () => {
+  let state = createProgressState(2)
+  state = parseProgressLine('HERLINK|137|100|100|NA|NA|NA', state)!
+  assert.deepEqual([state.downloadedBytes, state.totalBytes, state.part], [100, 100, 0])
+  state = parseProgressLine('HERLINK|251|0|200|NA|NA|NA', state)!
+  assert.deepEqual(
+    [state.downloadedBytes, state.totalBytes, state.part],
+    [100, 300, 1],
+    'the finished part adds its reported bytes and the new part starts at 0',
+  )
+  state = parseProgressLine('HERLINK|251|50|200|NA|NA|NA', state)!
+  assert.deepEqual([state.downloadedBytes, state.totalBytes, state.part], [150, 300, 1])
+})
+
+test('parseProgressLine treats a same-format byte drop as a retry, not a new part (2.5)', () => {
+  let state = createProgressState(2)
+  state = parseProgressLine('HERLINK|137|100|100|NA|NA|NA', state)!
+  state = parseProgressLine('HERLINK|251|0|200|NA|NA|NA', state)!
+  state = parseProgressLine('HERLINK|251|50|200|NA|NA|NA', state)!
+  assert.equal(state.downloadedBytes, 150)
+  state = parseProgressLine('HERLINK|251|20|200|NA|NA|NA', state)!
+  assert.equal(state.downloadedBytes, 120, 'the retry restarts this part, it does not add it twice')
+  assert.equal(state.totalBytes, 300)
+  assert.equal(state.part, 1)
+})
+
+test('parseProgressLine does not advance the part on a single-part retry (2.5)', () => {
+  let state = createProgressState(1)
+  state = parseProgressLine('HERLINK|137|50|200|NA|NA|NA', state)!
+  state = parseProgressLine('HERLINK|137|20|200|NA|NA|NA', state)!
+  assert.equal(state.part, 0)
+  assert.equal(state.downloadedBytes, 20)
+})
+
+test('parseProgressLine carries the previous bytes forward when a formatId-less part drops (2.5)', () => {
+  let state = createProgressState(1)
+  state = parseProgressLine('HERLINK|NA|100|100|NA|NA|NA', state)!
+  assert.equal(state.downloadedBytes, 100)
+  state = parseProgressLine('HERLINK|NA|0|200|NA|NA|NA', state)!
+  assert.equal(state.downloadedBytes, 100, 'the aggregate never regresses to zero')
+})
+
+test('download() surfaces post-processing stages to onProcessing (2.5)', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-stage-bin-'))
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-stage-out-'))
+  const real = path.join(outDir, 'v.mp4')
+  try {
+    fs.writeFileSync(real, 'x')
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      [
+        '#!/bin/sh',
+        'echo "[Metadata] Adding metadata to \\"/x/v.mp4\\""',
+        'echo "[Merger] Merging formats into \\"${real}\\""',
+        'echo "HERLINK|137|100|100|NA|NA|NA"',
+        `printf '%s\\n' '${real}'`,
+      ].join('\n'),
+      {mode: 0o755},
+    )
+    const stages: Array<string | undefined> = []
+    await download(
+      {
+        ytdlp: path.join(bin, 'fake-ytdlp'),
+        url: 'https://example.com/v',
+        choice: {label: 'v', kind: 'video', args: []},
+        outDir,
+        ffmpeg: {available: false},
+      },
+      {
+        onProgress: () => {},
+        onProcessing: stage => stages.push(stage),
+      },
+    )
+    assert.deepEqual(stages, ['metadata', 'merge'])
   } finally {
     fs.rmSync(bin, {recursive: true, force: true})
     fs.rmSync(outDir, {recursive: true, force: true})

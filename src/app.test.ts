@@ -22,6 +22,7 @@ import {
   failureRecordAction,
   screenAfterPickerClose,
   splitSubmittedUrls,
+  stageLabel,
   statusLabel,
   storedToQueueItem,
   queueItemToStored,
@@ -985,4 +986,42 @@ test('App shows the corrupt-queue notice once on the input screen', async () => 
     }),
   )
   assert.match(output, /queue\.json\.corrupt-1/)
+})
+
+// ── 2.5 progress and stages ─────────────────────────────────────────────────
+
+test('itemStateTransition: a stage is accepted while processing and rejected while downloading (2.5)', () => {
+  const staged = itemStateTransition(itemState('processing'), {type: 'stage', stage: 'merge'})
+  assert.equal(staged.status, 'processing')
+  assert.equal(staged.stage, 'merge')
+  assert.throws(
+    () => itemStateTransition(itemState('downloading'), {type: 'stage', stage: 'merge'}),
+    /invalid itemStateTransition/,
+  )
+})
+
+test('itemStateTransition: leaving processing clears the stage (2.5)', () => {
+  const staged = itemStateTransition(itemState('processing'), {type: 'stage', stage: 'metadata'})
+  assert.equal(itemStateTransition(staged, 'done').stage, undefined)
+  assert.equal(itemStateTransition(staged, 'refreshing').stage, undefined)
+})
+
+test('applyItemState: carries the stage with the processing status event (2.5)', () => {
+  const before = new Map<string, ItemState>([
+    ['item-0', {status: 'downloading', url: 'https://a.example/v'}],
+  ])
+  const after = applyItemState(
+    before,
+    {itemId: 'item-0', status: 'processing', stage: 'merge'},
+    {current: true},
+  )
+  assert.equal(after.get('item-0')?.status, 'processing')
+  assert.equal(after.get('item-0')?.stage, 'merge')
+})
+
+test('stageLabel(locale): the post-processing stages (2.5)', () => {
+  assert.equal(stageLabel('merge', 'es'), 'unificando audio y video…')
+  assert.equal(stageLabel('metadata', 'es'), 'incrustando metadatos…')
+  assert.equal(stageLabel('merge', 'en'), 'merging audio and video…')
+  assert.equal(stageLabel('finalizing', 'en'), 'finishing…')
 })

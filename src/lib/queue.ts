@@ -15,6 +15,7 @@ import {
   type DownloadHandlers,
   type DownloadProgress,
   type FfmpegStatus,
+  type PostprocessStage,
   type VideoInfo,
 } from './ytdlp.js'
 import {
@@ -129,7 +130,7 @@ export type QueueRunOptions = {
   onRetry?: () => void // fired before the fresh-extraction retry
   onAudioFallback?: () => void // fired before the audio-only fallback download (video stream DRM-blocked)
   onProgress?: (progress: DownloadProgress) => void
-  onProcessing?: () => void
+  onProcessing?: (stage?: PostprocessStage) => void
   onStatus?: (message: string) => void
 }
 
@@ -142,7 +143,7 @@ export type ItemHooks = {
   onRetry?: () => void // fired before the fresh-extraction retry
   onAudioFallback?: () => void // fired before the audio-only fallback download (video stream DRM-blocked)
   onProgress?: (progress: DownloadProgress) => void
-  onProcessing?: () => void
+  onProcessing?: (stage?: PostprocessStage) => void
 }
 
 /**
@@ -359,7 +360,7 @@ export async function runItem(
     // final phase — collecting N results, any trailing embed, the done screen —
     // is all that is left under that label. The per-entry merges above are part
     // of the download, because that is when those bytes actually arrive.
-    handlers.onProcessing()
+    handlers.onProcessing('finalizing')
     return {filepaths, errors, cancelled}
   }
   const base = {
@@ -604,7 +605,7 @@ export type ParallelQueueOptions = {
   choiceFor: (
     info: VideoInfo,
   ) => DownloadChoice | 'cancel' | Promise<DownloadChoice | 'cancel'>
-  onItemState: (itemId: string, status: ItemStateStatus) => void
+  onItemState: (itemId: string, status: ItemStateStatus, stage?: PostprocessStage) => void
   /**
    * Why an item failed, per item. The done screen aggregates every error at the
    * end of the run; the background tray needs the reason WHILE the job sits
@@ -697,7 +698,7 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
       onRetry: () => opts.onItemState(itemId, 'refreshing'),
       onAudioFallback: () => opts.onItemState(itemId, 'audio-fallback'),
       onProgress: progress => opts.onProgress(itemId, progress),
-      onProcessing: () => opts.onItemState(itemId, 'processing'),
+      onProcessing: stage => opts.onItemState(itemId, 'processing', stage),
     }
   }
 

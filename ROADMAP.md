@@ -450,7 +450,7 @@ criteria above were true, and the evidence was reviewed. Phase 2 is now the only
 
 ## Phase 2 — Speed and engine
 
-**Status:** active. Phase 1 closed on 2026-11-12; 2.1–2.4 are done, 2.5+ remain planned.
+**Status:** active. Phase 1 closed on 2026-11-12; 2.1–2.5 are done, 2.6 remains planned.
 
 ### 2.1 Startup and first render
 
@@ -582,12 +582,41 @@ with a broken binary.
 10.20 KB, largest chunk 55.90 KB, total 174.71 KB (within the 20/160/180 KB budget). Manual
 `node dist/cli.js engine status` showed the Termux PATH install and no own copy; `engine update`
 correctly refused on Termux. No TUI layout change, so no tmux capture was required. Phase 2 stays
-active; 2.5+ remain planned.
+active; 2.5 was next.
+
+### 2.5 Progress and stages
+
+**Status:** done (2026-11-18). **Depends on:** 2.4.
+
+**Objective:** one parser owns rate, ETA and byte accounting, post-processing output becomes a
+named stage the row can say out loud, and a part rollover never drops the aggregate below the
+bytes already reported.
+
+**What landed**
+
+- `src/lib/ytdlp.ts` now exports `createProgressState()` and `parseProgressLine()`. The parser
+  latches speed and ETA across the `NA` ticks yt-dlp emits, so a value that was reported does not
+  vanish on the next tick.
+- `PROGRESS_TEMPLATE` carries `%(info.format_id)s` so a new part (the second format of a merge)
+  is distinguishable from a retry of the same format. A rollover adds the finished part's last
+  reported bytes; a same-format restart does not add the part twice.
+- `postprocessStage()` maps `[Merger]`, `[ExtractAudio]`, `[Metadata]`, `[EmbedThumbnail]`,
+  `[EmbedSubtitle]`, `[Fixup*]`, `[MoveFiles]`, `[SponsorBlock]`, `[ModifyChapters]` and the
+  converter markers to `PostprocessStage`. `download()` and the queue carry the stage through
+  `onProcessing`/`onItemState`; the downloads row shows the specific caption, and a playlist
+  still ticks `finalizing` once after its last entry.
+- ETA stays parsed and latched but is not shown, preserving REQ-053's two-segment progress line.
+
+**Files:** `src/lib/ytdlp.ts`, `src/lib/queue.ts`, `src/lib/status.ts`, `src/lib/i18n.ts`,
+`src/app.tsx`, `README.md`, plus their tests and this roadmap.
+
+**Evidence:** `npm test` 612 passing; `npm run typecheck` clean; `npm run build` clean, entry
+10.20 KB, largest chunk 56.51 KB, total 178 KB (within the 20/160/180 KB budget). The processing
+row keeps its three-row geometry and only its centred caption changes, so no new tmux capture was
+required. Phase 2 stays active; 2.6 remains planned.
 
 ### Remaining subphases
 
-- **2.5 Progress and stages.** Parse rate/ETA from one place; map post-processing markers to
-  named stages; never let progress regress below bytes on disk.
 - **2.6 Network state.** Wi-Fi-only checked once at run start, proxy fail-closed, no-internet
   keeps the queue instead of marking items failed.
 
