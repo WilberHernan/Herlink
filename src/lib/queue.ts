@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import {t} from './i18n.js'
+import {prepareStorageDir} from './storage.js'
 import {isNetworkDownError} from './network.js'
 import {
   audioChoice,
@@ -1032,8 +1033,16 @@ export async function runScriptable(
   opts: ScriptableOptions,
   deps: QueueDeps = {},
 ): Promise<QueueOutcome> {
-  await fs.mkdir(opts.outDir, {recursive: true})
-  await fs.access(opts.outDir, fs.constants.W_OK)
+  // Same probe as the TUI: a real write, not W_OK (root bypasses mode bits).
+  // An explicit -o never falls back (REQ-004) — report the problem instead.
+  const storage = await prepareStorageDir(opts.outDir, {allowFallback: false})
+  if (storage.issue === 'notWritable') {
+    throw new Error(t('storage.notWritable', {dir: storage.realPath}))
+  }
+  if (storage.issue === 'lowSpace') {
+    const sizeMb = Math.floor(storage.availableBytes / (1024 * 1024))
+    process.stderr.write(`${t('storage.lowSpace', {size: sizeMb, dir: storage.realPath})}\n`)
+  }
   const doFindFfmpeg = deps.findFfmpeg ?? findFfmpeg
   const ffmpeg = await doFindFfmpeg()
   // No picker here, so this is the last chance to say it before the download:

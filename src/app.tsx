@@ -55,6 +55,7 @@ import {
   releaseWakeLock,
   resolveOutDir,
 } from './lib/termux.js'
+import {prepareStorageDir} from './lib/storage.js'
 import {useMouseClick, type MouseEventKind} from './lib/use-mouse-click.js'
 import {isThemeMode, THEME_MODES, ThemeProvider, type ThemeMode, useTheme} from './theme.js'
 import {
@@ -1226,6 +1227,18 @@ function AppContent({
           checkAborted()
           outDir_ = dir
           if (hint) process.stderr.write(hint + '\n')
+        }
+        const requestedDir = outDir_
+        const storage = await prepareStorageDir(requestedDir, {allowFallback: !outDirOverride})
+        checkAborted()
+        outDir_ = storage.dir
+        const sizeMb = Math.floor(storage.availableBytes / (1024 * 1024))
+        if (storage.issue === 'notWritable') {
+          setWarning(t('storage.notWritable', {dir: storage.realPath}))
+        } else if (storage.issue === 'lowSpace') {
+          setWarning(t('storage.lowSpace', {size: sizeMb, dir: storage.realPath}))
+        } else if (storage.usedFallback) {
+          setWarning(t('storage.fallback', {preferred: requestedDir, dir: storage.realPath}))
         }
         ffmpegRef.current = ffmpeg
         setOutDir(outDir_)

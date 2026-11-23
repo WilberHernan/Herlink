@@ -24,6 +24,7 @@ import {
   playlistOptions,
   postprocessStage,
   probe,
+  resolveDownloadedPath,
   searchVideos,
   searchArgs,
   parseSearchEntries,
@@ -3412,4 +3413,23 @@ test('parseSearchEntries() skips unusable entries and keeps the pipeline url (3.
     {id: 'bbb', title: 'Second', url: 'https://example.com/watch?v=bbb'},
   ])
   assert.throws(() => parseSearchEntries('not json'), /No se pudo leer/)
+})
+
+test('reported download path is canonical, and missing files stay unreported (3.2)', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-realpath-'))
+  try {
+    const real = path.join(root, 'real')
+    const link = path.join(root, 'link')
+    fs.mkdirSync(real)
+    fs.symlinkSync(real, link, 'dir')
+    fs.writeFileSync(path.join(real, 'video.mp4'), '')
+    const printed = path.join(link, 'video.mp4')
+    assert.equal(resolveDownloadedPath(printed, []), fs.realpathSync(path.join(real, 'video.mp4')))
+    assert.equal(
+      resolveDownloadedPath(path.join(root, 'gone.mp4'), [path.join(root, 'also-gone.mp4')]),
+      '',
+    )
+  } finally {
+    fs.rmSync(root, {recursive: true, force: true})
+  }
 })

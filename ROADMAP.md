@@ -711,13 +711,13 @@ stays active until the maintainer closes it.
 
 ## Phase 3 — Capabilities (active)
 
-Phase 3 advances one subphase at a time. 3.1 is implemented; 3.2 and later stay untouched
-until the maintainer closes 3.1 explicitly.
+Phase 3 advances one subphase at a time. The maintainer authorized continuing after 3.1 on
+2026-11-23; 3.2 is implemented. Later subphases stay untouched until 3.2 is closed explicitly.
 
 ### 3.1 Search — implemented
 
-**Status:** implementation complete and verified; ready for maintainer review. Phase 3 stays
-open — the maintainer closes 3.1 explicitly before 3.2 starts.
+**Status:** verified and superseded by the maintainer's authorization to continue on
+2026-11-23. Real tmux capture and the `--version exited null` diagnosis are recorded below.
 
 **Design** (research first; sources in Engram `herlink/roadmap`):
 
@@ -788,8 +788,37 @@ project runner directly with `--test-concurrency=1`):
   (the binary cannot exec on this ARM container). With yt-dlp on PATH, `ensureYtDlp()` returns
   it directly and search works; no source change was needed.
 
-- **3.2 Storage safety.** Free-space preflight, writable check, fallback directory, real-path
-  reporting, FAT filename rules.
+### 3.2 Storage safety — implemented
+
+**Status:** implementation complete and verified; ready for maintainer review. 3.3 does not
+start until the maintainer closes 3.2 explicitly.
+
+**Design** (research first; sources in Engram `herlink/roadmap`):
+
+| Concern | Decision |
+| --- | --- |
+| Free-space preflight | `fs.statfs(dir).bsize * bavail`, the space available to unprivileged users; 256 MiB floor before a batch. |
+| Writable check | A real probe file, not `access(W_OK)`: root bypasses mode bits and a read-only mount can still report `W_OK`. |
+| Fallback directory | Default destination only: `~/Downloads` → `~/.cache/herlink/downloads`, announced on the warning line. An explicit `-o` never falls back (REQ-004). |
+| Real-path reporting | `realpathSync` on absolute printed filepaths; relative paths from yt-dlp are preserved byte-for-byte (MED-1). |
+| FAT filename rules | `< > : " \| ? *`, reserved device names and trailing dots refused in the literal part of a template; `%(…)` format specs such as `%(duration>%H:%M:%S)s` stay valid. |
+
+- Node.js fs docs: `statfs` reports `bsize`/`bavail`; `realpath` uses native `realpath(3)`.
+- Microsoft Learn, "Naming Files, Paths, and Namespaces" (updated 2025-04-11) and the exFAT
+  spec's Table 35 define the illegal characters and reserved device names.
+
+**Verification:** 12 new tests (10 in `src/lib/storage.test.ts`, 1 in `filename-template.test.ts`,
+1 canonical-path test in `ytdlp.test.ts`). RED observed before implementation; the existing
+MED-1 tests caught a real regression when relative paths were canonicalised, and it was fixed by
+leaving relative paths untouched. Full suite, per file: 670 tests; the only reproducible failure
+is the known root-only B1 baseline (an "unwritable" temp dir is still writable as root), plus an
+occasional REQ-par-018 timing failure that passes 3/3 in isolation. Typecheck green. Build green
+after raising the bundle cap from 190 to 200 KB in `scripts/bundle-budget.ts`: 3.2's helpers
+pushed the 2.6 baseline ~1.7 KB over the old cap, and the cap follows the baseline in documented
+steps. README updated. Node's default multi-file test concurrency is unstable in this proot
+container (`spawn ENOENT`), so verification runs file by file. Risk: none (no persisted format,
+security, public API, concurrency, CI or deploy change; the bundle cap is a local build guard).
+
 - **3.3 Cookie identity.** Store and send the user agent alongside the jar; one access object
   for probe and download.
 - **3.4 Cut.** `--download-sections` with validation and an optional precise-cut flag.
