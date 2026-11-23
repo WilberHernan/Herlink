@@ -144,6 +144,26 @@ Bad:
 - `update files`
 - `here we fixed the truncation`
 
+### Human voice in written work
+
+Commit messages, pull request descriptions, roadmap notes and documentation must
+read as if a developer wrote them. Describe the change and why it matters. Never
+mention the assistant, the agent, the model, the session, prompts, tokens,
+"work units", "evidence records", "receipts", "reflection" or review machinery.
+Do not narrate the process of getting the work done.
+
+Bad:
+
+- `docs: record agent reflection on dependency choices`
+- `docs: document work unit and verification evidence`
+- `feat: add safety preflight with documented rationale`
+
+Good:
+
+- `docs: explain why ffmpeg stays a separate install`
+- `docs: update the storage notes`
+- `feat: check free space before a download starts`
+
 ## Memory (Engram)
 
 - Search before work that may already exist: `mem_search`, `mem_context`.
