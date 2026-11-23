@@ -267,6 +267,13 @@ Only flags that exist. Nothing here is aspirational.
 | `--theme <warm\|light\|dark>` | Start with a given theme for one run. `warm` is the muted black default |
 | `--lang <es\|en>` | Interface language. Overrides the saved setting (default: `es`) |
 
+Before a run, herlink writes a small probe file to the destination to confirm it is really
+writable — a permission bit alone can lie — and checks available space with `statfs`. If the
+default folder is unusable, it tries `~/Downloads` and then `~/.cache/herlink/downloads` and
+says where the files went on the warning line. An explicit `-o` never falls back: herlink
+reports the problem instead. Finished downloads report their canonical path, with symlinks
+resolved.
+
 ### Authentication
 
 | Flag | Description |
@@ -343,6 +350,11 @@ You own the pattern; herlink keeps the directory and the extension. That is why 
 not a path — separators, `..`, drive letters and control characters are rejected. A pattern that
 is valid but will not do what you meant (no `%(height)`, an `%ext` you must not write, no field
 at all) gets a warning, not an error.
+
+Templates are checked against FAT/exFAT rules too: `< > : " | ? *`, reserved device names
+(`CON`, `PRN`, `AUX`, `NUL`, `COM1-9`, `LPT1-9`) and trailing dots are refused so a download
+also works on a memory card. Format specs inside `%(…)` are allowed — `%(duration>%H:%M:%S)s`
+is a valid pattern.
 
 Set a default in `~/.config/herlink/config.json`:
 

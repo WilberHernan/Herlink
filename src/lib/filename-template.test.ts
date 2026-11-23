@@ -50,6 +50,29 @@ test('a template is a filename: separators, traversal, drive letters and control
   }
 })
 
+test('FAT/exFAT filename rules apply to literal template text, not to yt-dlp fields', () => {
+  for (const [raw, why] of [
+    ['a<b', 'reserved char'],
+    ['a>b', 'reserved char'],
+    ['a:b', 'reserved char'],
+    ['a"b', 'reserved char'],
+    ['a|b', 'reserved char'],
+    ['a?b', 'reserved char'],
+    ['a*b', 'reserved char'],
+    ['CON', 'device name'],
+    ['nul.txt', 'device name'],
+    ['LPT1.mp4', 'device name'],
+    ['name.', 'trailing dot'],
+  ] as const) {
+    const result = validateFilenameTemplate(raw)
+    assert.ok('error' in result, `"${raw}" debe ser rechazado (${why})`)
+  }
+  // format specs live INSIDE %(...) and may legally contain ':' and '.'
+  for (const ok of ['%(duration>%H:%M:%S)s - %(title)s', '%(title)s [%(height)sp]', 'v_%(id)s']) {
+    assert.ok(!('error' in validateFilenameTemplate(ok)), `"${ok}" debe ser válido`)
+  }
+})
+
 test('a template longer than 200 chars is refused', () => {
   const result = validateFilenameTemplate('a'.repeat(201))
   assert.ok('error' in result)

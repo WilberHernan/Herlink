@@ -1,6 +1,6 @@
 import {spawn, type ChildProcess} from 'node:child_process'
 import {randomBytes} from 'node:crypto'
-import {existsSync} from 'node:fs'
+import {existsSync, realpathSync} from 'node:fs'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -1555,14 +1555,31 @@ function errorLines(stderr: string): string[] {
 
 // B2: a printed filepath can point at a file yt-dlp later merged/renamed away —
 // verify it and fall back to the last destination that still exists
-function resolveDownloadedPath(printed: string, destinations: string[]): string {
-  if (existsSync(printed)) return printed
-  for (const candidate of [...destinations].reverse()) {
-    if (candidate && existsSync(candidate)) return candidate
+export function resolveDownloadedPath(printed: string, destinations: string[]): string {
+  let found = ''
+  if (existsSync(printed)) {
+    found = printed
+  } else {
+    for (const candidate of [...destinations].reverse()) {
+      if (candidate && existsSync(candidate)) {
+        found = candidate
+        break
+      }
+    }
   }
   // LOW-2: nothing on disk — report "no file" ("") so the queue never records
   // a phantom path that does not exist (matches the C3 '' = no file semantics)
-  return ''
+  if (!found) return ''
+  // yt-dlp may print a relative path (MED-1); callers expect that exact string,
+  // so leave it alone and canonicalise only absolute destinations.
+  if (!path.isAbsolute(found)) return found
+  // Phase 3.2: report the canonical path, so symlinked download folders show
+  // where the file really lives. Keep the input when realpath is unavailable.
+  try {
+    return realpathSync(found)
+  } catch {
+    return found
+  }
 }
 
 // C10: identify which entry a skip belongs to when the extractor message

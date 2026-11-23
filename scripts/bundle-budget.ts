@@ -4,10 +4,11 @@ import {join} from 'node:path'
 const DIST = 'dist'
 const ENTRY_BUDGET = 20 * 1024
 const LARGEST_BUDGET = 160 * 1024
-// 2.6 network state added ~4.7 KB of classifiers, gate and copy. The previous
-// 180 KB cap left the 2.5 baseline only 2.5 KB of headroom — any real feature
-// broke it. 190 KB keeps the startup guard meaningful with room to grow.
-const TOTAL_BUDGET = 190 * 1024
+// 2.6 network state added ~4.7 KB of classifiers, gate and copy; 3.2 storage
+// safety added ~1.7 KB of statfs, write-probe and FAT helpers. Each change ate
+// the previous cap's headroom, so the cap follows the baseline in steps. 200 KB
+// keeps the startup guard meaningful with room for the next real feature.
+const TOTAL_BUDGET = 200 * 1024
 
 function kb(bytes: number): string {
   return `${Math.ceil(bytes / 1024)} KB`
