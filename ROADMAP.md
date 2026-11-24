@@ -36,7 +36,7 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 | --- | --- | --- | --- |
 | **1** | **Foundations** | Make delivery trustworthy: CI, a text gate, durable state, release discipline | **closed** |
 | **2** | **Speed and engine** | Cut latency and make the yt-dlp binary a managed dependency | **closed** |
-| **3** | **Capabilities** | Search, storage safety, cookie identity, cut, metadata | **active** |
+| **3** | **Capabilities** | Search, storage safety, cookie identity, cut, metadata | **closed** |
 | 4 | Product | Docs, layout matrix, backup, first run | planned |
 | 5 | Hardening | Diagnostics, security review, cross-platform | planned |
 
@@ -712,11 +712,13 @@ closed Phase 2 on 2026-11-24.
 
 - None planned — 2.6 is the last subphase of Phase 2.
 
-## Phase 3 — Capabilities (active)
+## Phase 3 — Capabilities (closed 2026-11-24)
 
-Phase 3 advances one subphase at a time. The maintainer authorized continuing after 3.1 on
+Phase 3 advanced one subphase at a time. The maintainer authorized continuing after 3.1 on
 2026-11-23, closed 3.2 on the same day, closed 3.3 and authorized 3.4 on 2026-11-24, and closed
-3.4 the same day. Later subphases stay untouched until the maintainer authorizes them explicitly.
+3.4 the same day. **Phase 3 was closed on 2026-11-24** by the maintainer after 3.1–3.4 were done
+and their evidence was reviewed. 3.5 was not implemented: it is gated on exposing tag editing,
+which the product does not do. Phase 4 stays in outline until the maintainer authorizes it.
 
 ### 3.1 Search — implemented
 
@@ -905,8 +907,10 @@ separately and used CI for the full command.
   `git diff --check` clean. One ytdlp cache test fails on this container and on base `58fa532`
   because `/tmp` disappears mid-run; CI passed the full command on all three Node lines.
 
-- **3.5 Metadata editing.** `--parse-metadata` with literal escaping, only if the product
-  exposes tag editing.
+- **3.5 Metadata editing — not implemented.** `--parse-metadata` with literal escaping was
+  gated on the product exposing tag editing. Herlink only embeds source metadata with
+  `--embed-metadata` and does not expose tag editing, so the gate was never met. The maintainer
+  closed Phase 3 on 2026-11-24 without this subphase.
 
 ## Phase 4 — Product (outline)
 
