@@ -865,10 +865,11 @@ parameters with one).
 
 ### 3.4 Cut — implemented
 
-**Status:** implementation complete; local checks observed file by file, CI matrix pending on the
-pull request. 3.5 does not start until the maintainer closes 3.4 explicitly. The container's
-`/tmp` disappears during long runs, so I ran each suite separately and used CI for the full
-`npm run verify` on Node 22, 24 and 26.
+**Status:** implementation complete and verified; I kept PR #10 open and unmerged at
+https://github.com/WilberHernan/Herlink/pull/10. `npm run verify` passed on Node 22, 24 and 26 in
+https://github.com/WilberHernan/Herlink/actions/runs/45308039589. 3.5 does not start until the
+maintainer closes 3.4 explicitly. The container's `/tmp` disappears during long runs, so I ran
+each suite separately and used CI for the full command.
 
 **Design** (research first; yt-dlp primary sources):
 
@@ -895,6 +896,11 @@ pull request. 3.5 does not start until the maintainer closes 3.4 explicitly. The
 `src/lib/extra-args.ts`, `src/lib/i18n.ts`, `src/lib/help.ts`, `src/lib/ytdlp.ts`,
 `src/lib/queue.ts`, `src/lib/queue-store.ts`, `src/lib/failed.ts`, `src/run.tsx`, `src/app.tsx`,
 `README.md`, `ROADMAP.md` and their tests.
+
+- **Evidence:** typecheck green; validator 7/7; args 58/58; queue-store 15/15; failed 13/13 with a
+  fresh `TMPDIR`; the three cut tests green inside ytdlp; tsup build and bundle budget green;
+  `git diff --check` clean. One ytdlp cache test fails on this container and on base `58fa532`
+  because `/tmp` disappears mid-run; CI passed the full command on all three Node lines.
 
 - **3.5 Metadata editing.** `--parse-metadata` with literal escaping, only if the product
   exposes tag editing.
