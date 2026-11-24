@@ -822,10 +822,9 @@ security, public API, concurrency, CI or deploy change; the bundle cap is a loca
 
 ### 3.3 Cookie identity — closed
 
-**Status:** closed by the maintainer on 2026-11-24 after I reported it ready to close. PR #9
-stays open and green on Node 22, 24 and 26; merging it is the maintainer's decision. 3.4 was
-authorized right after the close and branches from `58fa532`, the tip of `3.3`, so no 3.3 commit
-was rewritten.
+**Status:** closed and merged on 2026-11-24. PR #9 passed `npm run verify` on Node 22, 24 and 26
+and I merged it at `bfa63f2`. I started 3.4 from `58fa532`, so no 3.3 commit was rewritten, and
+later rebased PR #10 onto `bfa63f2`.
 
 **Design** (research first; yt-dlp primary sources):
 
@@ -863,13 +862,14 @@ tmux capture was required. Risk: none (no persisted format, security, public API
 CI or deploy change; the flag is additive and the access object replaces two parallel
 parameters with one).
 
-### 3.4 Cut — implemented
+### 3.4 Cut — closed and merged
 
-**Status:** closed by the maintainer on 2026-11-24. I published 3.3 through PR #9 at `bfa63f2`;
-PR #10 carries this close note and the cut implementation. `npm run verify` passed on Node 22, 24
-and 26 in https://github.com/WilberHernan/Herlink/actions/runs/45308309079. 3.5 does not start
-until the maintainer authorizes it explicitly. The container's `/tmp` disappears during long
-runs, so I ran each suite separately and used CI for the full command.
+**Status:** closed and merged on 2026-11-24. I published 3.3 through PR #9 at `bfa63f2` and the
+cut implementation through PR #10 at `20391e7`. `npm run verify` passed on Node 22, 24 and 26 in
+https://github.com/WilberHernan/Herlink/actions/runs/45308309079 and again on `main` in
+https://github.com/WilberHernan/Herlink/actions/runs/45312278070. 3.5 does not start until I
+authorize it explicitly. The container's `/tmp` disappears during long runs, so I ran each suite
+separately and used CI for the full command.
 
 **Design** (research first; yt-dlp primary sources):
 
