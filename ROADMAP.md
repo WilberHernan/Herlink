@@ -712,8 +712,8 @@ stays active until the maintainer closes it.
 ## Phase 3 — Capabilities (active)
 
 Phase 3 advances one subphase at a time. The maintainer authorized continuing after 3.1 on
-2026-11-23, closed 3.2 on the same day, and authorized 3.3 right after. Later subphases stay
-untouched until 3.3 is closed explicitly.
+2026-11-23, closed 3.2 on the same day, closed 3.3 and authorized 3.4 on 2026-11-24, and closed
+3.4 the same day. Later subphases stay untouched until the maintainer authorizes them explicitly.
 
 ### 3.1 Search — implemented
 
@@ -820,10 +820,12 @@ steps. README updated. Node's default multi-file test concurrency is unstable in
 container (`spawn ENOENT`), so verification runs file by file. Risk: none (no persisted format,
 security, public API, concurrency, CI or deploy change; the bundle cap is a local build guard).
 
-### 3.3 Cookie identity — implemented
+### 3.3 Cookie identity — closed
 
-**Status:** implementation complete and verified; ready for maintainer review. 3.4 does not
-start until the maintainer closes 3.3 explicitly.
+**Status:** closed by the maintainer on 2026-11-24 after I reported it ready to close. PR #9
+stays open and green on Node 22, 24 and 26; merging it is the maintainer's decision. 3.4 was
+authorized right after the close and branches from `58fa532`, the tip of `3.3`, so no 3.3 commit
+was rewritten.
 
 **Design** (research first; yt-dlp primary sources):
 
@@ -861,7 +863,45 @@ tmux capture was required. Risk: none (no persisted format, security, public API
 CI or deploy change; the flag is additive and the access object replaces two parallel
 parameters with one).
 
-- **3.4 Cut.** `--download-sections` with validation and an optional precise-cut flag.
+### 3.4 Cut — implemented
+
+**Status:** closed by the maintainer on 2026-11-24. I published 3.3 through PR #9 at `bfa63f2`;
+PR #10 carries this close note and the cut implementation. `npm run verify` passed on Node 22, 24
+and 26 in https://github.com/WilberHernan/Herlink/actions/runs/45308309079. 3.5 does not start
+until the maintainer authorizes it explicitly. The container's `/tmp` disappears during long
+runs, so I ran each suite separately and used CI for the full command.
+
+**Design** (research first; yt-dlp primary sources):
+
+| Concern | Decision |
+| --- | --- |
+| Surface | `--download-sections <spec>` is repeatable, one argv element per range. `--precise-cut` is a boolean that maps to `--force-keyframes-at-cuts`. No config key: a cut is a per-download choice, like subs. |
+| Grammar | Local validation mirrors `parse_chapters` in `yt_dlp/__init__.py`: a `*` value is a comma-separated list of `start-end` ranges; an omitted side, negative times and `inf`/`infinite` ends are valid, a bare `-` and `-inf` as an end are not. `*from-url` is accepted. A value without `*` is a chapter regex left for Python's `re` to compile rather than rejected by JavaScript's. |
+| Timestamp values | Deliberately permissive shapes (clock, unit suffixes, ISO-8601). yt-dlp's `parse_duration` stays authoritative, so a syntax the project does not reimplement cannot drift. |
+| Downloader | A section download cannot use an external downloader: `process_info` in `yt_dlp/YoutubeDL.py` aborts a partial download unless FFmpegFD is active. `--downloader aria2c` is therefore suppressed for that run and the suppression is announced. |
+| ffmpeg | Checked before the spawn. A section download without ffmpeg fails with an actionable message instead of a Python traceback after the picker. |
+| Exact cuts | `--force-keyframes-at-cuts` re-encodes and is slow, so it is opt-in and refused without a section. The cost is stated when it is used. |
+| Bypass | Raw `--download-sections`, `--force-keyframes-at-cuts` and `--no-force-keyframes-at-cuts` are blocked in `--arg` and templates, so validation and the downloader choice cannot be skipped. |
+| Retries | Sections and the precise-cut choice travel with the item through queue, queue.json and failed history, so a retry keeps the same window. |
+
+- yt-dlp README: `--download-sections REGEX` is repeatable, `*` means a time range, negative
+  timestamps count from the end, `*from-url` uses the URL's own times, needs ffmpeg.
+- `yt_dlp/__init__.py` `parse_chapters`: the range grammar, comma-separated ranges, `inf` and
+  `infinite`, `-inf` invalid, chapter regex compiled with Python `re`.
+- yt-dlp FAQ and issues #8011 / #4216: a cut lands on a keyframe unless the video is re-encoded;
+  `--force-keyframes-at-cuts` is the exact, slower option.
+- `yt_dlp/YoutubeDL.py` `process_info`: a partial download is aborted unless FFmpegFD drives it.
+
+**Files:** `src/lib/sections.ts` (new), `src/lib/sections.test.ts` (new), `src/lib/args.ts`,
+`src/lib/extra-args.ts`, `src/lib/i18n.ts`, `src/lib/help.ts`, `src/lib/ytdlp.ts`,
+`src/lib/queue.ts`, `src/lib/queue-store.ts`, `src/lib/failed.ts`, `src/run.tsx`, `src/app.tsx`,
+`README.md`, `ROADMAP.md` and their tests.
+
+- **Evidence:** typecheck green; validator 7/7; args 58/58; queue-store 15/15; failed 13/13 with a
+  fresh `TMPDIR`; the three cut tests green inside ytdlp; tsup build and bundle budget green;
+  `git diff --check` clean. One ytdlp cache test fails on this container and on base `58fa532`
+  because `/tmp` disappears mid-run; CI passed the full command on all three Node lines.
+
 - **3.5 Metadata editing.** `--parse-metadata` with literal escaping, only if the product
   exposes tag editing.
 

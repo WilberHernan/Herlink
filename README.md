@@ -508,6 +508,25 @@ the yt-dlp you actually run. Override anything through `--arg`.
 
 **Read [the limitation](#limitations) before enabling it.**
 
+### Cutting sections
+
+| Flag | Description |
+| --- | --- |
+| `--download-sections <spec>` | Download only a section. Repeat it for several. |
+| `--precise-cut` | Cut exactly at the requested time. Needs at least one `--download-sections`. |
+
+A spec is either a chapter-name regex (`intro`, `.*`) or a time range prefixed with `*`
+(`*1:10-2:20`, `*-30`, `*10-inf`, `*1:10-2:20,3:00-4:00`). Times accept plain seconds,
+`MM:SS`, `HH:MM:SS`, unit suffixes (`1h30m`) and ISO-8601. Herlink checks the shape before the
+download and lets yt-dlp parse the values, so a typo fails here instead of halfway through a
+picker. A regex is left for yt-dlp to compile, since Python's syntax is not JavaScript's.
+
+By default yt-dlp cuts on the nearest keyframe: fast, but the start may land a moment early or
+late. `--precise-cut` re-encodes the video so the cut lands where you asked; it is slower and it
+only makes sense with a section, so herlink refuses it on its own. Cutting needs ffmpeg, and a
+section download keeps yt-dlp's own ffmpeg downloader — `--aria2c` is ignored for that run,
+because yt-dlp aborts a partial download driven by an external downloader.
+
 ### Resilience
 
 | Flag | Default | Description |
@@ -582,6 +601,8 @@ Stated plainly, because a tool you trust is one that tells you where it breaks.
   once, when the file is finished, so herlink's bar sits still and then jumps to 100%. The speed
   is real; the feedback is not. Herlink says so every time you enable it. This is the single
   biggest trade-off in the project.
+- **`--precise-cut` re-encodes the video.** An exact cut is slower than a keyframe cut and the
+  output is recompressed. Without it, section cuts land on the nearest keyframe.
 - **Cookies often do not fix a bot check.** Cookies answer *who are you*; the check asks *where
   did this request come from*. Herlink can hand you the right flags, but it cannot mint a
   proof-of-origin token.

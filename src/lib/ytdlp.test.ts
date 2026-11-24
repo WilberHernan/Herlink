@@ -354,6 +354,82 @@ test('no extra args means the argv is byte-identical to before (REQ-030)', () =>
   }
 })
 
+test('sections emit one flag per spec, and precise cut maps to keyframes (3.4)', () => {
+  const restoreTermux = termuxEnv(false)
+  try {
+    const base = {url: 'https://example.com/v', choice, outDir: '/tmp/Downloads', ffmpeg: {available: true}}
+    const args = buildDownloadArgs({
+      ...base,
+      sections: ['*1:10-2:20', 'intro'],
+      preciseCut: true,
+    })
+    // one --download-sections per range, in order, before all the other flags
+    const positions = [
+      args.indexOf('--download-sections'),
+      args.lastIndexOf('--download-sections'),
+    ]
+    assert.deepEqual(
+      [args[positions[0]! + 1], args[positions[1]! + 1]],
+      ['*1:10-2:20', 'intro'],
+    )
+    assert.equal(args.filter(a => a === '--download-sections').length, 2)
+    assert.ok(args.includes('--force-keyframes-at-cuts'))
+
+    const noPrecise = buildDownloadArgs({...base, sections: ['*10-20']})
+    assert.equal(noPrecise.includes('--force-keyframes-at-cuts'), false)
+    // no sections at all: nothing new in the argv
+    assert.deepEqual(
+      buildDownloadArgs({...base, preciseCut: true}),
+      buildDownloadArgs(base),
+    )
+  } finally {
+    restoreTermux()
+  }
+})
+
+test('a section download never selects aria2c, even when it is available (3.4)', () => {
+  const restoreTermux = termuxEnv(false)
+  try {
+    const base = {
+      url: 'https://example.com/v',
+      choice,
+      outDir: '/tmp/Downloads',
+      ffmpeg: {available: true},
+      aria2c: {available: true},
+    }
+    // with no cut herlink still accelerates the plain download
+    assert.ok(buildDownloadArgs(base).includes('--downloader'))
+    // with a cut yt-dlp must keep FFmpegFD or it aborts the partial download
+    const cut = buildDownloadArgs({...base, sections: ['*10-20']})
+    assert.equal(cut.includes('--downloader'), false)
+    assert.equal(cut.includes('aria2c'), false)
+  } finally {
+    restoreTermux()
+  }
+})
+
+test('downloading sections without ffmpeg fails before spawning yt-dlp (3.4)', async () => {
+  const restoreTermux = termuxEnv(false)
+  try {
+    await assert.rejects(
+      download(
+        {
+          url: 'https://example.com/v',
+          choice,
+          outDir: '/tmp/Downloads',
+          ffmpeg: {available: false},
+          sections: ['*10-20'],
+          ytdlp: '/nonexistent/ytdlp',
+        },
+        {onProgress: () => {}, onProcessing: () => {}},
+      ),
+      /ffmpeg/,
+    )
+  } finally {
+    restoreTermux()
+  }
+})
+
 test('P3: dropping SponsorBlock says the real reason, not a missing ffmpeg (REQ-029)', () => {
   const restoreTermux = termuxEnv(false)
   const prevWrite = process.stderr.write

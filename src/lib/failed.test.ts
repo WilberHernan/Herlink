@@ -172,3 +172,15 @@ test('failedToQueueItems turns records into fresh queue rows', async () => {
   assert.deepEqual(items[0]!.options, {outDir: '/tmp/out'})
   assert.equal(items[0]!.paused, false)
 })
+
+test('a failed cut keeps its sections and precise-cut choice on retry', async () => {
+  await recordFailure({
+    url: 'https://example.com/v',
+    reason: 'boom',
+    choice: videoChoice,
+    options: {sections: ['*10-20'], preciseCut: true},
+  })
+
+  const items = failedToQueueItems((await loadFailed()).state)
+  assert.deepEqual(items[0]!.options, {sections: ['*10-20'], preciseCut: true})
+})

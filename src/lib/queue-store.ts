@@ -27,6 +27,9 @@ export type StoredQueueOptions = {
   outDir?: string
   filenameTemplate?: string
   extraArgs?: string[]
+  /** 3.4: cut specs travel with the item so a retry keeps the same window. */
+  sections?: string[]
+  preciseCut?: boolean
 }
 
 export type StoredQueueItem = {
@@ -126,6 +129,14 @@ function assertOptions(value: unknown, where: string): StoredQueueOptions {
   if (value.extraArgs !== undefined) {
     if (!isStringArray(value.extraArgs)) throw new Error(`${where}.extraArgs must be an array of strings`)
     options.extraArgs = [...value.extraArgs]
+  }
+  if (value.sections !== undefined) {
+    if (!isStringArray(value.sections)) throw new Error(`${where}.sections must be an array of strings`)
+    options.sections = [...value.sections]
+  }
+  if (value.preciseCut !== undefined) {
+    if (typeof value.preciseCut !== 'boolean') throw new Error(`${where}.preciseCut must be a boolean`)
+    options.preciseCut = value.preciseCut
   }
   return options
 }

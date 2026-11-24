@@ -155,6 +155,8 @@ function sanitizeOptions(options: StoredQueueOptions): StoredQueueOptions {
   if (options.outDir !== undefined) clean.outDir = options.outDir
   if (options.filenameTemplate !== undefined) clean.filenameTemplate = options.filenameTemplate
   if (options.extraArgs !== undefined) clean.extraArgs = sanitizeExtraArgs(options.extraArgs)
+  if (options.sections !== undefined) clean.sections = [...options.sections]
+  if (options.preciseCut !== undefined) clean.preciseCut = options.preciseCut
   return clean
 }
 
@@ -244,6 +246,9 @@ const store = createJsonStore<FailedFile>({
               ...(item.options.extraArgs === undefined
                 ? {}
                 : {extraArgs: [...item.options.extraArgs]}),
+              ...(item.options.sections === undefined
+                ? {}
+                : {sections: [...item.options.sections]}),
             },
           }),
     })),

@@ -101,6 +101,8 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false)
           embedSubs: args.embedSubs,
           filenameTemplate: args.filenameTemplate,
           aria2c: args.aria2c ? await findAria2c() : {available: false},
+          sections: args.sections,
+          preciseCut: args.preciseCut,
         },
       )
       if (wakelock) releaseWakeLock()
@@ -202,6 +204,8 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false)
       embedSubs={args.embedSubs}
       filenameTemplate={args.filenameTemplate}
       aria2c={args.aria2c}
+      sections={args.sections}
+      preciseCut={args.preciseCut}
       wifiOnly={args.wifiOnly}
       onOutcome={result => (outcome = result)}
     />,
@@ -257,6 +261,8 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false)
             embedSubs={args.embedSubs}
             filenameTemplate={args.filenameTemplate}
             aria2c={args.aria2c}
+            sections={args.sections}
+            preciseCut={args.preciseCut}
             wifiOnly={args.wifiOnly}
             onOutcome={result => (outcome = result)}
           />,
