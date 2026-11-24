@@ -282,11 +282,12 @@ discipline.
 | 2.3 Read cache | done | One-hour probe cache replayed with `--load-info-json` |
 | 2.4 Engine lifecycle | done | Channels, SHA-256, health check, atomic swap, lock |
 | 2.5 Progress and stages | done | One parser, format-id rollover, named post-processing stages |
-| 2.6 Network state | next | Wi-Fi-only once at start, proxy fail-closed, offline keeps queue |
+| 2.6 Network state | done | Wi-Fi-only once at start, proxy fail-closed, offline keeps queue |
 
-### Phase 3 — Capabilities (planned)
+### Phase 3 — Capabilities (active)
 
-Search, storage safety, cookie identity, cut sections, metadata editing.
+Search, storage safety, cookie identity and cut sections are done. Metadata editing waits until
+the product exposes tag editing.
 
 ### Phase 4 — Product (planned)
 

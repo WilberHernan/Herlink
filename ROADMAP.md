@@ -450,7 +450,7 @@ criteria above were true, and the evidence was reviewed. Phase 2 is now the only
 
 ## Phase 2 — Speed and engine
 
-**Status:** active. Phase 1 closed on 2026-11-12; 2.1–2.5 are done, 2.6 remains planned.
+**Status:** active. Phase 1 closed on 2026-11-12; 2.1–2.6 are done.
 
 ### 2.1 Startup and first render
 
