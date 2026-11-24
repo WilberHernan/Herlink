@@ -48,7 +48,7 @@ the user asks for them.
 | Last completed subphase | 3.4 — Cut |
 | Current subphase | 4.1 — Docs (active) |
 | Next subphase | none until 4.1 is closed |
-| Test suite | 619 passing |
+| Test suite | 696 passing in CI on Node 22, 24 and 26 |
 | Build budget | 200 KB total; current build 199 KB |
 | Runtime | Node.js >= 22 |
 

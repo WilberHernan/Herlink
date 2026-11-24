@@ -919,9 +919,10 @@ separately and used CI for the full command.
 **Objective:** make the product legible and safe to operate before adding more surface.
 
 - **4.1 Docs.** `docs/guide.md`, `docs/faq.md`, `docs/configuration.md`, linked from README,
-  with link validation. **Status:** active; implemented, full gates pending a healthy shell.
-  Route: inline. The validator's own RED/GREEN evidence was observed; the repository gate and CI
-  outcome are not claimed until they run in this worktree.
+  with link validation. **Status:** active; implemented. CI passed `npm run verify` and the
+  startup budget on Node 22, 24 and 26; the PR is open and unmerged. Route: inline. The
+  validator's own RED/GREEN evidence was observed before implementation, and the repository
+  link check resolves every relative link and heading anchor.
 - **4.2 Layout matrix.** tmux at 40×24, 60×24, 84×30 and 84×44; assert the footer and keys
   are present and not overflowing. **Status:** planned.
 - **4.3 Backup/export.** One JSON with config, history and queue; restore with preview and a
