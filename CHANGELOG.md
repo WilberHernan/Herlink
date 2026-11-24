@@ -4,6 +4,25 @@ All notable changes to herlink are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Search inside the app (`^g`) and from the command line (`herlink search <query> [--limit <n>]`),
+  with live results that go through the same format picker as a pasted link.
+- `--download-sections <spec>` keeps one or more time ranges or chapters, repeatable per download.
+- `--precise-cut` makes those cuts land on exact frames instead of the nearest keyframe, at the
+  cost of re-encoding the selected parts.
+- `--user-agent <ua>` pins the User-Agent sent with a cookie jar, so cookies keep the identity they
+  were exported with.
+
+### Changed
+
+- Downloads check free space and a writable destination before starting, refuse FAT-unsafe filename
+  templates, and report resolved absolute paths without touching relative ones.
+- A cookie jar and its User-Agent now travel together through probing, caching and downloading, so
+  the two calls can no longer disagree about the identity in use.
+
 ## [0.3.1] - 2026-11-12
 
 ### Added
