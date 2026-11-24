@@ -249,6 +249,19 @@ A failure that cost time is not finished until it cannot happen again.
   engineering ideas only. Its code is GPL-3.0-or-later and is never copied; the
   study records what to reimplement, what to skip, and why.
 
+## Scope of this work
+
+This repository carries two independent product lines. I own the terminal UI
+for Linux and Termux: the Ink interface, its packaging, the documentation and
+the tooling in this checkout. The maintainer owns the Android Studio project,
+the APK and everything under `android/`; they are developing it on a separate
+branch and will merge it to `main` themselves once it is concrete and
+well-structured.
+
+Do not infer Android work from a change here, do not edit `android/`, and do
+not treat files appearing there as part of a TUI change. When the two lines
+need to meet, wait for the maintainer's explicit instruction.
+
 ## Safety and scope
 
 - Change only what the request needs. No drive-by refactors, no new
