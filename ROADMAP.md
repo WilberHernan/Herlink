@@ -35,8 +35,8 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 | Phase | Name | Goal | Status |
 | --- | --- | --- | --- |
 | **1** | **Foundations** | Make delivery trustworthy: CI, a text gate, durable state, release discipline | **closed** |
-| **2** | **Speed and engine** | Cut latency and make the yt-dlp binary a managed dependency | **active** |
-| 3 | Capabilities | Search, storage safety, cookie identity, cut, metadata | planned |
+| **2** | **Speed and engine** | Cut latency and make the yt-dlp binary a managed dependency | **closed** |
+| **3** | **Capabilities** | Search, storage safety, cookie identity, cut, metadata | **active** |
 | 4 | Product | Docs, layout matrix, backup, first run | planned |
 | 5 | Hardening | Diagnostics, security review, cross-platform | planned |
 
@@ -444,13 +444,16 @@ force pushes and deletions, and requires linear history; the ruleset is `main pr
 are covered by the suite and the evidence above.
 
 **Phase 1 closed on 2026-11-12** by the maintainer, after 1.1–1.5 were done, the phase exit
-criteria above were true, and the evidence was reviewed. Phase 2 is now the only active phase.
+criteria above were true, and the evidence was reviewed. **Phase 2 was closed on 2026-11-24**
+by the maintainer, after 2.1–2.6 were done and their evidence was reviewed. Phase 3 is now the
+only active phase.
 
 ---
 
 ## Phase 2 — Speed and engine
 
-**Status:** active. Phase 1 closed on 2026-11-12; 2.1–2.6 are done.
+**Status:** closed (2026-11-24). Phase 1 closed on 2026-11-12; 2.1–2.6 are done. The maintainer
+closed this phase on 2026-11-24 after the evidence below was reviewed.
 
 ### 2.1 Startup and first render
 
@@ -702,8 +705,8 @@ largest chunk 58 KB, total 183 KB — the 180 KB total budget was raised to 190 
 2.5 baseline already occupied 178 KB and the network state adds ~4.7 KB of real code (no
 duplication across chunks; measured against a clean HEAD build). No tmux in this environment,
 so no live capture: the new warnings reuse the existing warning line at 55–66 characters,
-shorter than the 77-character corrupt-queue notice already layout-verified in 2.4. Phase 2
-stays active until the maintainer closes it.
+shorter than the 77-character corrupt-queue notice already layout-verified in 2.4. The maintainer
+closed Phase 2 on 2026-11-24.
 
 ### Remaining subphases
 

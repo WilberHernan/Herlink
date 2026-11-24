@@ -44,15 +44,16 @@ the user asks for them.
 | Measure | Value |
 | --- | --- |
 | Version | `0.3.1` (beta) |
-| Active phase | Phase 2 — Speed and engine |
-| Last completed subphase | 2.5 — Progress and stages |
-| Next subphase | 2.6 — Network state |
+| Active phase | Phase 3 — Capabilities |
+| Last completed subphase | 3.4 — Cut |
+| Next subphase | none authorized |
 | Test suite | 612 passing |
 | Build budget | 180 KB total; current build 178 KB |
 | Runtime | Node.js >= 22 |
 
-Phase 1 (Foundations) is closed. Phase 2 remains open: 2.1 through 2.5 are done, 2.6 is next.
-Phases 3 through 5 are planned, not started.
+Phase 1 (Foundations) closed on 2026-11-12. Phase 2 (Speed and engine) closed on 2026-11-24
+after 2.1 through 2.6 were done. Phase 3 is active: 3.1 through 3.4 are closed. No later
+subphase starts without the maintainer's authorization.
 
 A phase is never closed by an agent. When every subphase and exit criterion passes, the agent
 reports `Phase N ready to close` with evidence and stops. Only the maintainer closes it.
@@ -273,7 +274,7 @@ tmux kill-server
 CI that blocks, a text gate, a durable queue, failed history with retry, and release
 discipline.
 
-### Phase 2 — Speed and engine (active)
+### Phase 2 — Speed and engine (closed 2026-11-24)
 
 | Subphase | State | What it did |
 | --- | --- | --- |
