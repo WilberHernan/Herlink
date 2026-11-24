@@ -44,7 +44,7 @@ the user asks for them.
 | Measure | Value |
 | --- | --- |
 | Version | `0.3.1` (beta) |
-| Active phase | Phase 3 — Capabilities |
+| Active phase | none — Phase 4 in outline |
 | Last completed subphase | 3.4 — Cut |
 | Next subphase | none authorized |
 | Test suite | 612 passing |
@@ -52,8 +52,9 @@ the user asks for them.
 | Runtime | Node.js >= 22 |
 
 Phase 1 (Foundations) closed on 2026-11-12. Phase 2 (Speed and engine) closed on 2026-11-24
-after 2.1 through 2.6 were done. Phase 3 is active: 3.1 through 3.4 are closed. No later
-subphase starts without the maintainer's authorization.
+after 2.1 through 2.6 were done. Phase 3 (Capabilities) closed the same day after 3.1 through
+3.4 were done; 3.5 did not apply because the product does not expose tag editing. Phase 4 stays
+in outline until the maintainer authorizes it.
 
 A phase is never closed by an agent. When every subphase and exit criterion passes, the agent
 reports `Phase N ready to close` with evidence and stops. Only the maintainer closes it.
@@ -285,10 +286,10 @@ discipline.
 | 2.5 Progress and stages | done | One parser, format-id rollover, named post-processing stages |
 | 2.6 Network state | done | Wi-Fi-only once at start, proxy fail-closed, offline keeps queue |
 
-### Phase 3 — Capabilities (active)
+### Phase 3 — Capabilities (closed 2026-11-24)
 
-Search, storage safety, cookie identity and cut sections are done. Metadata editing waits until
-the product exposes tag editing.
+Search, storage safety, cookie identity and cut sections are done. Metadata editing (3.5) was
+skipped: it was gated on the product exposing tag editing, which it does not.
 
 ### Phase 4 — Product (planned)
 
