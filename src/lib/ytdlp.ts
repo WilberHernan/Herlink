@@ -364,20 +364,40 @@ export type ProbeResult = {
   cached?: boolean
 }
 
+/**
+ * A cookie jar and the user agent it was exported with are one identity: a jar
+ * from Chrome only authenticates when Chrome's User-Agent goes with it. Probe
+ * and download consume the same object so the two calls cannot diverge.
+ */
+export type Access = {
+  cookies?: string
+  cookiesFromBrowser?: string
+  userAgent?: string
+}
+
+/** --user-agent is a legacy alias of --add-headers "User-Agent:UA" in yt-dlp. */
+function accessArgs(access?: Access): string[] {
+  return [
+    ...(access?.cookies ? ['--cookies', access.cookies] : []),
+    ...(access?.cookiesFromBrowser ? ['--cookies-from-browser', access.cookiesFromBrowser] : []),
+    ...(access?.userAgent ? ['--add-headers', `User-Agent:${access.userAgent}`] : []),
+  ]
+}
+
 export async function probe(
   ytdlp: string,
   url: string,
   signal?: AbortSignal,
-  cookies?: string,
+  access?: Access,
   noUpdate?: boolean,
   extra?: ProbeExtra,
-  cookiesFromBrowser?: string,
 ): Promise<ProbeResult> {
   const cacheKey = await readCacheKey({
     url,
     ytdlp,
-    cookies,
-    cookiesFromBrowser,
+    cookies: access?.cookies,
+    cookiesFromBrowser: access?.cookiesFromBrowser,
+    userAgent: access?.userAgent,
     extraArgs: extra?.extraArgs,
     noUpdate,
   })
@@ -395,8 +415,7 @@ export async function probe(
   }
 
   const argv = ['-J', '--no-playlist', '--no-warnings', '--compat-options', 'manifest-filesize-approx']
-  if (cookies) argv.push('--cookies', cookies)
-  if (cookiesFromBrowser) argv.push('--cookies-from-browser', cookiesFromBrowser)
+  argv.push(...accessArgs(access))
   if (noUpdate) argv.push('--no-update')
   // P0-1: robust retries for probe as well (403/transient network) — mirrors download hardening
   argv.push('--retries', String(extra?.retries ?? DEFAULT_RETRIES))
@@ -441,7 +460,7 @@ export async function probe(
         // ten-link queue says WHICH link died
         reject(
           new Error(
-            describeFailure(code, stderr, url, `yt-dlp terminó con el código ${code}`, cookiesFromBrowser !== undefined || cookies !== undefined),
+            describeFailure(code, stderr, url, `yt-dlp terminó con el código ${code}`, access?.cookiesFromBrowser !== undefined || access?.cookies !== undefined),
           ),
         )
       } else {
@@ -1048,10 +1067,9 @@ export type DownloadArgs = {
    *  instead of extracting again. Callers must omit it on a fresh retry. */
   infoJsonPath?: string
   /** --continue: resume a partial download instead of restarting (REQ-005). Default ON like yt-dlp man; --no-continue disables. */
-  resume?: boolean  /** Netscape cookies file, passed to yt-dlp for auth (REQ-007). */
-  cookies?: string
-  /** --cookies-from-browser passthrough (e.g. chrome, firefox) for YouTube bot check */
-  cookiesFromBrowser?: string
+  resume?: boolean
+  /** Netscape jar, browser cookies and their user agent, shared with probe. */
+  access?: Access
   /** --embed-metadata --embed-thumbnail, ffmpeg-gated (REQ-009/011); resolved off-switch wins at parse (D3). */
   embedMetadata?: boolean
   /** REQ-031: undefined = follow embedMetadata, so the pre-flag default is unchanged. */
@@ -1107,8 +1125,7 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
     : [opts.url]
   const args = [
     ...source,
-    ...(opts.cookies ? ['--cookies', opts.cookies] : []),
-    ...(opts.cookiesFromBrowser ? ['--cookies-from-browser', opts.cookiesFromBrowser] : []),
+    ...accessArgs(opts.access),
     ...opts.choice.args,
     ...(opts.resume === false ? [] : ['--continue']),
     // Single-file guarantee: these are yt-dlp defaults, but a user config can
@@ -1507,7 +1524,7 @@ export function download(
                   stderr,
                   opts.url,
                   t('ytdlp.exitCode', {code}),
-                  Boolean(opts.cookies || opts.cookiesFromBrowser),
+                  Boolean(opts.access?.cookies || opts.access?.cookiesFromBrowser),
                   opts.ffmpeg.available,
                 ),
               ),
@@ -1526,7 +1543,7 @@ export function download(
               stderr,
               opts.url,
               t('ytdlp.exitCode', {code}),
-              Boolean(opts.cookies || opts.cookiesFromBrowser),
+              Boolean(opts.access?.cookies || opts.access?.cookiesFromBrowser),
               opts.ffmpeg.available,
             ),
           ),

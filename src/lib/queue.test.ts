@@ -6,7 +6,7 @@ import {mock} from 'node:test'
 import test from 'node:test'
 import {createParallelQueue, runQueue, runScriptable} from './queue.js'
 import type {DoneInfo, ParallelQueue, ParallelQueueOptions, QueueDeps} from './queue.js'
-import type {DownloadArgs, DownloadChoice, PostprocessStage, VideoInfo} from './ytdlp.js'
+import type {Access, DownloadArgs, DownloadChoice, PostprocessStage, VideoInfo} from './ytdlp.js'
 
 const choice: DownloadChoice = {label: '1080p · mp4', kind: 'video', args: ['-f', 'bv*+ba/b']}
 const playlistChoice: DownloadChoice = {
@@ -735,7 +735,7 @@ test('runScriptable warns before the first download when ffmpeg is missing (2.2)
 })
 
 test('runQueue threads resume, cookies, embedMetadata and subs into probe and download', async () => {
-  let seenProbeCookies: string | undefined
+  let seenProbeAccess: Access | undefined
   let seenDownload: DownloadArgs | undefined
   const outcome = await runQueue(
     [{url: 'https://example.com/v'}],
@@ -744,14 +744,14 @@ test('runQueue threads resume, cookies, embedMetadata and subs into probe and do
       outDir: '/tmp/Downloads',
       ffmpeg: {available: true, location: '/usr/bin/ffmpeg'},
       resume: true,
-      cookies: '/tmp/cookies.txt',
+      access: {cookies: '/tmp/cookies.txt'},
       embedMetadata: true,
       subs: 'es,en',
       choiceFor: () => choice,
     },
     {
-      probe: async (_ytdlp, _url, _signal, cookies) => {
-        seenProbeCookies = cookies
+      probe: async (_ytdlp, _url, _signal, access) => {
+        seenProbeAccess = access
         return {info: info(), infoJsonPath: '/tmp/info.json'}
       },
       download: async (opts: DownloadArgs & {ytdlp: string}) => {
@@ -761,9 +761,9 @@ test('runQueue threads resume, cookies, embedMetadata and subs into probe and do
     },
   )
   assert.equal(outcome.filepaths.length, 1)
-  assert.equal(seenProbeCookies, '/tmp/cookies.txt', 'probe must receive cookies for auth')
+  assert.equal(seenProbeAccess?.cookies, '/tmp/cookies.txt', 'probe must receive cookies for auth')
   assert.equal(seenDownload?.resume, true, 'download must receive resume')
-  assert.equal(seenDownload?.cookies, '/tmp/cookies.txt', 'download must receive cookies')
+  assert.equal(seenDownload?.access?.cookies, '/tmp/cookies.txt', 'download must receive cookies')
   assert.equal(seenDownload?.embedMetadata, true, 'download must receive embedMetadata')
   assert.equal(seenDownload?.subs, 'es,en', 'download must receive subs')
 })
@@ -799,17 +799,17 @@ test('runQueue threads noUpdate into probe and download (REQ-022)', async () => 
 test('runScriptable threads resume, cookies, embedMetadata and subs into the queue driver', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-out-'))
   const log = mock.method(console, 'log', () => {})
-  let seenProbeCookies: string | undefined
+  let seenProbeAccess: Access | undefined
   let seenDownload: DownloadArgs | undefined
   try {
     const outDir = path.join(tmp, 'videos')
     await runScriptable(
       'yt-dlp',
       [{url: 'https://example.com/v'}],
-      {outDir, scriptable: 'best', resume: true, cookies: '/tmp/cookies.txt', embedMetadata: true, subs: 'es,en'},
+      {outDir, scriptable: 'best', resume: true, access: {cookies: '/tmp/cookies.txt'}, embedMetadata: true, subs: 'es,en'},
       {
-        probe: async (_ytdlp, _url, _signal, cookies) => {
-          seenProbeCookies = cookies
+        probe: async (_ytdlp, _url, _signal, access) => {
+          seenProbeAccess = access
           return {info: info(), infoJsonPath: '/tmp/info.json'}
         },
         download: async (opts: DownloadArgs & {ytdlp: string}) => {
@@ -819,9 +819,9 @@ test('runScriptable threads resume, cookies, embedMetadata and subs into the que
         findFfmpeg: async () => ({available: true}),
       },
     )
-    assert.equal(seenProbeCookies, '/tmp/cookies.txt', 'scriptable probe must receive cookies')
+    assert.equal(seenProbeAccess?.cookies, '/tmp/cookies.txt', 'scriptable probe must receive cookies')
     assert.equal(seenDownload?.resume, true, 'scriptable download must receive resume')
-    assert.equal(seenDownload?.cookies, '/tmp/cookies.txt', 'scriptable download must receive cookies')
+    assert.equal(seenDownload?.access?.cookies, '/tmp/cookies.txt', 'scriptable download must receive cookies')
     assert.equal(seenDownload?.embedMetadata, true, 'scriptable download must receive embedMetadata')
     assert.equal(seenDownload?.subs, 'es,en', 'scriptable download must receive subs')
   } finally {
@@ -1650,9 +1650,9 @@ test('parallelQueue cancelAll settles a pending retry-backoff sleep immediately 
   assert.equal(queue.currentOutcome().cancelled, true)
 })
 
-test('runQueue threads cookiesFromBrowser into probe and download — never dropped (A2)', async () => {
-  let probeBrowser: string | undefined
-  let downloadBrowser: string | undefined
+test('runQueue threads the whole access object into probe and download — never dropped (A2)', async () => {
+  let probeAccess: Access | undefined
+  let downloadAccess: Access | undefined
   const outcome = await runQueue(
     [{url: 'https://example.com/v'}],
     {
@@ -1660,22 +1660,24 @@ test('runQueue threads cookiesFromBrowser into probe and download — never drop
       outDir: '/tmp/Downloads',
       ffmpeg: {available: false},
       choiceFor: () => choice,
-      cookiesFromBrowser: 'chrome',
+      access: {cookiesFromBrowser: 'chrome', userAgent: 'Mozilla/5.0 (chrome)'},
     },
     {
-      probe: async (_ytdlp, _url, _signal, _cookies, _noUpdate, _extra, cookiesFromBrowser) => {
-        probeBrowser = cookiesFromBrowser
+      probe: async (_ytdlp, _url, _signal, access) => {
+        probeAccess = access
         return {info: info(), infoJsonPath: '/tmp/info.json'}
       },
       download: async (opts: DownloadArgs & {ytdlp: string}) => {
-        downloadBrowser = opts.cookiesFromBrowser
+        downloadAccess = opts.access
         return '/tmp/Downloads/video.mp4'
       },
     },
   )
   assert.equal(outcome.filepaths.length, 1)
-  assert.equal(probeBrowser, 'chrome', 'probe must receive --cookies-from-browser')
-  assert.equal(downloadBrowser, 'chrome', 'the single-video base must carry --cookies-from-browser (A2)')
+  assert.equal(probeAccess?.cookiesFromBrowser, 'chrome', 'probe must receive --cookies-from-browser')
+  assert.equal(probeAccess?.userAgent, 'Mozilla/5.0 (chrome)', 'probe must receive the user agent')
+  assert.equal(downloadAccess?.cookiesFromBrowser, 'chrome', 'the single-video base must keep the browser (A2)')
+  assert.equal(downloadAccess?.userAgent, 'Mozilla/5.0 (chrome)', 'the single-video base must keep the user agent')
 })
 
 test('parallelQueue replays a stored choice and its item options over the live ones', async () => {

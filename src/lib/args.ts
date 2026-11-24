@@ -12,6 +12,7 @@ import {validateFilenameTemplate} from './filename-template.js'
 import {isLocale, resolveLocale, setActiveLocale, t, type Locale} from './i18n.js'
 import {isProbablyUrl} from './platforms.js'
 import {parseSponsorBlockCategories} from './sponsorblock.js'
+import type {Access} from './ytdlp.js'
 import {
   loadTemplates,
   resolveExtraArgs,
@@ -32,6 +33,9 @@ export type CliArgs = {
   outDir?: string // -o; standalone, not scriptable-only
   cookies?: string // Netscape file; missing/unreadable = parse error (checked in T3)
   cookiesFromBrowser?: string // --cookies-from-browser BROWSER[:PROFILE] passthrough to yt-dlp
+  userAgent?: string // --user-agent, or the saved one; flag wins over config
+  /** One identity for probe and download: jar, browser cookies and their user agent. */
+  access?: Access
   subs?: string // '' = all langs
   embedMetadata: boolean // resolved: --no-embed-metadata wins
   /** REQ-031: undefined = follow embedMetadata, so the default path is unchanged. */
@@ -182,6 +186,12 @@ export async function parseArgs(args: string[], opts: {search?: boolean} = {}): 
       if (!value || value.startsWith('-') || isProbablyUrl(value))
         return {...result, error: t('args.cookiesFromBrowserNeedsValue')}
       result.cookiesFromBrowser = value
+    } else if (arg === '--user-agent') {
+      const value = args[++index]
+      if (!value || value.startsWith('-')) {
+        return {...result, error: t('args.userAgentNeedsValue')}
+      }
+      result.userAgent = value
     } else if (arg.startsWith('--cookies-from-browser=')) {
       const value = arg.slice('--cookies-from-browser='.length)
       if (!value) return {...result, error: t('args.cookiesFromBrowserNeedsValue')}
@@ -386,6 +396,9 @@ export async function parseArgs(args: string[], opts: {search?: boolean} = {}): 
   if (result.wifiOnly === undefined && config.config.wifiOnly !== undefined) {
     result.wifiOnly = config.config.wifiOnly
   }
+  if (result.userAgent === undefined && config.config.userAgent !== undefined) {
+    result.userAgent = config.config.userAgent
+  }
   if (filenameTemplate === undefined && config.config.filenameTemplate !== undefined) {
     const parsed = validateFilenameTemplate(config.config.filenameTemplate)
     if ('error' in parsed) {
@@ -460,6 +473,13 @@ export async function parseArgs(args: string[], opts: {search?: boolean} = {}): 
   // --download-archive (yt-dlp ignores it otherwise) — reject the silent no-op
   if (result.breakOnExisting && !result.downloadArchive) {
     return {...result, error: t('args.breakOnExisting')}
+  }
+  if (result.cookies || result.cookiesFromBrowser || result.userAgent) {
+    result.access = {
+      ...(result.cookies ? {cookies: result.cookies} : {}),
+      ...(result.cookiesFromBrowser ? {cookiesFromBrowser: result.cookiesFromBrowser} : {}),
+      ...(result.userAgent ? {userAgent: result.userAgent} : {}),
+    }
   }
   return result
 }

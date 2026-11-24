@@ -184,7 +184,7 @@ test('isBotCheckError() flags a YouTube bot-check and leaves ordinary failures a
   assert.equal(isBotCheckError("Private video. Sign in if you've been granted access to this video"), false)
 })
 
-test('cookies reach BOTH probe() and download() when passed (REQ-028)', async () => {
+test('one access object carries cookies and the user agent to BOTH probe() and download() (REQ-028)', async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-dl-'))
   const real = path.join(outDir, 'v.mp4')
@@ -208,18 +208,15 @@ test('cookies reach BOTH probe() and download() when passed (REQ-028)', async ()
     )
     const fake = path.join(bin, 'fake-ytdlp')
 
-    const probeResult = await probe(
-      fake,
-      'https://example.com/v',
-      undefined,
-      cookieFile,
-      true,
-      undefined,
-      'firefox',
-    )
+    const access = {
+      cookies: cookieFile,
+      cookiesFromBrowser: 'firefox',
+      userAgent: 'Mozilla/5.0 (herlink test)',
+    }
+    const probeResult = await probe(fake, 'https://example.com/v', undefined, access, true)
     assert.equal(probeResult.info.title, 'v', 'the probe resolved')
     await download(
-      {ytdlp: fake, url: 'https://example.com/v', choice, outDir, ffmpeg: {available: false}, cookies: cookieFile, cookiesFromBrowser: 'firefox'},
+      {ytdlp: fake, url: 'https://example.com/v', choice, outDir, ffmpeg: {available: false}, access},
       {onProgress: noop, onProcessing: noop},
     )
 
@@ -236,6 +233,12 @@ test('cookies reach BOTH probe() and download() when passed (REQ-028)', async ()
       assert.equal(argv[argv.indexOf('--cookies') + 1], cookieFile, `${which} must pass the cookies path`)
       assert.equal(argv.includes('--cookies-from-browser'), true, `${which} must pass --cookies-from-browser`)
       assert.equal(argv[argv.indexOf('--cookies-from-browser') + 1], 'firefox', `${which} must pass the browser`)
+      assert.equal(argv.includes('--add-headers'), true, `${which} must pass the user agent header`)
+      assert.equal(
+        argv[argv.indexOf('--add-headers') + 1],
+        'User-Agent:Mozilla/5.0 (herlink test)',
+        `${which} must pass the user agent value`,
+      )
     }
     assert.ok(blocks[0]!.includes('-J'), 'the first call is the probe')
   } finally {
@@ -283,7 +286,7 @@ test('a bot check tells the user what to run, and says more when cookies are alr
           choice,
           outDir: '/tmp/Downloads',
           ffmpeg: {available: false},
-          cookiesFromBrowser: 'chrome',
+          access: {cookiesFromBrowser: 'chrome'},
         },
         {onProgress: noop, onProcessing: noop},
       ),
@@ -971,8 +974,7 @@ test('buildDownloadArgs() passes both --cookies and --cookies-from-browser throu
       choice,
       outDir: '/tmp/Downloads',
       ffmpeg: {available: false},
-      cookies: '/tmp/cookies.txt',
-      cookiesFromBrowser: 'firefox',
+      access: {cookies: '/tmp/cookies.txt', cookiesFromBrowser: 'firefox'},
     })
     const flagIndex = (flag: string) => args.indexOf(flag)
     assert.notEqual(flagIndex('--cookies'), -1, '--cookies must be present')
@@ -1402,7 +1404,7 @@ test('buildDownloadArgs() inserts --cookies right after the url when cookies are
         choice,
         outDir: path.join(os.homedir(), 'Downloads'),
         ffmpeg: {available: false},
-        cookies: '/tmp/cookies.txt',
+        access: {cookies: '/tmp/cookies.txt'},
       },
     )
     // golden array — --cookies <file> lands between the url and choice.args
@@ -1454,7 +1456,7 @@ test('buildDownloadArgs() keeps a cookies path starting with "-" as its own argv
       choice,
       outDir: path.join(os.homedir(), 'Downloads'),
       ffmpeg: {available: false},
-      cookies: '-strange-cookies',
+      access: {cookies: '-strange-cookies'},
     })
     // spawn() receives separate argv elements — never a merged "--cookies=-x"
     const flagIndex = args.indexOf('--cookies')
@@ -1481,7 +1483,7 @@ test('probe() passes --cookies <file> to the yt-dlp argv (REQ-007)', async () =>
         path.join(bin, 'fake-ytdlp'),
         'https://example.com/v',
         undefined,
-        '/tmp/cookies.txt',
+        {cookies: '/tmp/cookies.txt'},
       )
       assert.equal(info.title, 'fake')
       const argv = fs.readFileSync(argsOut, 'utf8').trim().split('\n')
@@ -1916,7 +1918,7 @@ test('buildDownloadArgs() pins the full block order: cookies, choice, resume, su
         outDir: path.join(os.homedir(), 'Downloads'),
         ffmpeg: {available: true},
         resume: true,
-        cookies: '/tmp/cookies.txt',
+        access: {cookies: '/tmp/cookies.txt'},
         embedMetadata: true,
         subs: 'es',
       },

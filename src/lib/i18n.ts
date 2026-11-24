@@ -199,6 +199,7 @@ const es = {
   'args.bestMp3Conflict': '--best y --mp3 son mutuamente excluyentes',
   'args.flagNeedsValue': '“{flag}” necesita un valor',
   'args.cookiesFromBrowserNeedsValue': '“--cookies-from-browser” necesita un valor (ej. chrome, firefox)',
+  'args.userAgentNeedsValue': '“--user-agent” necesita un valor',
   'args.filenameTemplateNeedsValue': '--filename-template necesita un valor',
   'args.argNeedsValue': '--arg necesita un valor',
   'args.templateNeedsName': '--template necesita un nombre',
@@ -230,6 +231,7 @@ const es = {
   'config.invalidJson': '{file} no es JSON válido ({error})',
   'config.notObject': '{file} debe ser un objeto, por ejemplo {"filenameTemplate": "%(title)s"}',
   'config.filenameTemplateType': '{file}: "filenameTemplate" debe ser un texto',
+  'config.userAgentType': '{file}: "userAgent" debe ser un texto',
   'config.cobaltType':
     '{file}: "cobalt" debe ser un objeto, por ejemplo {"instance": "https://api.cobalt.tools/", "token": "..."}',
   'config.cobaltInstanceType': '{file}: "cobalt.instance" debe ser un texto',
@@ -556,6 +558,7 @@ const en: Record<MessageKey, string> = {
   'args.bestMp3Conflict': '--best and --mp3 are mutually exclusive',
   'args.flagNeedsValue': '“{flag}” needs a value',
   'args.cookiesFromBrowserNeedsValue': '“--cookies-from-browser” needs a value (e.g. chrome, firefox)',
+  'args.userAgentNeedsValue': '“--user-agent” needs a value',
   'args.filenameTemplateNeedsValue': '--filename-template needs a value',
   'args.argNeedsValue': '--arg needs a value',
   'args.templateNeedsName': '--template needs a name',
@@ -586,6 +589,7 @@ const en: Record<MessageKey, string> = {
   'config.invalidJson': '{file} is not valid JSON ({error})',
   'config.notObject': '{file} must be an object, for example {"filenameTemplate": "%(title)s"}',
   'config.filenameTemplateType': '{file}: "filenameTemplate" must be a string',
+  'config.userAgentType': '{file}: "userAgent" must be a string',
   'config.cobaltType':
     '{file}: "cobalt" must be an object, for example {"instance": "https://api.cobalt.tools/", "token": "..."}',
   'config.cobaltInstanceType': '{file}: "cobalt.instance" must be a string',

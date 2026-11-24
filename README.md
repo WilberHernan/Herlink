@@ -322,6 +322,19 @@ resolved.
 | --- | --- |
 | `--cookies <path>` | Netscape-format `cookies.txt`. Must exist, checked at parse |
 | `--cookies-from-browser <browser[:profile]>` | e.g. `firefox`, `chrome`, `firefox:Work` |
+| `--user-agent <ua>` | Send this User-Agent with the cookies; overrides the saved one |
+
+A cookie jar and the User-Agent it was exported with are one identity: a jar from Chrome only
+authenticates when Chrome's User-Agent goes with it. Herlink carries the jar and the agent in a
+single access object through both the probe and the download, so the two calls cannot diverge.
+Set a default in `~/.config/herlink/config.json`:
+
+```json
+{ "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 …" }
+```
+
+The flag wins over the file, and the file is only read when the flag is absent. Cookies and the
+User-Agent are never written to disk by herlink; only the value above is saved.
 
 When YouTube answers with *"Sign in to confirm you're not a bot"*, herlink replaces the raw
 yt-dlp wall of text with a specific instruction. It suggests Firefox first, because since
@@ -510,8 +523,8 @@ before herlink gives up on an item.
 
 The probe result is cached for one hour in `~/.cache/herlink/read`. A download replays that JSON
 with `--load-info-json` instead of extracting the same page again. The key includes the engine
-binary, cookies, and the extra arguments passed through `--arg`, so a proxy or impersonation
-change never reuses the wrong metadata. If a signed URL has expired, yt-dlp falls back to the
+binary, cookies, the User-Agent, and the extra arguments passed through `--arg`, so a proxy or
+impersonation change never reuses the wrong metadata. If a signed URL has expired, yt-dlp falls back to the
 page URL and re-extracts; deleting the cache directory is always safe.
 
 ### Themes
@@ -589,7 +602,7 @@ Stated plainly, because a tool you trust is one that tells you where it breaks.
 
 | Path | Holds |
 | --- | --- |
-| `~/.config/herlink/config.json` | Saved settings: `filenameTemplate`, `language`, `theme`, Cobalt token |
+| `~/.config/herlink/config.json` | Saved settings: `filenameTemplate`, `language`, `theme`, `userAgent`, Cobalt token |
 | `~/.config/herlink/templates.json` | Named yt-dlp argument lists |
 | `~/.config/herlink/history.json` | Last 50 URLs, for <kbd>↑</kbd> recall |
 | `~/.config/herlink/queue.json` | The download backlog, so a run survives a restart |

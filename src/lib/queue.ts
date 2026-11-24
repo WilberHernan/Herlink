@@ -12,6 +12,7 @@ import {
   findFfmpeg,
   isPlaylistInfo,
   probe,
+  type Access,
   type Aria2cStatus,
   type DownloadChoice,
   type DownloadHandlers,
@@ -95,8 +96,8 @@ export type QueueRunOptions = {
   outDir: string
   ffmpeg: FfmpegStatus
   resume?: boolean
-  cookies?: string
-  cookiesFromBrowser?: string
+  /** Jar, browser cookies and their user agent, shared by probe and download. */
+  access?: Access
   embedMetadata?: boolean
   subs?: string
   /** --no-update into probe/download argv: suppress yt-dlp's stale warning (REQ-022). */
@@ -183,7 +184,7 @@ export async function runItem(
       opts.ytdlp,
       item.url,
       signal,
-      opts.cookies,
+      opts.access,
       opts.noUpdate,
       {
         retries: opts.retries,
@@ -194,7 +195,6 @@ export async function runItem(
         breakOnExisting: opts.breakOnExisting,
         extraArgs: opts.extraArgs,
       },
-      opts.cookiesFromBrowser,
     )
     info = result.info
     // B1: a one-shot temp file cannot be replayed later; clean it up. A read
@@ -263,8 +263,7 @@ export async function runItem(
       outDir: opts.outDir,
       ffmpeg: opts.ffmpeg,
       resume: opts.resume,
-      cookies: opts.cookies,
-      cookiesFromBrowser: opts.cookiesFromBrowser,
+      access: opts.access,
       embedMetadata: opts.embedMetadata,
       subs: opts.subs,
       noUpdate: opts.noUpdate,
@@ -390,11 +389,10 @@ export async function runItem(
     ffmpeg: opts.ffmpeg,
     ...(reusableInfo ? {infoJsonPath: reusableInfo} : {}),
     resume: opts.resume,
-    cookies: opts.cookies,
-    // A2: --cookies-from-browser silently dropped on retries and the DRM
-    // fallback (it lived only on the first attempt) — the ekspresjon cookie
-    // flag is part of the effective auth surface, keep it on every extraction
-    cookiesFromBrowser: opts.cookiesFromBrowser,
+    // A2: auth was silently dropped on retries and the DRM fallback (it lived
+    // only on the first attempt) — the whole access object is part of the
+    // effective auth surface, keep it on every extraction
+    access: opts.access,
     embedMetadata: opts.embedMetadata,
     subs: opts.subs,
     noUpdate: opts.noUpdate,
@@ -608,8 +606,8 @@ export type ParallelQueueOptions = {
   outDir: string
   ffmpeg: FfmpegStatus
   resume?: boolean
-  cookies?: string
-  cookiesFromBrowser?: string
+  /** Jar, browser cookies and their user agent, shared by probe and download. */
+  access?: Access
   embedMetadata?: boolean
   subs?: string
   noUpdate?: boolean
@@ -715,8 +713,7 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
     outDir: opts.outDir,
     ffmpeg: opts.ffmpeg,
     resume: opts.resume,
-    cookies: opts.cookies,
-    cookiesFromBrowser: opts.cookiesFromBrowser,
+    access: opts.access,
     embedMetadata: opts.embedMetadata,
     subs: opts.subs,
     noUpdate: opts.noUpdate,
@@ -996,8 +993,8 @@ export type ScriptableOptions = {
   outDir: string
   scriptable: 'best' | 'mp3'
   resume?: boolean
-  cookies?: string
-  cookiesFromBrowser?: string
+  /** Jar, browser cookies and their user agent, shared by probe and download. */
+  access?: Access
   embedMetadata?: boolean
   subs?: string
   /** --no-update into probe/download argv (REQ-022). */
@@ -1056,8 +1053,7 @@ export async function runScriptable(
       outDir: opts.outDir,
       ffmpeg,
       resume: opts.resume,
-      cookies: opts.cookies,
-      cookiesFromBrowser: opts.cookiesFromBrowser,
+      access: opts.access,
       embedMetadata: opts.embedMetadata,
       subs: opts.subs,
       noUpdate: opts.noUpdate,

@@ -49,6 +49,7 @@ function SpanishHelp(categories: string): string {
     --continue        reanuda descargas parciales (.part)
     --cookies <archivo>  cookies Netscape para sitios que piden sesión
     --cookies-from-browser <navegador>  usa cookies del navegador (ej. chrome, firefox)
+    --user-agent <ua>  envía ese User-Agent con las cookies (o el guardado en config.json)
     --subs [idiomas]  descarga subtítulos (--subs=es,en; vacío = todos)
     --embed-metadata  incrusta título, miniatura y metadatos (requiere ffmpeg)
     --no-embed-metadata  no incrustar metadata ni carátula (activo por defecto)
@@ -137,6 +138,7 @@ function EnglishHelp(categories: string): string {
     --continue        resume partial downloads (.part)
     --cookies <file>  Netscape cookies for sites that require a session
     --cookies-from-browser <browser>  use the browser's cookies (e.g. chrome, firefox)
+    --user-agent <ua>  send this User-Agent with the cookies (or the saved one)
     --subs [languages]  download subtitles (--subs=es,en; empty = all)
     --embed-metadata  embed title, thumbnail and metadata (requires ffmpeg)
     --no-embed-metadata  do not embed metadata or cover art (on by default)

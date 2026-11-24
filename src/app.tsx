@@ -82,6 +82,7 @@ import {
   isBundledBinary,
   maybeSelfUpdate,
   playlistOptions,
+  type Access,
   type Aria2cStatus,
   type DownloadChoice,
   type DownloadProgress,
@@ -806,8 +807,8 @@ type AppProps = {
   initialThemeMode?: ThemeMode
   outDirOverride?: string
   resume?: boolean
-  cookies?: string
-  cookiesFromBrowser?: string
+  /** Jar, browser cookies and their user agent, shared by probe and download. */
+  access?: Access
   embedMetadata?: boolean
   embedThumbnail?: boolean
   embedSubs?: boolean
@@ -942,8 +943,7 @@ function AppContent({
   clipboardUrl,
   outDirOverride,
   resume,
-  cookies,
-  cookiesFromBrowser,
+  access,
   embedMetadata,
   embedThumbnail,
   embedSubs,
@@ -978,8 +978,8 @@ function AppContent({
   initialSearch?: {query: string; limit?: number}
   outDirOverride?: string
   resume?: boolean
-  cookies?: string
-  cookiesFromBrowser?: string
+  /** Jar, browser cookies and their user agent, shared by probe and download. */
+  access?: Access
   embedMetadata?: boolean
   embedThumbnail?: boolean
   embedSubs?: boolean
@@ -1371,8 +1371,7 @@ function AppContent({
           ffmpeg: init.ffmpeg,
           aria2c: init.aria2c,
           resume,
-          cookies,
-          cookiesFromBrowser,
+          access,
           embedMetadata,
           embedThumbnail,
           embedSubs,
@@ -1556,7 +1555,7 @@ function AppContent({
         startingRef.current = false
       }
     },
-    [outDir, resume, cookies, cookiesFromBrowser, embedMetadata, subs, retries, fragmentRetries, retrySleep, socketTimeout, downloadArchive, breakOnExisting, sponsorblockRemove, sponsorblockMark, extraArgs, embedThumbnail, embedSubs, filenameTemplate, aria2c, wifiOnly, networkCheck, getInit, onOutcome, persist, persistFailure, rememberQueued, queuePersistence, failurePersistence],
+    [outDir, resume, access, embedMetadata, subs, retries, fragmentRetries, retrySleep, socketTimeout, downloadArchive, breakOnExisting, sponsorblockRemove, sponsorblockMark, extraArgs, embedThumbnail, embedSubs, filenameTemplate, aria2c, wifiOnly, networkCheck, getInit, onOutcome, persist, persistFailure, rememberQueued, queuePersistence, failurePersistence],
   )
 
 
