@@ -218,6 +218,59 @@ test('--sponsorblock-remove with no value means the default set, and a bad categ
   assert.match(typo.error ?? '', /desconocida/)
 })
 
+test('--download-sections repeats, accepts both forms, and validates each spec (3.4)', async () => {
+  const result = await parseArgs([
+    '--download-sections',
+    '*1:10-2:20',
+    '--download-sections=intro',
+    'https://a.example/v',
+  ])
+  assert.equal(result.error, undefined)
+  assert.deepEqual(result.sections, ['*1:10-2:20', 'intro'])
+
+  const malformed = await parseArgs(['--download-sections', '*abc', 'https://a.example/v'])
+  assert.match(malformed.error ?? '', /sección inválida/)
+
+  const missing = await parseArgs(['--download-sections'])
+  assert.match(missing.error ?? '', /necesita un valor/)
+
+  const swallowedFlag = await parseArgs([
+    '--download-sections',
+    '--precise-cut',
+    'https://a.example/v',
+  ])
+  assert.match(swallowedFlag.error ?? '', /necesita un valor/)
+})
+
+test('--precise-cut is opt-in and needs a section (3.4)', async () => {
+  const plain = await parseArgs(['https://a.example/v'])
+  assert.equal(plain.sections, undefined)
+  assert.equal(plain.preciseCut, undefined)
+
+  const precise = await parseArgs([
+    '--download-sections',
+    '*10-20',
+    '--precise-cut',
+    'https://a.example/v',
+  ])
+  assert.equal(precise.error, undefined)
+  assert.equal(precise.preciseCut, true)
+
+  const alone = await parseArgs(['--precise-cut', 'https://a.example/v'])
+  assert.match(alone.error ?? '', /--precise-cut necesita/)
+})
+
+test('a raw cut passed through --arg is blocked so validation cannot be bypassed (3.4)', async () => {
+  const raw = await parseArgs(['--arg', '--download-sections=*10-20', 'https://a.example/v'])
+  assert.match(raw.error ?? '', /--download-sections/)
+
+  const kf = await parseArgs(['--arg', '--force-keyframes-at-cuts', 'https://a.example/v'])
+  assert.match(kf.error ?? '', /--force-keyframes-at-cuts/)
+
+  const noKf = await parseArgs(['--arg', '--no-force-keyframes-at-cuts', 'https://a.example/v'])
+  assert.match(noKf.error ?? '', /--no-force-keyframes-at-cuts/)
+})
+
 test('P1: a template carrying a blocked option fails at parse, naming the file to edit (REQ-030)', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
   const prevHome = process.env.HOME

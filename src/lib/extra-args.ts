@@ -100,6 +100,11 @@ const DANGEROUS_EXTRA = new Map<string, MessageKey>([
   ['--external-downloader', 'extra.block.downloader'],
   ['--downloader-args', 'extra.block.downloaderArgs'],
   ['--external-downloader-args', 'extra.block.downloaderArgs'],
+  // 3.4: sections are validated at parse and change the downloader choice, so
+  // a raw passthrough would skip both checks and fail deep inside yt-dlp.
+  ['--download-sections', 'extra.block.sections'],
+  ['--force-keyframes-at-cuts', 'extra.block.sections'],
+  ['--no-force-keyframes-at-cuts', 'extra.block.sections'],
 ])
 
 export function validateExtraArg(value: string): {value: string} | {error: string} {

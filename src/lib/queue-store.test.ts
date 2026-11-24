@@ -77,6 +77,20 @@ test('round-trips items, choices, options and paused through the file', async ()
   assert.equal(loaded.state.held, false)
 })
 
+test('cut options survive the queue file so a retry keeps the same window', async () => {
+  const first = item({
+    options: {
+      outDir: '/tmp/Downloads',
+      sections: ['*1:10-2:20', 'intro'],
+      preciseCut: true,
+    },
+  })
+  await addQueueItem(first)
+
+  const loaded = await loadQueue()
+  assert.deepEqual(loaded.state.items[0]!.options, first.options)
+})
+
 test('a corrupt file is quarantined, reported once, and the queue starts empty', async () => {
   const file = queueFilePath()
   await fs.mkdir(path.dirname(file), {recursive: true})

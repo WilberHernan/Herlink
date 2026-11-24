@@ -28,7 +28,7 @@ import {
 
 /** The options that travelled with a queued item, not the current run's. */
 export type QueueItemOptions = Partial<
-  Pick<QueueRunOptions, 'outDir' | 'filenameTemplate' | 'extraArgs'>
+  Pick<QueueRunOptions, 'outDir' | 'filenameTemplate' | 'extraArgs' | 'sections' | 'preciseCut'>
 >
 
 export type QueueItem = {
@@ -118,6 +118,10 @@ export type QueueRunOptions = {
   filenameTemplate?: string
   /** REQ-030: raw yt-dlp args from --arg/--template. */
   extraArgs?: string[]
+  /** 3.4: per-download cut specs; they survive a retry of this item. */
+  sections?: string[]
+  /** 3.4: re-encode so the cut lands on the requested time. */
+  preciseCut?: boolean
   /** Base wait (ms) before each fresh-extraction retry, doubled per attempt (aria2 retry-wait). */
   retryBackoffMs?: number
   /** Max fresh-extraction retries after the first download attempt fails. */
@@ -280,6 +284,8 @@ export async function runItem(
       aria2c: opts.aria2c,
       filenameTemplate: opts.filenameTemplate,
       extraArgs: opts.extraArgs,
+      sections: opts.sections,
+      preciseCut: opts.preciseCut,
     }
     if (typeof count === 'number' && count > 0 && count <= PLAYLIST_ENTRY_WINDOW_LIMIT) {
       // REQ-033: a playlist is ONE download unit. Every per-entry merge happens
@@ -405,6 +411,8 @@ export async function runItem(
     sponsorblockRemove: opts.sponsorblockRemove,
     filenameTemplate: opts.filenameTemplate,
     extraArgs: opts.extraArgs,
+    sections: opts.sections,
+    preciseCut: opts.preciseCut,
   }
   try {
     // always re-extract — probe's infoJsonPath URLs expire before download starts
@@ -627,6 +635,10 @@ export type ParallelQueueOptions = {
   filenameTemplate?: string
   /** REQ-030: raw yt-dlp args from --arg/--template. */
   extraArgs?: string[]
+  /** 3.4: per-download cut specs; persisted per item and replayed on retry. */
+  sections?: string[]
+  /** 3.4: re-encode so the cut lands on the requested time. */
+  preciseCut?: boolean
   /** Base wait (ms) before each fresh-extraction retry, doubled per attempt (aria2 retry-wait). */
   retryBackoffMs?: number
   /** Max fresh-extraction retries after the first download attempt fails. */
@@ -726,6 +738,8 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
     sponsorblockRemove: opts.sponsorblockRemove,
     filenameTemplate: opts.filenameTemplate,
     extraArgs: opts.extraArgs,
+    sections: opts.sections,
+    preciseCut: opts.preciseCut,
     retryBackoffMs: opts.retryBackoffMs,
     maxRetryAttempts: opts.maxRetryAttempts,
   }
@@ -752,6 +766,8 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
         ? {}
         : {filenameTemplate: itemOptions.filenameTemplate}),
       ...(itemOptions?.extraArgs === undefined ? {} : {extraArgs: itemOptions.extraArgs}),
+      ...(itemOptions?.sections === undefined ? {} : {sections: itemOptions.sections}),
+      ...(itemOptions?.preciseCut === undefined ? {} : {preciseCut: itemOptions.preciseCut}),
       choiceFor: async info => {
         opts.onTitle(entry.itemId, info.title)
         if (entry.item.choice) {
@@ -1014,6 +1030,10 @@ export type ScriptableOptions = {
   filenameTemplate?: string
   /** REQ-030: raw yt-dlp args from --arg/--template. */
   extraArgs?: string[]
+  /** 3.4: per-download cut specs. */
+  sections?: string[]
+  /** 3.4: re-encode so the cut lands on the requested time. */
+  preciseCut?: boolean
   retryBackoffMs?: number
   maxRetryAttempts?: number
   signal?: AbortSignal
@@ -1066,6 +1086,8 @@ export async function runScriptable(
       sponsorblockRemove: opts.sponsorblockRemove,
       sponsorblockMark: opts.sponsorblockMark,
       extraArgs: opts.extraArgs,
+      sections: opts.sections,
+      preciseCut: opts.preciseCut,
       retryBackoffMs: opts.retryBackoffMs,
       maxRetryAttempts: opts.maxRetryAttempts,
       signal: opts.signal,

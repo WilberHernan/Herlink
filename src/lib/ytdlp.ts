@@ -1109,12 +1109,17 @@ export type DownloadArgs = {
   extraArgs?: string[]
   /** REQ-032: --aria2c requested; `available` says whether it can be honoured. */
   aria2c?: Aria2cStatus
+  /** 3.4: chapter regex or *time-range specs, already validated at parse. */
+  sections?: string[]
+  /** 3.4: opt-in --force-keyframes-at-cuts; re-encodes for exact cuts. */
+  preciseCut?: boolean
 }
 
 // pure aside from a call-time env read, so the Termux/desktop argument sets
 // are testable without spawning yt-dlp
 export function buildDownloadArgs(opts: DownloadArgs): string[] {
   const wantsSubs = opts.subs !== undefined
+  const wantsSections = (opts.sections?.length ?? 0) > 0
   const embedsSubs =
     (opts.embedSubs ?? wantsSubs) && opts.choice.kind === 'video' && opts.ffmpeg.available
   // --load-info-json ignores any URL passed with it, so replaying a single
@@ -1125,6 +1130,11 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
     : [opts.url]
   const args = [
     ...source,
+    // 3.4: yt-dlp takes one --download-sections per range. It needs its own
+    // ffmpeg downloader, so aria2c is deliberately dropped below.
+    ...(opts.sections ?? []).flatMap(section => ['--download-sections', section]),
+    // Only meaningful together with a cut, and re-encodes the result.
+    ...(wantsSections && opts.preciseCut ? ['--force-keyframes-at-cuts'] : []),
     ...accessArgs(opts.access),
     ...opts.choice.args,
     ...(opts.resume === false ? [] : ['--continue']),
@@ -1141,7 +1151,7 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
     // --auto-save-interval=10". Repeating those here would only let them drift
     // from the version of yt-dlp the user actually runs, and the user can still
     // override any of them through --arg.
-    ...(opts.aria2c?.available ? ['--downloader', 'aria2c'] : []),
+    ...(opts.aria2c?.available && !wantsSections ? ['--downloader', 'aria2c'] : []),
     // subs block (REQ-014, REQ-031)
     //
     // The rule this block implements, for both formats:
@@ -1285,17 +1295,22 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
       `${t('ytdlp.mp3Subs')}\n`,
     )
   }
-  // REQ-032: two things the user must be told about --aria2c, both verified in
-  // yt-dlp's source rather than assumed.
-  if (opts.aria2c && !opts.aria2c.available) {
-    // missing binary → nothing is used, say what to install and how
+  // 3.4: a section download cannot use aria2c — yt_dlp/YoutubeDL.py aborts a
+  // partial download unless FFmpegFD is the downloader. Say so explicitly
+  // instead of leaving the user wondering where the acceleration went.
+  if (wantsSections) {
+    if (!opts.ffmpeg.available) process.stderr.write(`${t('ytdlp.sectionsNeedFfmpeg')}\n`)
+    if (opts.aria2c?.available) process.stderr.write(`${t('ytdlp.sectionsAria2cOff')}\n`)
+    if (opts.preciseCut) process.stderr.write(`${t('ytdlp.preciseCutReencode')}\n`)
+  } else if (opts.aria2c && !opts.aria2c.available) {
+    // REQ-032: missing binary → nothing is used, say what to install and how
     process.stderr.write(
       t(isTermux() ? 'ytdlp.aria2cMissingTermux' : 'ytdlp.aria2cMissing') +
         (isTermux() ? '' : t('ytdlp.aria2cInstall')) +
         '\n',
     )
   } else if (opts.aria2c?.available) {
-    // available → the cost. ExternalFD calls _hook_progress ONCE, at the end
+    // REQ-032: available → the cost. ExternalFD calls _hook_progress ONCE, at the end
     // (yt_dlp/downloader/external.py:63-75, status 'finished'), and Aria2cFD adds
     // no incremental hook of its own, so --progress-template fires once at the
     // end rather than continuously. The bar will sit still and then jump. Saying
@@ -1327,6 +1342,11 @@ export function download(
   signal?: AbortSignal,
 ): Promise<string> {
   const args = buildDownloadArgs(opts)
+  // yt-dlp cannot partially download without FFmpegFD, so starting the process
+  // would only produce a Python error after the user has already seen a spinner.
+  if (opts.sections?.length && !opts.ffmpeg.available) {
+    return Promise.reject(new Error(t('ytdlp.sectionsNeedFfmpeg')))
+  }
 
   return new Promise((resolve, reject) => {
     const child = spawn(opts.ytdlp, args, {signal})
