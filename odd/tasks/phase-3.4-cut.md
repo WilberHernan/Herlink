@@ -17,7 +17,7 @@ S5 — Acceptance: a section request is validated before it reaches yt-dlp; the 
 
 T1 — S1, S4, S5: primary-source research and RED tests for validation, argv emission and downloader choice. Route: inline. Status: done (research in Engram; `sections.test.ts`, `args.test.ts` and `ytdlp.test.ts` written first).
 T2 — S1, S5: implement the flags, validation, argv threading and aria2c suppression. Route: inline. Status: done (sections.ts validator plus parsing, blocklist, i18n, help, argv emission and queue/failure/store threading).
-T3 — S2, S3: update help, i18n, README, ROADMAP; run checks, commit and push. Route: inline. Status: done (docs updated; typecheck, all focused suites with 3.4 tests green, build and `git diff --check` observed; PR #10 open and unmerged; CI green on Node 22, 24 and 26).
+T3 — S2, S3: update help, i18n, README, ROADMAP; run checks, commit and push. Route: inline. Status: done (docs updated; typecheck, all focused suites with 3.4 tests green, build and `git diff --check` observed; PR #10 rebased on the merged 3.3 base; CI green on Node 22, 24 and 26).
 
 ## Log
 L1 — Maintainer's authorization, verbatim: "Bueno listo entonces sigue con lo planeado y pues nada pues sigue con buenas prácticas averiguando todo en internet ya sabes muy autodidacta en todo y buenas decisiones maduramente"
@@ -32,4 +32,6 @@ L5 — The container's `tsx` CLI spawns a child through a path that disappears, 
 
 L6 — Local checks: typecheck green; sections 7/7; args 58/58 including the three new cut tests; ytdlp 118 pass with the three new cut tests green and one pre-existing `/tmp`-sensitive cache test failing on this container and on base `58fa532`; queue-store 15/15 including the persisted cut options; failed 13/13 with a fresh `TMPDIR` including the retry test; tsup build and bundle budget green; `git diff --check` clean. CI remains authoritative for the full command and the Node matrix.
 
-L7 — I pushed `feat/3.4-cut` and opened PR #10 (https://github.com/WilberHernan/Herlink/pull/10) with base `main`, stacked on #9 at `58fa532`. I did not merge #9 or #10. CI run https://github.com/WilberHernan/Herlink/actions/runs/45308039589 came back green on Node 22, 24 and 26; the phase stays open until the maintainer closes it explicitly.
+L7 — I pushed `feat/3.4-cut` and opened PR #10 (https://github.com/WilberHernan/Herlink/pull/10) with base `main`, stacked on #9 at `58fa532`. CI runs https://github.com/WilberHernan/Herlink/actions/runs/45308039589 and https://github.com/WilberHernan/Herlink/actions/runs/45308309079 came back green on Node 22, 24 and 26.
+
+L8 — The maintainer closed 3.3 and authorized the merge of both pull requests. I merged PR #9 at `bfa63f2` and rebased `feat/3.4-cut` onto that new `main` so PR #10 carries only the 3.4 change. The maintainer closed 3.4 the same day. 3.5 stays untouched until the maintainer authorizes it explicitly.

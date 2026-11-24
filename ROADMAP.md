@@ -712,8 +712,8 @@ stays active until the maintainer closes it.
 ## Phase 3 — Capabilities (active)
 
 Phase 3 advances one subphase at a time. The maintainer authorized continuing after 3.1 on
-2026-11-23, closed 3.2 on the same day, authorized 3.3 right after, and closed 3.3 on 2026-11-24
-before authorizing 3.4. Later subphases stay untouched until 3.4 is closed explicitly.
+2026-11-23, closed 3.2 on the same day, closed 3.3 and authorized 3.4 on 2026-11-24, and closed
+3.4 the same day. Later subphases stay untouched until the maintainer authorizes them explicitly.
 
 ### 3.1 Search — implemented
 
@@ -865,11 +865,11 @@ parameters with one).
 
 ### 3.4 Cut — implemented
 
-**Status:** implementation complete and verified; I kept PR #10 open and unmerged at
-https://github.com/WilberHernan/Herlink/pull/10. `npm run verify` passed on Node 22, 24 and 26 in
-https://github.com/WilberHernan/Herlink/actions/runs/45308039589. 3.5 does not start until the
-maintainer closes 3.4 explicitly. The container's `/tmp` disappears during long runs, so I ran
-each suite separately and used CI for the full command.
+**Status:** closed by the maintainer on 2026-11-24. I published 3.3 through PR #9 at `bfa63f2`;
+PR #10 carries this close note and the cut implementation. `npm run verify` passed on Node 22, 24
+and 26 in https://github.com/WilberHernan/Herlink/actions/runs/45308309079. 3.5 does not start
+until the maintainer authorizes it explicitly. The container's `/tmp` disappears during long
+runs, so I ran each suite separately and used CI for the full command.
 
 **Design** (research first; yt-dlp primary sources):
 
