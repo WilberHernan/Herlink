@@ -226,6 +226,12 @@ const es = {
   'args.fromFlag': 'el flag',
   'args.cookiesUnreadable': 'El archivo de cookies “{file}” no existe o no es legible',
   'args.breakOnExisting': '--break-on-existing requiere --download-archive',
+  'args.sectionsNeedsValue': '--download-sections necesita un valor (ej. "*1:10-2:20" o "intro")',
+  'args.sectionEmpty': '--download-sections no puede estar vacío',
+  'args.sectionMalformed': 'sección inválida "{value}" — usá "*inicio-fin" (ej. "*1:10-2:20") o un nombre de capítulo',
+  'args.sectionBadTimestamp': 'sección inválida "{value}" — los tiempos deben ser como 90, 1:30 o 1h30m',
+  'args.sectionNegativeInfiniteEnd': 'sección inválida "{value}" — "-inf" no es un final válido',
+  'args.preciseCutNeedsSections': '--precise-cut necesita al menos un --download-sections',
 
   // ── config.json errors ────────────────────────────────────────────────────
   'config.invalidJson': '{file} no es JSON válido ({error})',
@@ -262,6 +268,7 @@ const es = {
   'extra.block.noQuiet': 'herlink necesita la salida legible para detectar merges y formatos',
   'extra.block.downloader': 'herlink elige el descargador con --aria2c; pasarlo por acá saltaría el aviso de progreso',
   'extra.block.downloaderArgs': 'los argumentos del descargador van con --aria2c; usá --arg para las opciones simples',
+  'extra.block.sections': 'herlink valida y aplica los cortes; usá --download-sections y --precise-cut',
   'sb.cat.sponsor': 'Patrocinio',
   'sb.cat.intro': 'Intro',
   'sb.cat.outro': 'Cierre / créditos',
@@ -332,6 +339,10 @@ const es = {
   'ytdlp.aria2cMissingTermux': 'aria2 no encontrado. Instalalo con: pkg install aria2',
   'ytdlp.aria2cNoProgress':
     'Con aria2c no hay barra de progreso en vivo: va más rápido, pero el avance aparece al final.',
+  'ytdlp.sectionsNeedFfmpeg': 'Cortar secciones necesita ffmpeg — instalalo antes de iniciar la descarga',
+  'ytdlp.sectionsAria2cOff':
+    'Las secciones usan el descargador de ffmpeg: aria2c queda desactivado en esta descarga',
+  'ytdlp.preciseCutReencode': 'El corte preciso vuelve a codificar el video y puede tardar bastante',
   'ytdlp.cancelled': 'Descarga cancelada.',
   'ytdlp.noSpace': 'No hay espacio en el disco. Liberá espacio e intentá de nuevo.',
 
@@ -585,6 +596,12 @@ const en: Record<MessageKey, string> = {
   'args.fromFlag': 'the flag',
   'args.cookiesUnreadable': 'The cookies file “{file}” does not exist or is not readable',
   'args.breakOnExisting': '--break-on-existing requires --download-archive',
+  'args.sectionsNeedsValue': '--download-sections needs a value (e.g. "*1:10-2:20" or "intro")',
+  'args.sectionEmpty': '--download-sections cannot be empty',
+  'args.sectionMalformed': 'invalid section "{value}" — use "*start-end" (e.g. "*1:10-2:20") or a chapter name',
+  'args.sectionBadTimestamp': 'invalid section "{value}" — times must look like 90, 1:30 or 1h30m',
+  'args.sectionNegativeInfiniteEnd': 'invalid section "{value}" — "-inf" is not a valid end',
+  'args.preciseCutNeedsSections': '--precise-cut needs at least one --download-sections',
 
   'config.invalidJson': '{file} is not valid JSON ({error})',
   'config.notObject': '{file} must be an object, for example {"filenameTemplate": "%(title)s"}',
@@ -619,6 +636,7 @@ const en: Record<MessageKey, string> = {
   'extra.block.noQuiet': 'herlink needs the human-readable output to detect merges and formats',
   'extra.block.downloader': 'herlink picks the downloader with --aria2c; passing it here would skip the progress notice',
   'extra.block.downloaderArgs': 'downloader args go with --aria2c; use --arg for plain flags',
+  'extra.block.sections': 'herlink validates and applies cuts; use --download-sections and --precise-cut',
   'sb.cat.sponsor': 'Sponsorship',
   'sb.cat.intro': 'Intro',
   'sb.cat.outro': 'Outro / credits',
@@ -689,6 +707,9 @@ const en: Record<MessageKey, string> = {
   'ytdlp.aria2cMissingTermux': 'aria2 not found. Install it with: pkg install aria2',
   'ytdlp.aria2cNoProgress':
     'With aria2c there is no live progress bar: it is faster, but the progress only appears at the end.',
+  'ytdlp.sectionsNeedFfmpeg': 'Cutting sections needs ffmpeg — install it before starting the download',
+  'ytdlp.sectionsAria2cOff': 'Section downloads use ffmpeg’s downloader: aria2c is disabled for this download',
+  'ytdlp.preciseCutReencode': 'A precise cut re-encodes the video and can take a while',
   'ytdlp.cancelled': 'Download canceled.',
   'ytdlp.noSpace': 'The disk is full. Free some space and try again.',
 

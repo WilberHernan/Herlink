@@ -11,6 +11,7 @@ import {configFilePath, loadConfig, type HerlinkConfig} from './config.js'
 import {validateFilenameTemplate} from './filename-template.js'
 import {isLocale, resolveLocale, setActiveLocale, t, type Locale} from './i18n.js'
 import {isProbablyUrl} from './platforms.js'
+import {checkSection, type SectionReason} from './sections.js'
 import {parseSponsorBlockCategories} from './sponsorblock.js'
 import type {Access} from './ytdlp.js'
 import {
@@ -75,6 +76,10 @@ export type CliArgs = {
   searchQuery?: string
   /** 3.1: --limit, the number of search results to request (1..50). */
   searchLimit?: number
+  /** 3.4: --download-sections, one spec per occurrence; validated at parse. */
+  sections?: string[]
+  /** 3.4: --precise-cut, re-encode so cuts land exactly on the requested time. */
+  preciseCut?: boolean
 }
 
 // async on purpose: --file/--cookies need file reads at parse time (D1)
@@ -92,6 +97,19 @@ function parseRetrySleep(value: string | undefined): {value: string} | {error: s
   // yt-dlp accepts: <number> or <type>:<strategy>=<n>:<n> etc. We accept any non-empty without spaces/leading dash.
   if (value.startsWith('-')) return {error: t('args.retrySleep', {value})}
   return {value}
+}
+
+function sectionError(value: string, reason: SectionReason): string {
+  switch (reason) {
+    case 'empty':
+      return t('args.sectionEmpty', {value})
+    case 'malformedRange':
+      return t('args.sectionMalformed', {value})
+    case 'negativeInfiniteEnd':
+      return t('args.sectionNegativeInfiniteEnd', {value})
+    case 'badTimestamp':
+      return t('args.sectionBadTimestamp', {value})
+  }
 }
 
 /** Reads `--lang` before the scan so every parse error is already localized. */
@@ -142,6 +160,15 @@ export async function parseArgs(args: string[], opts: {search?: boolean} = {}): 
   // config file is only consulted when the flag is absent
   let filenameTemplate: string | undefined
   let listConfig = false
+  // 3.4: one occurrence is one argv element, like REQ-030's --arg. Checking
+  // here keeps a malformed spec from reaching a Python traceback mid-download.
+  const addSection = (value: string | undefined): string | undefined => {
+    if (!value) return t('args.sectionsNeedsValue')
+    const checked = checkSection(value)
+    if (!checked.ok) return sectionError(value, checked.reason)
+    result.sections = [...(result.sections ?? []), value]
+    return undefined
+  }
 
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!
@@ -305,6 +332,19 @@ export async function parseArgs(args: string[], opts: {search?: boolean} = {}): 
       const parsed = validateExtraArg(value)
       if ('error' in parsed) return {...result, error: parsed.error}
       result.extraArgs.push(parsed.value)
+    } else if (arg === '--download-sections' || arg.startsWith('--download-sections=')) {
+      const next = args[index + 1]
+      // Do not eat the next flag when the value was forgotten. A chapter regex
+      // starting with a dash still has the `=` form available.
+      if (arg === '--download-sections' && next?.startsWith('-')) {
+        return {...result, error: t('args.sectionsNeedsValue')}
+      }
+      const value =
+        arg === '--download-sections' ? args[++index] : arg.slice('--download-sections='.length)
+      const error = addSection(value)
+      if (error) return {...result, error}
+    } else if (arg === '--precise-cut') {
+      result.preciseCut = true
     } else if (arg === '--template') {
       // resolved at the end of the parse, once the file is read; the name is
       // validated here so an unknown template fails with the list of real ones
@@ -473,6 +513,11 @@ export async function parseArgs(args: string[], opts: {search?: boolean} = {}): 
   // --download-archive (yt-dlp ignores it otherwise) — reject the silent no-op
   if (result.breakOnExisting && !result.downloadArchive) {
     return {...result, error: t('args.breakOnExisting')}
+  }
+  // --force-keyframes-at-cuts alone does nothing: fail instead of letting the
+  // user believe a cut was made precise when no cut was requested.
+  if (result.preciseCut && !result.sections?.length) {
+    return {...result, error: t('args.preciseCutNeedsSections')}
   }
   if (result.cookies || result.cookiesFromBrowser || result.userAgent) {
     result.access = {

@@ -814,6 +814,9 @@ type AppProps = {
   embedSubs?: boolean
   aria2c?: boolean
   filenameTemplate?: string
+  /** 3.4: cut specs and the opt-in precise cut, per download. */
+  sections?: string[]
+  preciseCut?: boolean
   subs?: string
   noUpdate?: boolean
   retries?: number
@@ -949,6 +952,8 @@ function AppContent({
   embedSubs,
   aria2c,
   filenameTemplate,
+  sections,
+  preciseCut,
   subs,
   noUpdate,
   retries,
@@ -985,6 +990,9 @@ function AppContent({
   embedSubs?: boolean
   aria2c?: boolean
   filenameTemplate?: string
+  /** 3.4: cut specs and the opt-in precise cut, per download. */
+  sections?: string[]
+  preciseCut?: boolean
   subs?: string
   noUpdate?: boolean
   retries?: number
@@ -1387,6 +1395,8 @@ function AppContent({
           sponsorblockRemove,
           sponsorblockMark,
           extraArgs,
+          sections,
+          preciseCut,
           held: heldRef.current,
           onNetworkHold: () => {
             if (runGenRef.current !== gen) return
