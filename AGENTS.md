@@ -26,6 +26,20 @@ Termux has no `/usr/bin/env`, so the scripts call local tools through `node`.
 Keep the test glob quoted: an unquoted `src/**/*.test.ts` is expanded by `sh`
 and silently skips the root-level test files.
 
+## Verification in this workspace
+
+This checkout runs Arch Linux ARM inside Z2Term's z2root engine on an Android
+kernel, not on a native Arch host. The ptrace-based emulation intermittently
+returns ENOENT for paths that exist (`mkdir /tmp`, `fs.readFile`, `spawn sh`,
+`spawn /tmp/...`), so `npm test`, `npm run docs:check` and git pushes can fail
+here for reasons unrelated to the code. There is no missing dependency to
+install; the faithful chroot engine needs a rooted device.
+
+Do not call a red gate here a product regression. Re-run it in CI or a native
+shell before changing code. For a local approximation, run one test file at a
+time with `node --import tsx --test --test-isolation=none <file>`; tests that
+spawn a helper binary from `/tmp` still fail under the emulator.
+
 ## Definition of done
 
 A change is finished only when all of this is true:
@@ -234,6 +248,19 @@ A failure that cost time is not finished until it cannot happen again.
 - `docs/ideas.md` records a study of a mature Android downloader for product and
   engineering ideas only. Its code is GPL-3.0-or-later and is never copied; the
   study records what to reimplement, what to skip, and why.
+
+## Scope of this work
+
+This repository carries two independent product lines. I own the terminal UI
+for Linux and Termux: the Ink interface, its packaging, the documentation and
+the tooling in this checkout. The maintainer owns the Android Studio project,
+the APK and everything under `android/`; they are developing it on a separate
+branch and will merge it to `main` themselves once it is concrete and
+well-structured.
+
+Do not infer Android work from a change here, do not edit `android/`, and do
+not treat files appearing there as part of a TUI change. When the two lines
+need to meet, wait for the maintainer's explicit instruction.
 
 ## Safety and scope
 

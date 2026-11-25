@@ -44,17 +44,18 @@ the user asks for them.
 | Measure | Value |
 | --- | --- |
 | Version | `0.3.1` (beta) |
-| Active phase | none — Phase 4 in outline |
+| Active phase | 4 — Product |
 | Last completed subphase | 3.4 — Cut |
-| Next subphase | none authorized |
-| Test suite | 612 passing |
-| Build budget | 180 KB total; current build 178 KB |
+| Current subphase | 4.1 — Docs (active) |
+| Next subphase | none until 4.1 is closed |
+| Test suite | 696 passing in CI on Node 22, 24 and 26 |
+| Build budget | 200 KB total; current build 199 KB |
 | Runtime | Node.js >= 22 |
 
 Phase 1 (Foundations) closed on 2026-11-12. Phase 2 (Speed and engine) closed on 2026-11-24
 after 2.1 through 2.6 were done. Phase 3 (Capabilities) closed the same day after 3.1 through
-3.4 were done; 3.5 did not apply because the product does not expose tag editing. Phase 4 stays
-in outline until the maintainer authorizes it.
+3.4 were done; 3.5 did not apply because the product does not expose tag editing. The maintainer
+authorized Phase 4 on 2026-11-24; 4.1 Docs is active and 4.2 through 4.5 remain planned.
 
 A phase is never closed by an agent. When every subphase and exit criterion passes, the agent
 reports `Phase N ready to close` with evidence and stops. Only the maintainer closes it.

@@ -15,6 +15,9 @@ All notable changes to herlink are documented here. The format follows
   cost of re-encoding the selected parts.
 - `--user-agent <ua>` pins the User-Agent sent with a cookie jar, so cookies keep the identity they
   were exported with.
+- A task-oriented guide, a FAQ and a configuration reference, linked from the README.
+- `npm run docs:check` validates local Markdown links and heading anchors, and runs as part of
+  `npm run verify`.
 
 ### Changed
 
@@ -22,6 +25,8 @@ All notable changes to herlink are documented here. The format follows
   templates, and report resolved absolute paths without touching relative ones.
 - A cookie jar and its User-Agent now travel together through probing, caching and downloading, so
   the two calls can no longer disagree about the identity in use.
+- The README now lists the `wifiOnly` setting and the durable failure history alongside the other
+  configuration paths, and points to the full configuration reference.
 
 ## [0.3.1] - 2026-11-12
 

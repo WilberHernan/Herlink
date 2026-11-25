@@ -45,7 +45,7 @@ jobs:
         # package.json and package-lock.json disagree.
         run: npm ci
 
-      - name: Test, typecheck and build
+      - name: Test, typecheck, build and check docs
         run: npm run verify
 
       # One honest startup measurement, not three. The budget is generous

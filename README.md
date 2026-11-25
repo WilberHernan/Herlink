@@ -25,6 +25,9 @@ actually went wrong.
 
 - [Project status](#project-status)
 - [Project guide](docs/PROJECT.md)
+- [Guide](docs/guide.md)
+- [FAQ](docs/faq.md)
+- [Configuration reference](docs/configuration.md)
 - [Installation](#installation)
 - [Usage](#usage)
 - [Flags](#flags)
@@ -56,10 +59,10 @@ are labelled below so you know what you are testing.
 | `aria2c` external downloader | **Experimental** | Works, but **kills the live progress bar** |
 | Windows | **Not first-class** | Not part of the tested matrix |
 
-CI runs on every pull request and on every push to `main`: the full suite, the typechecker and
-the build, on Node 22, 24 and 26. `main` accepts changes only through a pull request whose three
-checks are green; force pushes and deletions are rejected. `npm run verify` runs the same three
-gates locally, so what passes on your machine is what passes in CI.
+CI runs on every pull request and on every push to `main`: the full suite, the typechecker,
+the build and the Markdown link check, on Node 22, 24 and 26. `main` accepts changes only through
+a pull request whose CI checks are green; force pushes and deletions are rejected. `npm run verify`
+runs the same gates locally, so what passes on your machine is what passes in CI.
 
 New to the codebase? [docs/PROJECT.md](docs/PROJECT.md) is the map: architecture, state
 ownership, current phase and the next subphase.
@@ -337,9 +340,9 @@ The flag wins over the file, and the file is only read when the flag is absent. 
 User-Agent are never written to disk by herlink; only the value above is saved.
 
 When YouTube answers with *"Sign in to confirm you're not a bot"*, herlink replaces the raw
-yt-dlp wall of text with a specific instruction. It suggests Firefox first, because since
-Chrome 127 its cookies are encrypted with a key bound to the running browser process and cannot
-be read even from a clean copy. If you already passed cookies, the message changes and tells you
+yt-dlp wall of text with a specific instruction. It suggests Firefox first: since Chrome 127 on
+Windows, cookie encryption is bound to Chrome's app identity, so another application cannot
+decrypt a copied jar. If you already passed cookies, the message changes and tells you
 to switch browser or re-export instead — "pass cookies" would be useless advice. It also offers
 `--arg --extractor-args=youtube:player_client=web_safari`, since cookies alone frequently do not
 clear the check.
@@ -623,16 +626,18 @@ Stated plainly, because a tool you trust is one that tells you where it breaks.
 
 | Path | Holds |
 | --- | --- |
-| `~/.config/herlink/config.json` | Saved settings: `filenameTemplate`, `language`, `theme`, `userAgent`, Cobalt token |
+| `~/.config/herlink/config.json` | Saved settings: `filenameTemplate`, `language`, `theme`, `userAgent`, `wifiOnly`, Cobalt token |
 | `~/.config/herlink/templates.json` | Named yt-dlp argument lists |
 | `~/.config/herlink/history.json` | Last 50 URLs, for <kbd>↑</kbd> recall |
+| `~/.config/herlink/failed.json` | Last 100 failures, with secrets stripped |
 | `~/.config/herlink/queue.json` | The download backlog, so a run survives a restart |
 | `~/.herlink/bin/yt-dlp` | The self-managed binary |
 | `~/.herlink/archive.txt` | yt-dlp download archive, unless you point `--download-archive` elsewhere |
 
-All six are optional: a missing file is a normal state, not an error. Malformed content *is*
+All of these are optional: a missing file is a normal state, not an error. Malformed content *is*
 reported, with the file named, because silently ignoring a broken config is how a tool ends up
-looking like it "does nothing".
+looking like it "does nothing". Every key and its precedence are listed in the
+[configuration reference](docs/configuration.md).
 
 ---
 
@@ -643,7 +648,8 @@ npm install
 npm test          # node:test through tsx
 npm run typecheck # tsc --noEmit
 npm run build     # tsup → dist/, then the bundle budget
-npm run verify    # the three gates above, in order
+npm run verify    # the gates above plus docs:check, in order
+npm run docs:check # local Markdown links and heading anchors
 npm run bench:startup -- --assert  # --version and first-frame budgets
 npm run dev       # watch mode
 ```

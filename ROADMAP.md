@@ -37,7 +37,7 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 | **1** | **Foundations** | Make delivery trustworthy: CI, a text gate, durable state, release discipline | **closed** |
 | **2** | **Speed and engine** | Cut latency and make the yt-dlp binary a managed dependency | **closed** |
 | **3** | **Capabilities** | Search, storage safety, cookie identity, cut, metadata | **closed** |
-| 4 | Product | Docs, layout matrix, backup, first run | planned |
+| 4 | Product | Docs, layout matrix, backup, first run | active |
 | 5 | Hardening | Diagnostics, security review, cross-platform | planned |
 
 The order is deliberate. Phase 1 makes every later phase cheaper: a red test blocks the
@@ -912,16 +912,24 @@ separately and used CI for the full command.
   `--embed-metadata` and does not expose tag editing, so the gate was never met. The maintainer
   closed Phase 3 on 2026-11-24 without this subphase.
 
-## Phase 4 — Product (outline)
+## Phase 4 — Product
+
+**Status:** active (2026-11-24).
+
+**Objective:** make the product legible and safe to operate before adding more surface.
 
 - **4.1 Docs.** `docs/guide.md`, `docs/faq.md`, `docs/configuration.md`, linked from README,
-  with link validation.
+  with link validation. **Status:** active; implemented. CI passed `npm run verify` and the
+  startup budget on Node 22, 24 and 26; the PR is open and unmerged. Route: inline. The
+  validator's own RED/GREEN evidence was observed before implementation, and the repository
+  link check resolves every relative link and heading anchor.
 - **4.2 Layout matrix.** tmux at 40×24, 60×24, 84×30 and 84×44; assert the footer and keys
-  are present and not overflowing.
+  are present and not overflowing. **Status:** planned.
 - **4.3 Backup/export.** One JSON with config, history and queue; restore with preview and a
-  schema-version guard; cookies excluded by default.
+  schema-version guard; cookies excluded by default. **Status:** planned.
 - **4.4 First run and what's new.** One panel, one demo download, a `seenVersion` marker.
-- **4.5 Settings search.** A filter over the options list.
+  **Status:** planned.
+- **4.5 Settings search.** A filter over the options list. **Status:** planned.
 
 ## Phase 5 — Hardening (outline)
 
