@@ -919,12 +919,15 @@ separately and used CI for the full command.
 **Objective:** make the product legible and safe to operate before adding more surface.
 
 - **4.1 Docs.** `docs/guide.md`, `docs/faq.md`, `docs/configuration.md`, linked from README,
-  with link validation. **Status:** active; implemented. CI passed `npm run verify` and the
-  startup budget on Node 22, 24 and 26; the PR is open and unmerged. Route: inline. The
-  validator's own RED/GREEN evidence was observed before implementation, and the repository
-  link check resolves every relative link and heading anchor.
+  with link validation. **Status:** closed by the maintainer on 2026-11-25. Merged to `main`
+  as `eceac0d` through PR #16; CI passed `npm run verify` and the startup budget on Node 22,
+  24 and 26 at head `bdba85b` (run 45423277198). Route: inline. The validator's own RED/GREEN
+  evidence was observed before implementation, and the repository link check resolves every
+  relative link and heading anchor.
 - **4.2 Layout matrix.** tmux at 40×24, 60×24, 84×30 and 84×44; assert the footer and keys
-  are present and not overflowing. **Status:** planned.
+  are present and not overflowing. **Status:** implemented and verified; ready to close.
+  `npm run layout:check` passed in tmux 3.8 at all four sizes with 24, 24, 30 and 44 captured
+  lines; its 10 pure assertions pass in `npm run verify`. Route: inline.
 - **4.3 Backup/export.** One JSON with config, history and queue; restore with preview and a
   schema-version guard; cookies excluded by default. **Status:** planned.
 - **4.4 First run and what's new.** One panel, one demo download, a `seenVersion` marker.

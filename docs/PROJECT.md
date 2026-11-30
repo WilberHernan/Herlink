@@ -249,6 +249,15 @@ tmux capture-pane -p -t herlink-check
 tmux kill-server
 ```
 
+`npm run layout:check` does that for the whole supported matrix: 40×24, 60×24, 84×30 and
+84×44. It runs `dist/cli.js`, so build first; it opens one detached tmux session per size,
+captures the visible line range with `tmux capture-pane -p -S 0 -E <rows-1>`, and checks that
+no line overflows the width and that the footer stays on one line with its keys intact. Each
+pane gets a fresh temporary `HOME`, so saved history cannot silently change which keys the
+footer offers. It needs tmux and a local build; it is intentionally not part of `npm run
+verify`, which must stay runnable without tmux. The pure assertions behind it are covered by
+`npm run layout:test`, which does run as part of `npm run verify`.
+
 ---
 
 ## Conventions that must survive
