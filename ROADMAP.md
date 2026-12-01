@@ -926,10 +926,11 @@ separately and used CI for the full command.
   relative link and heading anchor.
 - **4.2 Layout matrix.** tmux at 40×24, 60×24, 84×30 and 84×44; assert the footer and keys
   are present and not overflowing. **Status:** implemented and verified; ready to close.
-  `npm run layout:check` passed in tmux 3.8 at all four sizes with 24, 24, 30 and 44 captured
-  lines; its 10 pure assertions pass in `npm run verify`. PR #17 carries the change; CI run
-  46553243565 passed `npm run verify` and the startup budget on Node 22.x, 24.x and 26.x at
-  head `2d7d38f`. Route: inline.
+  `npm run layout:check` passed locally in tmux 3.8 at all four sizes with 24, 24, 30 and 44
+  captured lines, and in CI on tmux 3.6: run 46559396502 completed `success` on Node 22.x,
+  24.x and 26.x at head `d0df2c2`, with the Node 26 layout step reporting `ok` for all four
+  sizes. Its 10 pure assertions pass in `npm run verify`. PR #17 carries the change; merging
+  it is the maintainer's decision. Route: inline.
 - **4.3 Backup/export.** One JSON with config, history and queue; restore with preview and a
   schema-version guard; cookies excluded by default. **Status:** planned.
 - **4.4 First run and what's new.** One panel, one demo download, a `seenVersion` marker.
