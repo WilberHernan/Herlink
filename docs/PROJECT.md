@@ -255,7 +255,9 @@ captures the visible line range with `tmux capture-pane -p -S 0 -E <rows-1>`, an
 no line overflows the width and that the footer stays on one line with its keys intact. Each
 pane gets a fresh temporary `HOME`, so saved history cannot silently change which keys the
 footer offers. It needs tmux and a local build; it is intentionally not part of `npm run
-verify`, which must stay runnable without tmux. The pure assertions behind it are covered by
+verify`, which must stay runnable without tmux. CI installs tmux and runs it once on Node 26
+after the build, so the real pane check guards every pull request instead of only the machine
+of the person who remembers to run it. The pure assertions behind it are covered by
 `npm run layout:test`, which does run as part of `npm run verify`.
 
 ---

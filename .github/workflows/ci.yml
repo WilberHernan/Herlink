@@ -53,3 +53,20 @@ jobs:
       - name: Startup budget (Node 26)
         if: matrix.node-version == '26.x'
         run: npm run bench:startup -- --assert
+
+      # The runner image ships no tmux, and the layout matrix is the one check
+      # the Ink renderer cannot fake: it needs a real pane. One image install on
+      # the current LTS is enough; the checker fills all four sizes itself.
+      - name: Install tmux (Node 26)
+        if: matrix.node-version == '26.x'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends tmux
+          tmux -V
+
+      # `npm run verify` above already built dist/cli.js, which is what the
+      # checker runs inside each pane. This is the same command the maintainer
+      # runs by hand, so a footer regression fails the pull request here.
+      - name: Layout matrix in real tmux panes (Node 26)
+        if: matrix.node-version == '26.x'
+        run: npm run layout:check

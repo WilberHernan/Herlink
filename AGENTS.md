@@ -48,7 +48,8 @@ A change is finished only when all of this is true:
 - [ ] The behaviour has a test that would fail without the change.
 - [ ] Layout and vertical positioning were checked in a real terminal
       (`tmux new-session -d ...`, then `tmux capture-pane -p`), because the
-      test renderer cannot see them.
+      test renderer cannot see them. `npm run layout:check` does it for the four
+      supported sizes, and CI runs it on Node 26 after the build.
 - [ ] `git diff` contains only the intended change: no debug output, no
       temporary files, no unrequested refactors.
 - [ ] The commit is one coherent unit with a Conventional Commit message, written
