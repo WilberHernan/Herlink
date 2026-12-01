@@ -28,6 +28,16 @@ test('the matrix covers the four agreed terminal sizes', () => {
 
 test('capture asks for the visible line range of each pane', () => {
   assert.deepEqual(paneCaptureArgs(LAYOUT_SIZES[0]!, 'pane'), [
+    '-a', '-q', '-p', '-S', '0', '-E', '23', '-t', 'pane',
+  ])
+})
+
+// The TUI switches to the alternate screen at startup, so the normal screen is
+// blank and a plain capture reads as "footer is missing". -a reads the screen
+// the app actually draws on; -q keeps a pane without one from erroring, and the
+// fallback keeps a build that never switches (or a plain shell) capturable.
+test('capture prefers the alternate screen and can fall back to the normal one', () => {
+  assert.deepEqual(paneCaptureArgs(LAYOUT_SIZES[0]!, 'pane', false), [
     '-p', '-S', '0', '-E', '23', '-t', 'pane',
   ])
 })

@@ -72,9 +72,19 @@ export function analyzePane(lines: readonly string[], size: PaneSize, expected: 
  * Ask tmux for exactly the visible pane. Without an explicit range this
  * build of tmux returns an empty capture, so a checker that only uses `-p`
  * silently passes an empty pane and can miss every layout defect.
+ *
+ * The app switches to the alternate screen before Ink renders, and tmux's
+ * default capture reads the normal screen, which stays blank. `-a` reads the
+ * screen the app actually draws on; `-q` keeps a pane with no alternate screen
+ * from erroring, and the caller falls back to a plain capture in that case.
  */
-export function paneCaptureArgs(size: PaneSize, session: string): string[] {
-  return ['-p', '-S', '0', '-E', String(size.height - 1), '-t', session]
+export function paneCaptureArgs(
+  size: PaneSize,
+  session: string,
+  alternate = true,
+): string[] {
+  const range = ['-p', '-S', '0', '-E', String(size.height - 1), '-t', session]
+  return alternate ? ['-a', '-q', ...range] : range
 }
 
 /** A clean home keeps saved history from changing which keys the footer can show. */
@@ -137,11 +147,18 @@ export function captureMatrix(options: MatrixOptions = {}): MatrixResult[] {
         const deadline = Date.now() + deadlineMs
         while (Date.now() < deadline) {
           try {
-            const raw = execFileSync(
+            let raw = execFileSync(
               tmux,
               [...connection, 'capture-pane', ...paneCaptureArgs(size, session)],
               {encoding: 'utf8'},
             )
+            if (raw.trim() === '') {
+              raw = execFileSync(
+                tmux,
+                [...connection, 'capture-pane', ...paneCaptureArgs(size, session, false)],
+                {encoding: 'utf8'},
+              )
+            }
             lines = raw.replace(/\r/g, '').split('\n')
             if (lines.at(-1)?.trim() === '') lines.pop()
             issues = analyzePane(lines, size, expected)
