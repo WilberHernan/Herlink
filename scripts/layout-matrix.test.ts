@@ -28,23 +28,17 @@ test('the matrix covers the four agreed terminal sizes', () => {
 
 test('capture asks for the visible line range of each pane', () => {
   assert.deepEqual(paneCaptureArgs(LAYOUT_SIZES[0]!, 'pane'), [
-    '-a', '-q', '-p', '-S', '0', '-E', '23', '-t', 'pane',
-  ])
-})
-
-// The TUI switches to the alternate screen at startup, so the normal screen is
-// blank and a plain capture reads as "footer is missing". -a reads the screen
-// the app actually draws on; -q keeps a pane without one from erroring, and the
-// fallback keeps a build that never switches (or a plain shell) capturable.
-test('capture prefers the alternate screen and can fall back to the normal one', () => {
-  assert.deepEqual(paneCaptureArgs(LAYOUT_SIZES[0]!, 'pane', false), [
     '-p', '-S', '0', '-E', '23', '-t', 'pane',
   ])
 })
 
-test('each pane gets an isolated home so saved history cannot change the footer', () => {
+// Ink treats a real TTY as non-interactive when CI is set and defers the frame
+// until unmount. The pane is a user terminal, not a CI log, so neutralize both
+// variables that is-in-ci reads.
+test('each pane gets an isolated home and ignores CI detection', () => {
   assert.deepEqual(newSessionEnvArgs('/tmp/herlink-home'), [
     '-e', 'TERM=xterm-256color', '-e', 'HOME=/tmp/herlink-home',
+    '-e', 'CI=0', '-e', 'CONTINUOUS_INTEGRATION=0',
   ])
 })
 

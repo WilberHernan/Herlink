@@ -72,24 +72,23 @@ export function analyzePane(lines: readonly string[], size: PaneSize, expected: 
  * Ask tmux for exactly the visible pane. Without an explicit range this
  * build of tmux returns an empty capture, so a checker that only uses `-p`
  * silently passes an empty pane and can miss every layout defect.
- *
- * The app switches to the alternate screen before Ink renders, and tmux's
- * default capture reads the normal screen, which stays blank. `-a` reads the
- * screen the app actually draws on; `-q` keeps a pane with no alternate screen
- * from erroring, and the caller falls back to a plain capture in that case.
  */
-export function paneCaptureArgs(
-  size: PaneSize,
-  session: string,
-  alternate = true,
-): string[] {
-  const range = ['-p', '-S', '0', '-E', String(size.height - 1), '-t', session]
-  return alternate ? ['-a', '-q', ...range] : range
+export function paneCaptureArgs(size: PaneSize, session: string): string[] {
+  return ['-p', '-S', '0', '-E', String(size.height - 1), '-t', session]
 }
 
-/** A clean home keeps saved history from changing which keys the footer can show. */
+/**
+ * A clean home keeps saved history from changing which keys the footer can show.
+ * CI detection must not leak into the pane either: Ink treats a TTY under CI as
+ * non-interactive and defers its frame until unmount, leaving a real terminal
+ * blank while the app waits for input. The pane is a user terminal, not a CI
+ * log, so neutralize both variables that is-in-ci reads.
+ */
 export function newSessionEnvArgs(home: string): string[] {
-  return ['-e', 'TERM=xterm-256color', '-e', `HOME=${home}`]
+  return [
+    '-e', 'TERM=xterm-256color', '-e', `HOME=${home}`,
+    '-e', 'CI=0', '-e', 'CONTINUOUS_INTEGRATION=0',
+  ]
 }
 
 export type MatrixOptions = {
@@ -147,18 +146,11 @@ export function captureMatrix(options: MatrixOptions = {}): MatrixResult[] {
         const deadline = Date.now() + deadlineMs
         while (Date.now() < deadline) {
           try {
-            let raw = execFileSync(
+            const raw = execFileSync(
               tmux,
               [...connection, 'capture-pane', ...paneCaptureArgs(size, session)],
               {encoding: 'utf8'},
             )
-            if (raw.trim() === '') {
-              raw = execFileSync(
-                tmux,
-                [...connection, 'capture-pane', ...paneCaptureArgs(size, session, false)],
-                {encoding: 'utf8'},
-              )
-            }
             lines = raw.replace(/\r/g, '').split('\n')
             if (lines.at(-1)?.trim() === '') lines.pop()
             issues = analyzePane(lines, size, expected)
