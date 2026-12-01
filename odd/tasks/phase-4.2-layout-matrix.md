@@ -19,7 +19,7 @@ T1 — S1, S3, S4, S5: primary-source research on tmux sizing/capture and Ink te
 
 T2 — S1, S5: implement the layout-matrix checker and its documented command; keep the pure assertions exported and tested. Route: inline. Status: done; explicit visible-range capture and isolated home added after real-pane evidence, each with a regression test.
 
-T3 — S1, S2, S5: run real tmux captures at all four sizes, fix any defect found, update ROADMAP and the project docs, run the applicable gates, commit and push. Route: inline. Status: done locally; CI verdict pending on the pushed branch.
+T3 — S1, S2, S5: run real tmux captures at all four sizes, fix any defect found, update ROADMAP and the project docs, run the applicable gates, commit and push. Route: inline. Status: done; CI run 46553243565 passed on Node 22.x, 24.x and 26.x at head `2d7d38f`.
 
 ## Log
 
@@ -46,3 +46,5 @@ L10 — A real tmux pane exposed two checker defects before any result could be 
 L11 — Recovery completed: `tsc -p <tmp config>` exited 0 and the compiled `layout-matrix.test.ts` passed 10/10 (`pass 10`, `fail 0`, exit 0). The real checker captured all four required sizes in tmux 3.8 and reported `40x24 (24 lines): ok`, `60x24 (24 lines): ok`, `84x30 (30 lines): ok`, `84x44 (44 lines): ok` with exit 0. `ROADMAP.md` now records 4.2 as implemented and verified, ready to close. `npm run typecheck` exited 0 again. Canonical `npm run docs:check`, `npm run layout:test`, `npm test` and `npm run build` remain blocked locally by the emulator's tsx/esbuild IPC failures (`mkdir /tmp`, `mkdir /root` ENOENT); CI is the authoritative verdict for those gates.
 
 L12 — Committed the coherent unit as `feat: check the layout matrix in real terminals` and pushed it to `feat/4.2-layout-matrix`. The remote branch head was read back as the same commit that held this unit. Phase 4 stays open: `Phase 4.2 ready to close` is reported to the maintainer, and 4.3 does not start without the maintainer's explicit closure.
+
+L13 — Opened PR #17 and its CI verdict was observed green: run 46553243565 completed `success` on the `pull_request` event, with Node 22.x, 24.x and 26.x all passing at head `2d7d38f`. Locally `npm run typecheck` exits 0; `npm test` and `npm run build` stay unobservable on this device because tsx and esbuild cannot start under the Z2Term emulator, whose syscall shim now also separates the shell's `/tmp` from the host tools'. Phase 4 remains open: `Phase 4.2 ready to close` is reported with the CI evidence, and 4.3 does not start until the maintainer closes 4.2. Merging PR #17 is the maintainer's decision.
