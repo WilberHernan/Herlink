@@ -70,3 +70,24 @@ jobs:
       - name: Layout matrix in real tmux panes (Node 26)
         if: matrix.node-version == '26.x'
         run: npm run layout:check
+
+      - name: Diagnose an empty pane (temporary)
+        if: always() && matrix.node-version == '26.x'
+        run: |
+          set +e
+          mkdir -p "$RUNNER_TEMP/hlhome"
+          tmux -L diag new-session -d -s diag -x 40 -y 24 \
+            -e TERM=xterm-256color -e "HOME=$RUNNER_TEMP/hlhome" \
+            "$(command -v node)" "$GITHUB_WORKSPACE/dist/cli.js"
+          sleep 5
+          echo "--- panes"
+          tmux -L diag list-panes -F '#{pane_pid} dead=#{pane_dead} status=#{pane_dead_status} cmd=#{pane_current_command} size=#{pane_width}x#{pane_height}'
+          echo "--- node process"
+          ps -o pid,stat,args -p "$(tmux -L diag list-panes -F '#{pane_pid}' -t diag)"
+          echo "--- plain capture"
+          tmux -L diag capture-pane -p -t diag | cat -v
+          echo "--- alternate capture"
+          tmux -L diag capture-pane -a -q -p -t diag | cat -v
+          echo "--- all capture"
+          tmux -L diag capture-pane -a -q -p -S - -E - -t diag | cat -v
+          tmux -L diag kill-server
