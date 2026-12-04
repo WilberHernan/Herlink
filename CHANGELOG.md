@@ -18,6 +18,8 @@ All notable changes to herlink are documented here. The format follows
 - A task-oriented guide, a FAQ and a configuration reference, linked from the README.
 - `npm run docs:check` validates local Markdown links and heading anchors, and runs as part of
   `npm run verify`.
+- `npm run layout:check` checks the footer and horizontal overflow in real tmux panes at
+  40×24, 60×24, 84×30 and 84×44. Its pure assertions run in `npm run verify`.
 
 ### Changed
 
