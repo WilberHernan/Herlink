@@ -935,8 +935,14 @@ separately and used CI for the full command.
   schema-version guard; cookies excluded by default. **Status:** implemented on
   `feat/4.3-backup-export`; local RED/GREEN observed on the pure schema/restore tests and on the
   touched stores, `tsc --noEmit` clean, and `npm run build` passing with the backup chunk loaded
-  on demand. CI is pending until the branch is pushed. Route: inline. The maintainer closes this
-  subphase.
+  on demand. An independent review found two defects the first pass missed — credential flags
+  beyond cookies leaking through saved arguments, and `--lang` swallowing `--apply` — both fixed
+  and rechecked: a seeded export carries no username, password, video password, credentialed
+  proxy or authorization header, a hand-edited file is sanitized on restore, and a bad locale
+  exits 1 without writing. Tests: 15/15 across the three backup files, 143/143 on the touched
+  surface. CI is pending until the branch is pushed. Open items: history URLs keep their own query
+  tokens, and a corrupt `queue.json` is quarantined by the existing loader, so an export reports
+  an empty queue instead of failing. Route: inline. The maintainer closes this subphase.
 - **4.4 First run and what's new.** One panel, one demo download, a `seenVersion` marker.
   **Status:** planned.
 - **4.5 Settings search.** A filter over the options list. **Status:** planned.
