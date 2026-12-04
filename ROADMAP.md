@@ -932,7 +932,11 @@ separately and used CI for the full command.
   sizes. Its 10 pure assertions pass in `npm run verify`. PR #17 carries the change; merging
   it is the maintainer's decision. Route: inline.
 - **4.3 Backup/export.** One JSON with config, history and queue; restore with preview and a
-  schema-version guard; cookies excluded by default. **Status:** planned.
+  schema-version guard; cookies excluded by default. **Status:** implemented on
+  `feat/4.3-backup-export`; local RED/GREEN observed on the pure schema/restore tests and on the
+  touched stores, `tsc --noEmit` clean, and `npm run build` passing with the backup chunk loaded
+  on demand. CI is pending until the branch is pushed. Route: inline. The maintainer closes this
+  subphase.
 - **4.4 First run and what's new.** One panel, one demo download, a `seenVersion` marker.
   **Status:** planned.
 - **4.5 Settings search.** A filter over the options list. **Status:** planned.
