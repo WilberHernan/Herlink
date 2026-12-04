@@ -940,7 +940,8 @@ separately and used CI for the full command.
   and rechecked: a seeded export carries no username, password, video password, credentialed
   proxy or authorization header, a hand-edited file is sanitized on restore, and a bad locale
   exits 1 without writing. Tests: 15/15 across the three backup files, 143/143 on the touched
-  surface. CI is pending until the branch is pushed. Open items: history URLs keep their own query
+  surface. The branch is pushed (`6dd114b`); this workflow only runs on a pull request to `main`,
+  so the authoritative gate still has to run there. Open items: history URLs keep their own query
   tokens, and a corrupt `queue.json` is quarantined by the existing loader, so an export reports
   an empty queue instead of failing. Route: inline. The maintainer closes this subphase.
 - **4.4 First run and what's new.** One panel, one demo download, a `seenVersion` marker.
