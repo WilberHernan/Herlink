@@ -282,6 +282,12 @@ export async function clearFailure(url: string): Promise<FailedFile> {
   })
 }
 
+/** Replace the failed history from a validated backup. */
+export async function replaceFailed(state: FailedFile): Promise<FailedFile> {
+  const validated = parseFailedFile(state)
+  return store.update(() => validated)
+}
+
 /** Turn the history into queue rows: the same retry through the same runner. */
 export function failedToQueueItems(
   file: FailedFile,

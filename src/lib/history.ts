@@ -6,7 +6,7 @@ const LIMIT = 50
 
 // resolved at call time, not module load — keeps the path honest about
 // homedir and avoids freezing it if HOME flips between tests
-function historyFilePath(): string {
+export function historyFilePath(): string {
   return path.join(os.homedir(), '.config', 'herlink', 'history.json')
 }
 
@@ -28,14 +28,33 @@ export function loadHistory(): string[] {
   }
 }
 
+function writeHistory(urls: readonly string[]): string[] {
+  const next = [...new Set(urls.filter(entry => typeof entry === 'string'))].slice(0, LIMIT)
+  const file = historyFilePath()
+  fs.mkdirSync(path.dirname(file), {recursive: true})
+  const tmp = `${file}.${process.pid}-${Date.now()}.tmp`
+  try {
+    fs.writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`)
+    fs.renameSync(tmp, file)
+  } catch (error) {
+    fs.rmSync(tmp, {force: true})
+    throw error
+  }
+  return next
+}
+
 /** Prepend a url (deduped, capped) and persist. Returns the new list. */
 export function addToHistory(url: string): string[] {
   const next = [url, ...loadHistory().filter(entry => entry !== url)].slice(0, LIMIT)
   try {
-    fs.mkdirSync(path.dirname(historyFilePath()), {recursive: true})
-    fs.writeFileSync(historyFilePath(), `${JSON.stringify(next, null, 2)}\n`)
+    writeHistory(next)
   } catch {
     // history is a nicety — never let it break a download
   }
   return next
+}
+
+/** Replace the recent-URL history from a validated backup. Throws on failure. */
+export function saveHistory(urls: readonly string[]): string[] {
+  return writeHistory(urls)
 }

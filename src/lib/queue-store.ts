@@ -260,6 +260,12 @@ export async function clearQueue(): Promise<void> {
   await store.clear()
 }
 
+/** Replace the durable queue from a validated backup. */
+export async function replaceQueue(state: QueueFile): Promise<QueueFile> {
+  const validated = parseQueueFile(state)
+  return updateQueue(() => validated)
+}
+
 /**
  * The seam the app writes through. Tests (and any path that must not touch the
  * disk) omit it; the CLI passes `fileQueuePersistence` once.
