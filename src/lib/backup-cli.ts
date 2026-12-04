@@ -11,7 +11,7 @@ import {configFilePath} from './config.js'
 import {failedFilePath} from './failed.js'
 import {historyFilePath} from './history.js'
 import {queueFilePath} from './queue-store.js'
-import {isLocale, setActiveLocale, t, type Locale, type MessageKey} from './i18n.js'
+import {setActiveLocale, t, type Locale, type MessageKey} from './i18n.js'
 
 /**
  * `herlink backup` is its own small CLI: it never loads Ink, the probes or the
@@ -25,6 +25,7 @@ const ERROR_KEYS: Record<BackupParseError, MessageKey> = {
   extraArgs: 'backup.extraArgs',
   unknownOption: 'backup.unknownOption',
   applyOnlyRestore: 'backup.applyOnlyRestore',
+  invalidLang: 'backup.invalidLang',
 }
 
 function message(error: unknown): string {
@@ -47,7 +48,7 @@ function targetFiles(): string {
 
 export async function runBackupCommand(argv: string[], locale: Locale): Promise<number> {
   const parsed = parseBackupArgs(argv)
-  setActiveLocale(parsed.lang !== undefined && isLocale(parsed.lang) ? parsed.lang : locale)
+  setActiveLocale(parsed.lang ?? locale)
 
   if (argv.includes('-h') || argv.includes('--help')) {
     console.log(t('backup.usage'))

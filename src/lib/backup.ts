@@ -3,6 +3,7 @@ import path from 'node:path'
 import {loadConfig, parseConfig, saveConfig, type HerlinkConfig} from './config.js'
 import {loadFailed, parseFailedFile, replaceFailed, type FailedFile, type FailedItem} from './failed.js'
 import {loadHistory, saveHistory} from './history.js'
+import {isLocale, type Locale} from './i18n.js'
 import {
   loadQueue,
   parseQueueFile,
@@ -43,36 +44,67 @@ type BackupInput = {
   queue: QueueFile
 }
 
-const COOKIE_VALUE_FLAG = /^--(?:cookies|cookies-from-browser)$/i
-const COOKIE_EQUALS_FLAG = /^--(?:cookies|cookies-from-browser)=/i
+const CREDENTIAL_VALUE_FLAG = /^--(?:cookies|cookies-from-browser|username|password|video-password)$/i
+const CREDENTIAL_EQUALS_FLAG = /^--(?:cookies|cookies-from-browser|username|password|video-password)=/i
+const PROXY_FLAG = /^--proxy$/i
+const PROXY_EQUALS_FLAG = /^--proxy=/i
 const ADD_HEADER = '--add-header'
 const ADD_HEADER_EQUALS = '--add-header='
-const COOKIE_HEADER = /^\s*cookie\s*:/i
+const SENSITIVE_HEADER = /^\s*(?:cookie|authorization|proxy-authorization)\s*:/i
 
-function isCookieHeader(value: string): boolean {
-  return COOKIE_HEADER.test(value)
+function isSensitiveHeader(value: string): boolean {
+  return SENSITIVE_HEADER.test(value)
 }
 
-/** Drop cookie files, browser cookie sources and cookie headers from argv. */
+/** A proxy URL with userinfo carries a password, so the whole flag goes. */
+function proxyCarriesCredentials(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return url.username !== '' || url.password !== ''
+  } catch {
+    return /^[a-z][a-z0-9+.-]*:\/\/[^/@\s]+@/i.test(value)
+  }
+}
+
+/**
+ * Drop credential material from argv: cookie files, browser cookie sources,
+ * cookie/authorization headers, yt-dlp username/password flags and proxy URLs
+ * with userinfo. Everything else, including a credentials-free proxy and
+ * ordinary headers, survives so a restore reproduces the run.
+ */
 export function stripCookieArgs(args: readonly string[]): string[] {
   const out: string[] = []
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!
-    if (COOKIE_VALUE_FLAG.test(arg)) {
-      index++ // the next token is the path/browser and never leaves this loop
+    if (CREDENTIAL_VALUE_FLAG.test(arg)) {
+      index++ // the next token is the secret and never leaves this loop
       continue
     }
-    if (COOKIE_EQUALS_FLAG.test(arg)) continue
-    if (arg === ADD_HEADER) {
+    if (CREDENTIAL_EQUALS_FLAG.test(arg)) continue
+    if (PROXY_FLAG.test(arg)) {
       const value = args[index + 1]
-      if (value !== undefined && isCookieHeader(value)) {
+      if (value !== undefined && proxyCarriesCredentials(value)) {
         index++
         continue
       }
       out.push(arg)
       continue
     }
-    if (arg.startsWith(ADD_HEADER_EQUALS) && isCookieHeader(arg.slice(ADD_HEADER_EQUALS.length))) {
+    if (PROXY_EQUALS_FLAG.test(arg)) {
+      if (proxyCarriesCredentials(arg.slice('--proxy='.length))) continue
+      out.push(arg)
+      continue
+    }
+    if (arg === ADD_HEADER) {
+      const value = args[index + 1]
+      if (value !== undefined && isSensitiveHeader(value)) {
+        index++
+        continue
+      }
+      out.push(arg)
+      continue
+    }
+    if (arg.startsWith(ADD_HEADER_EQUALS) && isSensitiveHeader(arg.slice(ADD_HEADER_EQUALS.length))) {
       continue
     }
     out.push(arg)
@@ -177,8 +209,10 @@ export function parseBackup(value: unknown, file = 'backup.json'): BackupFile {
     createdAt: value.createdAt,
     config,
     history: [...value.history],
-    failed,
-    queue,
+    // A hand-edited document may carry credentials the exporter would never
+    // write; a restore must not move them into the live stores.
+    failed: {schemaVersion: failed.schemaVersion, items: failed.items.map(sanitizeFailedItem)},
+    queue: {schemaVersion: queue.schemaVersion, held: queue.held, items: queue.items.map(sanitizeQueueItem)},
   }
 }
 
@@ -272,19 +306,20 @@ export type BackupParseError =
   | 'extraArgs'
   | 'unknownOption'
   | 'applyOnlyRestore'
+  | 'invalidLang'
 
 export type BackupArgs = {
   command?: BackupCommand
   file?: string
   apply?: boolean
-  lang?: string
+  lang?: Locale
   error?: BackupParseError
 }
 
 /** Parse the small `herlink backup` surface without loading the TUI. */
 export function parseBackupArgs(argv: string[]): BackupArgs {
   let apply = false
-  let lang: string | undefined
+  let lang: Locale | undefined
   const rest: string[] = []
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index]!
@@ -292,11 +327,15 @@ export function parseBackupArgs(argv: string[]): BackupArgs {
       apply = true
     } else if (arg === '--lang') {
       const value = argv[index + 1]
-      if (value === undefined) return {error: 'unknownOption'}
+      // Never consume another flag as the value: `--lang --apply` is an error,
+      // not an apply that silently does nothing.
+      if (value === undefined || value.startsWith('-') || !isLocale(value)) return {error: 'invalidLang'}
       lang = value
       index++
     } else if (arg.startsWith('--lang=')) {
-      lang = arg.slice('--lang='.length)
+      const value = arg.slice('--lang='.length)
+      if (!isLocale(value)) return {error: 'invalidLang'}
+      lang = value
     } else if (arg.startsWith('-')) {
       return {error: 'unknownOption'}
     } else {

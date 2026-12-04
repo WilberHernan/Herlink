@@ -61,6 +61,26 @@ test('stripCookieArgs removes cookie files, browser cookies and cookie headers',
   )
 })
 
+test('stripCookieArgs removes credentials but keeps a credentials-free proxy and headers', () => {
+  assert.deepEqual(
+    stripCookieArgs([
+      '--username=me',
+      '--password',
+      'hunter2',
+      '--video-password=vp',
+      '--proxy',
+      'http://alice:pw@proxy.example:8080',
+      '--proxy=socks5://bob:pw@proxy.example:1080',
+      '--proxy',
+      'http://proxy.example:8080',
+      '--add-header=Authorization: Bearer x',
+      '--add-header',
+      'X-Test: ok',
+    ]),
+    ['--proxy', 'http://proxy.example:8080', '--add-header', 'X-Test: ok'],
+  )
+})
+
 test('createBackup excludes cookies and cobalt tokens by default', () => {
   const backup = createBackup(
     {

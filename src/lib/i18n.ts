@@ -415,6 +415,7 @@ const es = {
   'backup.extraArgs': 'va un solo archivo: sobra un argumento',
   'backup.unknownOption': 'opción desconocida',
   'backup.applyOnlyRestore': '--apply solo se usa con restore',
+  'backup.invalidLang': 'idioma desconocido: usá es o en',
   'backup.exported': '✓ backup escrito en {file}',
   'backup.preview': 'Backup versión {version}, creado el {createdAt}',
   'backup.counts':
@@ -795,6 +796,7 @@ const en: Record<MessageKey, string> = {
   'backup.extraArgs': 'one file only: there is an extra argument',
   'backup.unknownOption': 'unknown option',
   'backup.applyOnlyRestore': '--apply is only used with restore',
+  'backup.invalidLang': 'unknown language: use es or en',
   'backup.exported': '✓ backup written to {file}',
   'backup.preview': 'Backup version {version}, created on {createdAt}',
   'backup.counts':

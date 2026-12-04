@@ -99,7 +99,7 @@ function SpanishHelp(categories: string): string {
     herlink backup export <archivo>    guarda config, historial, fallos y cola en un JSON
     herlink backup restore <archivo>   muestra qué restauraría, sin escribir nada
     --apply                            escribe el backup (solo con restore)
-    Las cookies y el token de Cobalt nunca se exportan.
+    Las cookies, credenciales y el token de Cobalt nunca se exportan.
 
   Las descargas se guardan en ~/Downloads (~/storage/shared/Download/Downlink en Termux).
   Impulsado por yt-dlp — YouTube, X, Instagram, TikTok y más de 1600 sitios.
@@ -200,7 +200,7 @@ function EnglishHelp(categories: string): string {
     herlink backup export <file>       save config, history, failed and queue into one JSON
     herlink backup restore <file>      show what it would restore, without writing
     --apply                            write the backup (restore only)
-    Cookies and the Cobalt token are never exported.
+    Cookies, credentials and the Cobalt token are never exported.
 
   Downloads are saved in ~/Downloads (~/storage/shared/Download/Downlink on Termux).
   Powered by yt-dlp — YouTube, X, Instagram, TikTok and 1600+ sites.

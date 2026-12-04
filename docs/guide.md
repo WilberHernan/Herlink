@@ -154,6 +154,7 @@ One JSON carries the saved config, the recent-URL history, the failed history an
 queue. `restore` without `--apply` is a preview: it validates the schema version, lists the
 counts and the files it would write, and touches nothing. `--apply` performs the restore.
 
-Cookies never leave the machine. Cookie flags, cookie headers and the Cobalt token are removed
-before the file is written, so a backup is safe to copy between machines — but a restored run may
-need `--cookies` or `--cookies-from-browser` again.
+Cookies and credentials never leave the machine. Cookie flags, cookie and authorization headers,
+username/password flags, credentialed proxies and the Cobalt token are removed before the file is
+written, so a backup is safe to copy between machines — but a restored run may need `--cookies` or
+`--cookies-from-browser` again.

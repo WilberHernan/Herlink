@@ -223,8 +223,8 @@ silently ignored.
 
 `herlink backup export <file>` writes one JSON with the config, the recent-URL history, the failed
 history and the queue, guarded by a schema version. `herlink backup restore <file>` previews it
-without writing; `--apply` restores it. Cookie flags, cookie headers and the Cobalt token are
-excluded from the file.
+without writing; `--apply` restores it. Cookie flags, cookie/authorization headers, credential
+flags and the Cobalt token are excluded from the file.
 
 ---
 

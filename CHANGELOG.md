@@ -22,7 +22,8 @@ All notable changes to herlink are documented here. The format follows
   40×24, 60×24, 84×30 and 84×44. Its pure assertions run in `npm run verify`.
 - `herlink backup export <file>` and `herlink backup restore <file> [--apply]` move the config,
   recent history, failed history and queue in one schema-versioned JSON. Restore previews without
-  writing by default, and cookies plus the Cobalt token are never exported.
+  writing by default, and cookies, credential-shaped arguments and the Cobalt token are never
+  exported.
 
 ### Changed
 
