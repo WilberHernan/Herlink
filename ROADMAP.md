@@ -932,16 +932,15 @@ separately and used CI for the full command.
   sizes. Its 10 pure assertions pass in `npm run verify`. PR #17 carries the change; merging
   it is the maintainer's decision. Route: inline.
 - **4.3 Backup/export.** One JSON with config, history and queue; restore with preview and a
-  schema-version guard; cookies excluded by default. **Status:** implemented and verified;
-  ready to close. Implemented on `feat/4.3-backup-export` (PR #19, head `c03cba5`). An
-  independent review found two defects the first pass missed — credential flags beyond cookies
-  leaking through saved arguments, and `--lang` swallowing `--apply` — both fixed and rechecked
-  (no credential-shaped value exported, a hand-edited file sanitized on restore, bad locale exits
-  1 without writing). Tests 15/15 across the three backup files and 143/143 on the touched
-  surface. CI passed on Node 22.x, 24.x and 26.x in run 47347067240. Open items: history URLs
-  keep their own query tokens, and a corrupt `queue.json` is quarantined by the existing loader,
-  so an export reports an empty queue instead of failing. Route: inline. Only the maintainer
-  closes this subphase.
+  schema-version guard; cookies excluded by default. **Status:** closed by the maintainer on
+  2026-12-05. Implemented on `feat/4.3-backup-export` (PR #19, head `4ae78d8`). An independent
+  review found two defects the first pass missed — credential flags beyond cookies leaking through
+  saved arguments, and `--lang` swallowing `--apply` — both fixed and rechecked (no credential-shaped
+  value exported, a hand-edited file sanitized on restore, bad locale exits 1 without writing).
+  Tests 15/15 across the three backup files and 143/143 on the touched surface. CI passed on Node
+  22.x, 24.x and 26.x in run 47347067240. Open items: history URLs keep their own query tokens, and
+  a corrupt `queue.json` is quarantined by the existing loader, so an export reports an empty queue
+  instead of failing. Route: inline.
 - **4.4 First run and what's new.** One panel, one demo download, a `seenVersion` marker.
   **Status:** planned.
 - **4.5 Settings search.** A filter over the options list. **Status:** planned.
