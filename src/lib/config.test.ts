@@ -114,3 +114,37 @@ test('saveConfig: wifiOnly merges without dropping the other keys (2.6)', async 
     assert.deepEqual(await loadConfig(), {config: {language: 'en', wifiOnly: true}})
   })
 })
+
+test('config: seenVersion round-trips and a non-string is a typed error', async () => {
+  await withTempHome(async dir => {
+    const file = path.join(dir, '.config', 'herlink', 'config.json')
+    fs.mkdirSync(path.dirname(file), {recursive: true})
+    fs.writeFileSync(file, JSON.stringify({seenVersion: '0.3.1', language: 'es'}) + '\n', 'utf8')
+
+    const loaded = await loadConfig()
+    assert.equal('error' in loaded, false)
+    if ('error' in loaded) return
+    assert.equal(loaded.config.seenVersion, '0.3.1')
+    assert.equal(loaded.config.language, 'es')
+
+    await saveConfig({seenVersion: '0.4.0'})
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), {
+      seenVersion: '0.4.0',
+      language: 'es',
+    })
+  })
+})
+
+test('loadConfig: rejects a non-string seenVersion', async () => {
+  await withTempHome(async dir => {
+    const file = path.join(dir, '.config', 'herlink', 'config.json')
+    fs.mkdirSync(path.dirname(file), {recursive: true})
+    fs.writeFileSync(file, JSON.stringify({seenVersion: 3}) + '\n', 'utf8')
+
+    const loaded = await loadConfig()
+    assert.equal('error' in loaded, true)
+    if (!('error' in loaded)) return
+    assert.match(loaded.error, /seenVersion/)
+  })
+})
+

@@ -13,8 +13,9 @@ import {queueNoticeText} from './lib/queue-notice.js'
 import {failedToQueueItems, fileFailurePersistence, loadFailed} from './lib/failed.js'
 import {failedNoticeText} from './lib/failed-notice.js'
 import {t} from './lib/i18n.js'
+import {loadConfig} from './lib/config.js'
 
-export async function run(args: CliArgs, retryMode: boolean, searchMode = false): Promise<void> {
+export async function run(args: CliArgs, retryMode: boolean, searchMode = false, appVersion = ''): Promise<void> {
   const initialThemeMode = args.themeMode ?? 'warm'
 
   const isTTY = Boolean(process.stdout.isTTY)
@@ -50,6 +51,9 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false)
       process.exit(0)
     }
   }
+
+  const seenConfig = await loadConfig()
+  const seenVersion = 'config' in seenConfig ? seenConfig.config.seenVersion : undefined
 
   // scriptable mode: headless, no Ink render, no alt-screen (D10, REQ-003).
   // C6: not only the pipe case — an interactive terminal also gets the headless
@@ -204,6 +208,8 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false)
       embedSubs={args.embedSubs}
       filenameTemplate={args.filenameTemplate}
       aria2c={args.aria2c}
+      appVersion={appVersion}
+      initialSeenVersion={seenVersion}
       sections={args.sections}
       preciseCut={args.preciseCut}
       wifiOnly={args.wifiOnly}
@@ -261,6 +267,8 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false)
             embedSubs={args.embedSubs}
             filenameTemplate={args.filenameTemplate}
             aria2c={args.aria2c}
+            appVersion={appVersion}
+            initialSeenVersion={seenVersion}
             sections={args.sections}
             preciseCut={args.preciseCut}
             wifiOnly={args.wifiOnly}

@@ -6,6 +6,8 @@ All notable changes to herlink are documented here. The format follows
 
 ## [Unreleased]
 
+- First run / what's new: a one-time welcome panel (per app version) with a demo download action; dismissal is stored as `seenVersion` in config.
+
 ### Added
 
 - Search inside the app (`^g`) and from the command line (`herlink search <query> [--limit <n>]`),

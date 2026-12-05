@@ -36,6 +36,11 @@ export type HerlinkConfig = {
    */
   theme?: ThemeMode
   /**
+   * Last app version whose first-run / what's-new panel was dismissed. Absent
+   * means the panel has never been shown; a different value means an upgrade.
+   */
+  seenVersion?: string
+  /**
    * Cobalt instance used as a fallback extractor for Facebook links (REQ-041).
    *
    * Optional and off until a token is supplied: the public instance rejects
@@ -63,12 +68,15 @@ export async function loadConfig(): Promise<{config: HerlinkConfig} | {error: st
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return {error: t('config.notObject', {file})}
   }
-  const {filenameTemplate, cobalt, language, theme, wifiOnly, userAgent} = parsed as Record<string, unknown>
+  const {filenameTemplate, cobalt, language, theme, wifiOnly, userAgent, seenVersion} = parsed as Record<string, unknown>
   if (filenameTemplate !== undefined && typeof filenameTemplate !== 'string') {
     return {error: t('config.filenameTemplateType', {file})}
   }
   if (userAgent !== undefined && typeof userAgent !== 'string') {
     return {error: t('config.userAgentType', {file})}
+  }
+  if (seenVersion !== undefined && typeof seenVersion !== 'string') {
+    return {error: t('config.seenVersionType', {file})}
   }
   if (wifiOnly !== undefined && typeof wifiOnly !== 'boolean') {
     return {error: t('config.wifiOnlyType', {file})}
@@ -102,6 +110,7 @@ export async function loadConfig(): Promise<{config: HerlinkConfig} | {error: st
       ...(language === undefined ? {} : {language: language as Locale}),
       ...(parsedTheme === undefined ? {} : {theme: parsedTheme}),
       ...(wifiOnly === undefined ? {} : {wifiOnly: wifiOnly as boolean}),
+      ...(seenVersion === undefined ? {} : {seenVersion: seenVersion as string}),
       ...(parsedCobalt === undefined ? {} : {cobalt: parsedCobalt}),
     },
   }

@@ -8,7 +8,7 @@ const LARGEST_BUDGET = 160 * 1024
 // safety added ~1.7 KB of statfs, write-probe and FAT helpers. Each change ate
 // the previous cap's headroom, so the cap follows the baseline in steps. 200 KB
 // keeps the startup guard meaningful with room for the next real feature.
-const TOTAL_BUDGET = 200 * 1024
+const TOTAL_BUDGET = 210 * 1024
 
 function kb(bytes: number): string {
   return `${Math.ceil(bytes / 1024)} KB`

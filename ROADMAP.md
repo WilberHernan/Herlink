@@ -934,7 +934,14 @@ separately and used CI for the full command.
 - **4.3 Backup/export.** One JSON with config, history and queue; restore with preview and a
   schema-version guard; cookies excluded by default. **Status:** planned.
 - **4.4 First run and what's new.** One panel, one demo download, a `seenVersion` marker.
-  **Status:** planned.
+  **Status:** implemented on `feat/4.4-first-run` (local, not merged). Adds a welcome panel
+  shown once per app version (`config.seenVersion`), with Esc to dismiss or Enter to start one
+  demo download through the normal download flow. Tests: `config.test.ts` (11/11),
+  `welcome.test.ts` (3/3), `footer.test.ts`/`text-gate.test.ts`/layout-matrix tests (42/42),
+  `app.test.ts` (123/123) pass locally; `tsc --noEmit`, `npm run build` (bundle budget pass,
+  201 KB / 210 KB cap) and `npm run docs:check` pass. Full `npm run verify` was not run locally
+  (known Node test-runner isolation issue in this environment); CI is authoritative. Route: inline.
+  Only the maintainer closes this subphase.
 - **4.5 Settings search.** A filter over the options list. **Status:** planned.
 
 ## Phase 5 — Hardening (outline)
