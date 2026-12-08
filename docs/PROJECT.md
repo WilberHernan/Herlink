@@ -55,7 +55,7 @@ the user asks for them.
 Phase 1 (Foundations) closed on 2026-11-12. Phase 2 (Speed and engine) closed on 2026-11-24
 after 2.1 through 2.6 were done. Phase 3 (Capabilities) closed the same day after 3.1 through
 3.4 were done; 3.5 did not apply because the product does not expose tag editing. The maintainer
-authorized Phase 4 on 2026-11-24; 4.1 Docs is active and 4.2 through 4.5 remain planned.
+authorized Phase 4 on 2026-11-24; 4.1-4.2 are on main, 4.3-4.5 have feature PRs (4.3-4.5 closed by maintainer, PRs pending merge).
 
 A phase is never closed by an agent. When every subphase and exit criterion passes, the agent
 reports `Phase N ready to close` with evidence and stops. Only the maintainer closes it.
