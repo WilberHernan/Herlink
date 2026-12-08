@@ -5,10 +5,12 @@ const DIST = 'dist'
 const ENTRY_BUDGET = 20 * 1024
 const LARGEST_BUDGET = 160 * 1024
 // 2.6 network state added ~4.7 KB of classifiers, gate and copy; 3.2 storage
-// safety added ~1.7 KB of statfs, write-probe and FAT helpers. Each change ate
-// the previous cap's headroom, so the cap follows the baseline in steps. 200 KB
-// keeps the startup guard meaningful with room for the next real feature.
-const TOTAL_BUDGET = 200 * 1024
+// safety added ~1.7 KB of statfs, write-probe and FAT helpers. 4.3 backup adds
+// the export/restore validator and its CLI as a lazy `herlink backup` chunk, so
+// startup does not pay for it. Each change ate the previous cap's headroom, so
+// the cap follows the baseline in steps. 220 KB keeps the guard meaningful with
+// room for the next real feature.
+const TOTAL_BUDGET = 220 * 1024
 
 function kb(bytes: number): string {
   return `${Math.ceil(bytes / 1024)} KB`

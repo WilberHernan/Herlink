@@ -141,3 +141,20 @@ herlink engine status
 
 Every flag in these examples is described in the [README](../README.md#flags). Settings that
 survive a restart are described in [Configuration](configuration.md).
+
+## 9. Back up and restore
+
+```sh
+herlink backup export ~/herlink-backup.json
+herlink backup restore ~/herlink-backup.json
+herlink backup restore ~/herlink-backup.json --apply
+```
+
+One JSON carries the saved config, the recent-URL history, the failed history and the persisted
+queue. `restore` without `--apply` is a preview: it validates the schema version, lists the
+counts and the files it would write, and touches nothing. `--apply` performs the restore.
+
+Cookies and credentials never leave the machine. Cookie flags, cookie and authorization headers,
+username/password flags, credentialed proxies and the Cobalt token are removed before the file is
+written, so a backup is safe to copy between machines — but a restored run may need `--cookies` or
+`--cookies-from-browser` again.
