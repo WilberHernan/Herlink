@@ -36,6 +36,24 @@ test('matchCommands: "/h" narrows to historial and "/z" matches nothing', () => 
   assert.deepEqual(matchCommands('/z'), [])
 })
 
+test('matchCommands: a substring matches anywhere in the command name or label (settings search)', () => {
+  // not a prefix of "/historial", but present inside it
+  assert.deepEqual(
+    matchCommands('/torial').map(command => command.name),
+    ['/historial'],
+  )
+  // matches inside the visible label too
+  assert.deepEqual(
+    matchCommands('/curso').map(command => command.name),
+    ['/fondo'],
+  )
+  // English: "ground" lives inside "/background"
+  assert.deepEqual(
+    matchCommands('/ground', 'en').map(command => command.name),
+    ['/background'],
+  )
+})
+
 test('matchCommands: the prefix match is case-insensitive', () => {
   assert.deepEqual(
     matchCommands('/H').map(command => command.name),
