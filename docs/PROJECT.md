@@ -55,7 +55,7 @@ the user asks for them.
 Phase 1 (Foundations) closed on 2026-11-12. Phase 2 (Speed and engine) closed on 2026-11-24
 after 2.1 through 2.6 were done. Phase 3 (Capabilities) closed the same day after 3.1 through
 3.4 were done; 3.5 did not apply because the product does not expose tag editing. The maintainer
-authorized Phase 4 on 2026-11-24; 4.1 Docs is active and 4.2 through 4.5 remain planned.
+authorized Phase 4 on 2026-11-24; 4.1-4.2 are on main, 4.3-4.5 have feature PRs (4.3-4.5 closed by maintainer, PRs pending merge).
 
 A phase is never closed by an agent. When every subphase and exit criterion passes, the agent
 reports `Phase N ready to close` with evidence and stops. Only the maintainer closes it.
@@ -192,6 +192,8 @@ The stage travels from `download()` to `queue.ts` to `app.tsx`. The processing r
 | `src/lib/engine.ts` | Managed yt-dlp releases and atomic updates |
 | `src/lib/queue-store.ts` | Durable backlog with corruption quarantine |
 | `src/lib/failed.ts` | Durable failed history and retry rows |
+| `src/lib/backup.ts` | Backup schema, validation, sanitization and restore |
+| `src/lib/backup-cli.ts` | `herlink backup export` / `restore`, preview by default |
 | `src/lib/read-cache.ts` | One-hour probe cache |
 | `src/lib/i18n.ts` | Every interface string, Spanish and English |
 | `src/lib/status.ts` | Shared status and stage vocabulary |
@@ -218,6 +220,11 @@ The stage travels from `download()` to `queue.ts` to `app.tsx`. The processing r
 
 A missing file is normal. A corrupt file is quarantined and reported with its path; it is never
 silently ignored.
+
+`herlink backup export <file>` writes one JSON with the config, the recent-URL history, the failed
+history and the queue, guarded by a schema version. `herlink backup restore <file>` previews it
+without writing; `--apply` restores it. Cookie flags, cookie/authorization headers, credential
+flags and the Cobalt token are excluded from the file.
 
 ---
 

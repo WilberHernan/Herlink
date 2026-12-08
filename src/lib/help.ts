@@ -30,6 +30,8 @@ function SpanishHelp(categories: string): string {
     $ herlink doctor
     $ herlink engine status
     $ herlink engine update [--channel stable|nightly|master]
+    $ herlink backup export <archivo>
+    $ herlink backup restore <archivo> [--apply]
 
   Ejemplos
     $ herlink https://youtu.be/dQw4w9WgXcQ
@@ -95,6 +97,12 @@ function SpanishHelp(categories: string): string {
     herlink engine update              descarga y verifica la última versión
     --channel <canal>                  stable (def.), nightly o master
 
+  Backup
+    herlink backup export <archivo>    guarda config, historial, fallos y cola en un JSON
+    herlink backup restore <archivo>   muestra qué restauraría, sin escribir nada
+    --apply                            escribe el backup (solo con restore)
+    Las cookies, credenciales y el token de Cobalt nunca se exportan.
+
   Las descargas se guardan en ~/Downloads (~/storage/shared/Download/Downlink en Termux).
   Impulsado por yt-dlp — YouTube, X, Instagram, TikTok y más de 1600 sitios.
 
@@ -125,6 +133,8 @@ function EnglishHelp(categories: string): string {
     $ herlink doctor
     $ herlink engine status
     $ herlink engine update [--channel stable|nightly|master]
+    $ herlink backup export <file>
+    $ herlink backup restore <file> [--apply]
 
   Examples
     $ herlink https://youtu.be/dQw4w9WgXcQ
@@ -189,6 +199,12 @@ function EnglishHelp(categories: string): string {
     herlink engine status              show the active engine and its version
     herlink engine update              download and verify the latest release
     --channel <channel>                stable (default), nightly or master
+
+  Backup
+    herlink backup export <file>       save config, history, failed and queue into one JSON
+    herlink backup restore <file>      show what it would restore, without writing
+    --apply                            write the backup (restore only)
+    Cookies, credentials and the Cobalt token are never exported.
 
   Downloads are saved in ~/Downloads (~/storage/shared/Download/Downlink on Termux).
   Powered by yt-dlp — YouTube, X, Instagram, TikTok and 1600+ sites.
