@@ -7,10 +7,11 @@ const LARGEST_BUDGET = 160 * 1024
 // 2.6 network state added ~4.7 KB of classifiers, gate and copy; 3.2 storage
 // safety added ~1.7 KB of statfs, write-probe and FAT helpers. 4.3 backup adds
 // the export/restore validator and its CLI as a lazy `herlink backup` chunk, so
-// startup does not pay for it. Each change ate the previous cap's headroom, so
-// the cap follows the baseline in steps. 220 KB keeps the guard meaningful with
-// room for the next real feature.
-const TOTAL_BUDGET = 220 * 1024
+// startup does not pay for it. 5.1 diagnostics adds lazy doctor/log/redaction
+// modules. Each change ate the previous cap's headroom, so the cap follows the
+// baseline in steps. 230 KB keeps the guard meaningful with room for the next
+// real feature.
+const TOTAL_BUDGET = 230 * 1024
 
 function kb(bytes: number): string {
   return `${Math.ceil(bytes / 1024)} KB`

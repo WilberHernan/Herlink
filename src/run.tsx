@@ -13,6 +13,7 @@ import {queueNoticeText} from './lib/queue-notice.js'
 import {failedToQueueItems, fileFailurePersistence, loadFailed} from './lib/failed.js'
 import {failedNoticeText} from './lib/failed-notice.js'
 import {t} from './lib/i18n.js'
+import {logError} from './lib/log.js'
 import {loadConfig} from './lib/config.js'
 
 export async function run(args: CliArgs, retryMode: boolean, searchMode = false, appVersion = ''): Promise<void> {
@@ -115,7 +116,9 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
       // the caller must be told to retry (2.6).
       process.exit(outcome.errors.length > 0 || outcome.cancelled || outcome.networkHold ? 1 : 0)
     } catch (error) {
-      console.error(`herlink: ${error instanceof Error ? error.message : String(error)}`)
+      const message = error instanceof Error ? error.message : String(error)
+      await logError(`run: ${message}`)
+      console.error(`herlink: ${message}`)
       process.exit(1)
     }
   }

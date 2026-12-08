@@ -26,6 +26,8 @@ All notable changes to herlink are documented here. The format follows
   recent history, failed history and queue in one schema-versioned JSON. Restore previews without
   writing by default, and cookies, credential-shaped arguments and the Cobalt token are never
   exported.
+- `herlink doctor` reports local diagnostics (versions, paths, writable checks, recent redacted errors).
+- A capped/rotated local diagnostic log (`~/.local/state/herlink/herlink.log`, 1 MiB × 3) with redacted entries.
 
 ### Changed
 

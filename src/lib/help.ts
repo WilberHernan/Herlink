@@ -27,6 +27,7 @@ function SpanishHelp(categories: string): string {
     $ herlink [url...]
     $ herlink search <consulta> [--limit <n>]
     $ herlink retry
+    $ herlink doctor
     $ herlink engine status
     $ herlink engine update [--channel stable|nightly|master]
     $ herlink backup export <archivo>
@@ -39,6 +40,7 @@ function SpanishHelp(categories: string): string {
     $ herlink search "gatos en piano" --limit 5
     $ herlink --file urls.txt
     $ herlink retry           (reintenta lo que falló)
+    $ herlink doctor          (diagnóstico local)
     $ herlink                 (pide una url)
 
   Opciones
@@ -128,6 +130,7 @@ function EnglishHelp(categories: string): string {
     $ herlink [url...]
     $ herlink search <query> [--limit <n>]
     $ herlink retry
+    $ herlink doctor
     $ herlink engine status
     $ herlink engine update [--channel stable|nightly|master]
     $ herlink backup export <file>
@@ -140,6 +143,7 @@ function EnglishHelp(categories: string): string {
     $ herlink search "cats playing piano" --limit 5
     $ herlink --file urls.txt
     $ herlink retry           (retries what failed)
+    $ herlink doctor          (local diagnostics)
     $ herlink                 (asks for a url)
 
   Options

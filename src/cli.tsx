@@ -7,14 +7,20 @@ import {setActiveLocale, t} from './lib/i18n.js'
 const VERSION: string = createRequire(import.meta.url)('../package.json').version
 
 const rawArgs = process.argv.slice(2)
-// `retry`, `engine`, `search` and `backup` are subcommands, not URLs: strip the
+// `retry`, `engine`, `doctor`, `search` and `backup` are subcommands, not URLs:
+// strip the
 // word before parseArgs would reject it, and let each mode own the rest.
 const retryMode = rawArgs[0] === 'retry'
 const engineMode = rawArgs[0] === 'engine'
+const doctorMode = rawArgs[0] === 'doctor'
 const searchMode = rawArgs[0] === 'search'
 const backupMode = rawArgs[0] === 'backup'
 const args = await parseArgs(
-  engineMode || backupMode ? [] : retryMode || searchMode ? rawArgs.slice(1) : rawArgs,
+  engineMode || doctorMode || backupMode
+    ? []
+    : retryMode || searchMode
+      ? rawArgs.slice(1)
+      : rawArgs,
   {search: searchMode},
 )
 // parseArgs already set the active locale for its own errors; re-assert it here
@@ -36,6 +42,19 @@ if (backupMode) {
   // backup is a plain file operation too; it never loads the TUI
   const {runBackupCommand} = await import('./lib/backup-cli.js')
   process.exit(await runBackupCommand(rawArgs.slice(1), args.language))
+}
+
+if (doctorMode) {
+  const doctorArgv = rawArgs.slice(1)
+  const explicitLang = doctorArgv.find(arg => arg.startsWith('--lang='))?.slice('--lang='.length)
+    ?? (doctorArgv.includes('--lang') ? doctorArgv[doctorArgv.indexOf('--lang') + 1] : undefined)
+  const {isLocale} = await import('./lib/i18n.js')
+  const locale = explicitLang && isLocale(explicitLang) ? explicitLang : args.language
+  setActiveLocale(locale)
+  const {collectDoctorReport} = await import('./lib/doctor.js')
+  const report = await collectDoctorReport(locale)
+  for (const line of report.lines) console.log(line)
+  process.exit(0)
 }
 
 if (args.help) {

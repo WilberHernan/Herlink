@@ -480,6 +480,7 @@ it with `pkg install python-yt-dlp`.
 
 | Command | Description |
 | --- | --- |
+| `herlink doctor` | Local diagnostics (versions, paths, writable checks, recent redacted errors) |
 | `herlink engine status` | Active binary, own copy, channel and rejected tags |
 | `herlink engine update` | Fetch, verify and install the latest release for the saved channel |
 | `herlink engine update --channel nightly` | Use the nightly channel |
