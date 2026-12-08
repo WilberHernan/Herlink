@@ -942,16 +942,25 @@ separately and used CI for the full command.
   a corrupt `queue.json` is quarantined by the existing loader, so an export reports an empty queue
   instead of failing. Route: inline.
 - **4.4 First run and what's new.** One panel, one demo download, a `seenVersion` marker.
-  **Status:** planned.
+  **Status:** closed by the maintainer on 2026-12-05. Implemented on `feat/4.4-first-run`
+  (PR #20, head `35af860`, not merged; rebased onto current `main` so the PR can merge).
+  Adds a welcome panel shown once per app version (`config.seenVersion`), with Esc to dismiss
+  or Enter to start one demo download through the normal download flow. Evidence: CI run
+  47515234488 passed on Node 22.x, 24.x and 26.x for head `35af860`; local focused tests pass
+  (`config` 11/11, `welcome` 3/3, footer/text-gate/layout-matrix 42/42, `app` 123/123),
+  `tsc --noEmit`, `npm run build` (bundle budget pass) and `npm run docs:check` pass; real
+  tmux layout matrix ok at 40x24/60x24/84x30/84x44. Full `npm run verify` not run locally
+  (known Node test-runner process-isolation issue in this environment); CI is authoritative.
+  Route: inline.
 - **4.5 Settings search.** A filter over the options list. **Status:** closed by the maintainer
-  on 2026-12-08. Implemented on `feat/4.5-settings-search` (PR #21, head `881312c`, not merged).
-  The command palette matches the typed query as a prefix (1 char) or as a substring (2+ chars)
-  across command name, label, and aliases, so `/tema`, `/theme`, or a fragment like `/descarg`
-  finds the command. Evidence: CI run 47957486617 passed on Node 22.x, 24.x and 26.x for head
-  `881312c`; focused local tests pass (`commands` 17/17, `command-menu` 5/5, `footer` 15/15,
-  `app` 98/98), `npm run typecheck`, `npm run build` (199 KB / 210 KB) and `npm run docs:check`
-  pass. Full local `npm run verify` was not authoritative in this environment (known runner
-  isolation issue); CI is authoritative. Route: inline.
+  on 2026-12-08. Implemented on `feat/4.5-settings-search` (PR #21, head `881312c`, merged as
+  `e3a076f`). The command palette matches the typed query as a prefix (1 char) or as a
+  substring (2+ chars) across command name, label, and aliases, so `/tema`, `/theme`, or a
+  fragment like `/descarg` finds the command. Evidence: CI run 47957486617 passed on Node
+  22.x, 24.x and 26.x for head `881312c`; focused local tests pass (`commands` 17/17,
+  `command-menu` 5/5, `footer` 15/15, `app` 98/98), `npm run typecheck`, `npm run build` and
+  `npm run docs:check` pass. Full local `npm run verify` was not authoritative in this
+  environment (known runner isolation issue); CI is authoritative. Route: inline.
 
 ## Phase 5 — Hardening (outline)
 

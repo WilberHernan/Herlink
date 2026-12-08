@@ -365,7 +365,7 @@ export function resolveInitialOutDir(outDirOverride: string | undefined, homeDir
 
 /** Screen model replacing the phase enum (D4) — 'error' is gone: failures are
  * per-item rows in done (REQ-par-016). */
-export type Screen = 'input' | 'picker' | 'downloads' | 'done' | 'history' | 'files' | 'background' | 'about'
+export type Screen = 'input' | 'picker' | 'downloads' | 'done' | 'history' | 'files' | 'background' | 'about' | 'welcome'
 
 /** One row of the downloads screen, keyed by itemId in insertion order (D5). */
 export type ItemState = {
@@ -833,6 +833,10 @@ type AppProps = {
   /** 2.6: injectable probes, so a held run can be tested offline. */
   networkCheck?: NetworkCheckDeps
   onOutcome: (outcome: Outcome) => void
+  /** Current package version (for the first-run / what's-new marker). */
+  appVersion?: string
+  /** Last dismissed version from config. */
+  initialSeenVersion?: string
 }
 
 export function App({initialThemeMode = 'warm', initialLanguage, ...props}: AppProps) {
@@ -972,6 +976,8 @@ function AppContent({
   selectLanguage,
   language,
   initialSearch,
+  appVersion,
+  initialSeenVersion,
 }: {
   initialUrls?: string[]
   initialWarning?: string
@@ -1010,14 +1016,21 @@ function AppContent({
   selectTheme: (mode: ThemeMode) => void
   selectLanguage: (locale: Locale) => void
   language: Locale
+  /** Current package version, used for the first-run / what's-new marker. */
+  appVersion?: string
+  /** Last version whose welcome panel was dismissed, from config. */
+  initialSeenVersion?: string
 }) {
   const theme = useTheme()
   const {exit} = useApp()
   const {columns: termCols, rows: termRows} = useWindowSize()
+  const [seenVersion, setSeenVersion] = useState(initialSeenVersion)
   const [screen, setScreen] = useState<Screen>(
     initialUrls?.length || (initialQueue?.items.length ?? 0) > 0
       ? 'downloads'
-      : 'input',
+      : !initialSearch && appVersion && initialSeenVersion !== appVersion
+        ? 'welcome'
+        : 'input',
   )
   // one row per link, keyed by itemId in insertion order (D5)
   const [items, setItems] = useState<Map<string, ItemState>>(new Map())
@@ -2097,6 +2110,10 @@ function AppContent({
           setDeleteNotice(undefined)
           return
         }
+        if (screen === 'welcome') {
+          markSeenAndGoHome()
+          return
+        }
         if (
           screen === 'history' ||
           screen === 'files' ||
@@ -2138,6 +2155,10 @@ function AppContent({
         return
       }
       if (key.return) {
+        if (screen === 'welcome') {
+          startDemoDownload()
+          return
+        }
         if (screen === 'files' && armedDelete) {
           removeFile(armedDelete)
           return
@@ -2153,6 +2174,14 @@ function AppContent({
     },
     {isActive: Boolean(process.stdin.isTTY)},
   )
+
+  const markSeenAndGoHome = () => {
+    if (appVersion && seenVersion !== appVersion) {
+      setSeenVersion(appVersion)
+      void saveConfig({seenVersion: appVersion})
+    }
+    setScreen('input')
+  }
 
   // one paste may carry several links (REQ-par-001); whitespace separates them
   const handleUrlSubmit = async (value: string) => {
@@ -2174,6 +2203,14 @@ function AppContent({
     // so anything set before it is wiped. One call, at the end, is the only place
     // the "N invalid links were dropped" notice can survive (REQ-par-001).
     if (invalid.length > 0) setWarning(t('ui.invalidLinks', {count: invalid.length, list: invalid.join(', ')}))
+  }
+
+  const startDemoDownload = () => {
+    if (appVersion && seenVersion !== appVersion) {
+      setSeenVersion(appVersion)
+      void saveConfig({seenVersion: appVersion})
+    }
+    void handleUrlSubmit('https://www.youtube.com/watch?v=jNQXAC9IVRw')
   }
 
   const clipboardOffered = Boolean(clipboardUrl) && urlInput === ''
@@ -2274,6 +2311,7 @@ function AppContent({
     if (key === '^c') return requestExit
     if (key === 'p' && screen === 'downloads') return togglePause
     if (key === 'r' && screen === 'done') return () => { void retryFailed() }
+    if (key === 'return' && screen === 'welcome') return startDemoDownload
     if (key === '^f') {
       if (screen === 'downloads') return detachRun
       if (screen === 'input' && trayEntries.length > 0) return openBackground
@@ -2287,6 +2325,7 @@ function AppContent({
           setDeleteNotice(undefined)
         }
       }
+      if (screen === 'welcome') return markSeenAndGoHome
       if (screen === 'history' || screen === 'files') return () => setScreen('input')
       if (screen === 'background')
         return () => {
@@ -2770,6 +2809,21 @@ function AppContent({
           subtitle={truncate(t('ui.backgroundSubtitle', undefined, language), listWidth - 2)}
           empty={t('ui.backgroundEmpty', undefined, language)}
         />
+      )}
+
+      {screen === 'welcome' && (
+        <Box flexDirection="column" alignItems="center">
+          <Text bold color={theme.accent}>
+            {t(seenVersion ? 'welcome.titleUpgrade' : 'welcome.title')}
+          </Text>
+          {appVersion ? <Text color={theme.muted}>{t('welcome.version', {version: appVersion})}</Text> : null}
+          <Gap lines={1} />
+          <Box width={boxWidth} flexDirection="column">
+            <Text wrap="wrap">{t('welcome.body1')}</Text>
+            <Gap lines={1} />
+            <Text wrap="wrap" color={theme.muted}>{t('welcome.body2')}</Text>
+          </Box>
+        </Box>
       )}
 
       {screen === 'history' && (

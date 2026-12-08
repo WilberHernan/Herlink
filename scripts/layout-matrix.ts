@@ -1,7 +1,8 @@
 import {execFileSync} from 'node:child_process'
-import {existsSync, mkdtempSync, rmSync} from 'node:fs'
+import {existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {join, resolve} from 'node:path'
+import {dirname, join, resolve} from 'node:path'
+import {createRequire} from 'node:module'
 import {fileURLToPath} from 'node:url'
 import {fitShortcuts} from '../src/components/shortcuts.js'
 import {footerHints} from '../src/lib/footer.js'
@@ -120,6 +121,12 @@ export function captureMatrix(options: MatrixOptions = {}): MatrixResult[] {
 
   const ownedHome = options.home === undefined
   const home = options.home ?? mkdtempSync(join(tmpdir(), 'herlink-layout-'))
+  // Default first-run panel would replace the input screen in a fresh HOME.
+  // Seed seenVersion so the matrix keeps measuring the normal input layout.
+  const version: string = createRequire(import.meta.url)('../package.json').version
+  const configFile = join(home, '.config', 'herlink', 'config.json')
+  mkdirSync(dirname(configFile), {recursive: true})
+  if (!existsSync(configFile)) writeFileSync(configFile, JSON.stringify({seenVersion: version}) + '\n')
 
   const results: MatrixResult[] = []
 
