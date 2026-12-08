@@ -935,14 +935,15 @@ separately and used CI for the full command.
   schema-version guard; cookies excluded by default. **Status:** planned.
 - **4.4 First run and what's new.** One panel, one demo download, a `seenVersion` marker.
   **Status:** planned.
-- **4.5 Settings search.** A filter over the options list. **Status:** implemented on
-  `feat/4.5-settings-search` (not merged). The command palette now matches the typed query
-  as a prefix (1 char) or as a substring (2+ chars) across command name, label, and aliases,
-  so `/tema`, `/theme`, or a fragment like `/descarg` finds the command. Evidence: focused
-  tests pass (`commands` 17/17, `command-menu` 5/5, `footer` 15/15, `app` 98/98);
-  `npm run typecheck`, `npm run build` (199 KB / 210 KB) and docs/link check pass. Full local
-  `npm run verify` is not authoritative in this environment (known runner isolation issue);
-  CI is authoritative. Route: inline. Only the maintainer closes this subphase.
+- **4.5 Settings search.** A filter over the options list. **Status:** closed by the maintainer
+  on 2026-12-08. Implemented on `feat/4.5-settings-search` (PR #21, head `881312c`, not merged).
+  The command palette matches the typed query as a prefix (1 char) or as a substring (2+ chars)
+  across command name, label, and aliases, so `/tema`, `/theme`, or a fragment like `/descarg`
+  finds the command. Evidence: CI run 47957486617 passed on Node 22.x, 24.x and 26.x for head
+  `881312c`; focused local tests pass (`commands` 17/17, `command-menu` 5/5, `footer` 15/15,
+  `app` 98/98), `npm run typecheck`, `npm run build` (199 KB / 210 KB) and `npm run docs:check`
+  pass. Full local `npm run verify` was not authoritative in this environment (known runner
+  isolation issue); CI is authoritative. Route: inline.
 
 ## Phase 5 — Hardening (outline)
 
