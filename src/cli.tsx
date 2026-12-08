@@ -94,4 +94,4 @@ if (args.config) {
 // Ink, the probes and the queue are only paid for by a run that needs them.
 // `--version` and `--help` answer without loading the TUI.
 const {run} = await import('./run.js')
-await run(args, retryMode, searchMode)
+await run(args, retryMode, searchMode, VERSION)

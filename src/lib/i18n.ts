@@ -99,6 +99,15 @@ const es = {
   'about.signatureBody':
     'Mi firma está escrita en braille: la H de Hernán y la A de Anacona. herlink lo hice yo, Wilber Hernán Anacona, y el repositorio es abierto: el código, las decisiones y también los errores quedan a la vista.',
 
+
+  // ── first run / what's new ────────────────────────────────────────────────
+  'welcome.title': 'Bienvenido a herlink',
+  'welcome.titleUpgrade': 'Novedades en herlink',
+  'welcome.body1': 'Pegá un enlace, elegí el formato y listo. El archivo queda en tu carpeta de descargas.',
+  'welcome.body2': 'Podés probar con un video de ejemplo o empezar con tu propio enlace.',
+  'welcome.demo': 'ver demo',
+  'welcome.dismiss': 'empezar',
+  'welcome.version': 'versión {version}',
   // ── download row statuses ─────────────────────────────────────────────────
   'status.queued': 'en cola',
   'status.probing': 'cargando…',
@@ -238,6 +247,7 @@ const es = {
   'config.notObject': '{file} debe ser un objeto, por ejemplo {"filenameTemplate": "%(title)s"}',
   'config.filenameTemplateType': '{file}: "filenameTemplate" debe ser un texto',
   'config.userAgentType': '{file}: "userAgent" debe ser un texto',
+  'config.seenVersionType': '{file}: "seenVersion" debe ser un texto',
   'config.cobaltType':
     '{file}: "cobalt" debe ser un objeto, por ejemplo {"instance": "https://api.cobalt.tools/", "token": "..."}',
   'config.cobaltInstanceType': '{file}: "cobalt.instance" debe ser un texto',
@@ -369,6 +379,7 @@ const es = {
     'Facebook redirigió al login — esta historia requiere sesión y herlink no puede autenticarse.',
   'facebook.noCode': 'sin código',
   'sites.unknown': 'Sitio desconocido',
+
 
   // ── engine ───────────────────────────────────────────────────────────────
   'engine.status': 'Motor yt-dlp',
@@ -646,6 +657,7 @@ const en: Record<MessageKey, string> = {
   'config.notObject': '{file} must be an object, for example {"filenameTemplate": "%(title)s"}',
   'config.filenameTemplateType': '{file}: "filenameTemplate" must be a string',
   'config.userAgentType': '{file}: "userAgent" must be a string',
+  'config.seenVersionType': '{file}: "seenVersion" must be a string',
   'config.cobaltType':
     '{file}: "cobalt" must be an object, for example {"instance": "https://api.cobalt.tools/", "token": "..."}',
   'config.cobaltInstanceType': '{file}: "cobalt.instance" must be a string',
@@ -773,6 +785,15 @@ const en: Record<MessageKey, string> = {
   'facebook.noCode': 'no code',
   'sites.unknown': 'Unknown site',
 
+
+  // ── first run / what's new ────────────────────────────────────────────────
+  'welcome.title': 'Welcome to herlink',
+  'welcome.titleUpgrade': "What's new in herlink",
+  'welcome.body1': 'Paste a link, pick a format, done. The file lands in your downloads folder.',
+  'welcome.body2': 'You can try a sample video or start with your own link.',
+  'welcome.demo': 'try demo',
+  'welcome.dismiss': 'start',
+  'welcome.version': 'version {version}',
   // ── engine ───────────────────────────────────────────────────────────────
   'engine.status': 'yt-dlp engine',
   'engine.active': 'In use',
@@ -890,7 +911,7 @@ export function localeName(locale: Locale): string {
   return t(locale === 'es' ? 'locale.nameEs' : 'locale.nameEn')
 }
 
-export type HintScreen = 'input' | 'picker' | 'downloads' | 'done' | 'search' | 'history' | 'files' | 'background' | 'about'
+export type HintScreen = 'input' | 'picker' | 'downloads' | 'done' | 'search' | 'history' | 'files' | 'background' | 'about' | 'welcome'
 
 /** Footer shortcut rows, translated. Keys (↵, esc, …) never change. */
 export function hints(locale: Locale = activeLocale): Record<HintScreen, Array<[string, string]>> {
@@ -937,6 +958,11 @@ export function hints(locale: Locale = activeLocale): Record<HintScreen, Array<[
     ],
     about: [
       ['esc', t('hint.back', undefined, locale)],
+      ['^c', t('hint.exit', undefined, locale)],
+    ],
+    welcome: [
+      ['↵', t('welcome.demo', undefined, locale)],
+      ['esc', t('welcome.dismiss', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
     ],
   }
