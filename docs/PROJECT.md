@@ -44,18 +44,18 @@ the user asks for them.
 | Measure | Value |
 | --- | --- |
 | Version | `0.3.1` (beta) |
-| Active phase | 4 — Product |
-| Last completed subphase | 3.4 — Cut |
-| Current subphase | 4.1 — Docs (active) |
-| Next subphase | none until 4.1 is closed |
-| Test suite | 696 passing in CI on Node 22, 24 and 26 |
-| Build budget | 200 KB total; current build 199 KB |
+| Active phase | 5 — Hardening (outline) |
+| Last completed subphase | 5.1 — Diagnostics (implemented, pending maintainer phase close) |
+| Next subphase | 5.2 — Security review (after maintainer closes 5.1) |
+| CI matrix | Node 22, 24 and 26 (`npm run verify` gates) |
+| Build budget | 220 KB total; current build ~217 KB |
 | Runtime | Node.js >= 22 |
 
-Phase 1 (Foundations) closed on 2026-11-12. Phase 2 (Speed and engine) closed on 2026-11-24
-after 2.1 through 2.6 were done. Phase 3 (Capabilities) closed the same day after 3.1 through
-3.4 were done; 3.5 did not apply because the product does not expose tag editing. The maintainer
-authorized Phase 4 on 2026-11-24; 4.1-4.2 are on main, 4.3-4.5 have feature PRs (4.3-4.5 closed by maintainer, PRs pending merge).
+Phase 1 (Foundations) closed on 2026-11-12. Phase 2 (Speed and engine) closed on 2026-11-24.
+Phase 3 (Capabilities) closed the same day (3.5 skipped: no tag-editing surface). Phase 4
+(Product) delivered 4.1–4.5 and was closed by the maintainer; the work is on `main` (#16–#21,
+including backup/export, first-run, and settings search). Phase 5 started with 5.1 diagnostics
+(`herlink doctor`, capped/rotated redacted local log) merged as #22.
 
 A phase is never closed by an agent. When every subphase and exit criterion passes, the agent
 reports `Phase N ready to close` with evidence and stops. Only the maintainer closes it.
@@ -312,13 +312,16 @@ discipline.
 Search, storage safety, cookie identity and cut sections are done. Metadata editing (3.5) was
 skipped: it was gated on the product exposing tag editing, which it does not.
 
-### Phase 4 — Product (planned)
+### Phase 4 — Product (closed)
 
-Deeper docs, a layout matrix, backup/export, first run and what's new, settings search.
+Docs/guide/FAQ/config reference, real-terminal layout matrix, backup/export, first-run welcome,
+and settings search are on `main`.
 
-### Phase 5 — Hardening (planned)
+### Phase 5 — Hardening (active)
 
-`herlink doctor`, security review, cross-platform statement, performance budget.
+5.1 diagnostics (`herlink doctor` + capped/rotated redacted local log) is implemented on `main`
+(#22), pending maintainer phase-close decision. Next: 5.2 security review, 5.3 cross-platform
+statement, 5.4 performance budget.
 
 The full scope and acceptance criteria are in `ROADMAP.md`. Do not start a later phase because
 the current one "looks done".

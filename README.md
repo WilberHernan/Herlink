@@ -60,9 +60,8 @@ are labelled below so you know what you are testing.
 | Windows | **Not first-class** | Not part of the tested matrix |
 
 CI runs on every pull request and on every push to `main`: the full suite, the typechecker,
-the build and the Markdown link check, on Node 22, 24 and 26. `main` accepts changes only through
-a pull request whose CI checks are green; force pushes and deletions are rejected. `npm run verify`
-runs the same gates locally, so what passes on your machine is what passes in CI.
+the build and the Markdown link check, on Node 22, 24 and 26. `npm run verify` runs the same gates
+locally. The project is developed on `main` in small, tested commits (build + tests green before push).
 
 New to the codebase? [docs/PROJECT.md](docs/PROJECT.md) is the map: architecture, state
 ownership, current phase and the next subphase.
@@ -78,13 +77,30 @@ step; everything else lives in the folder you cloned and in herlink's own files.
 
 ### What you need
 
+Install the dependencies **before** the first run. Herlink can manage `yt-dlp` on Linux, but it does not install `ffmpeg` for you.
+
 | Dependency | Needed | Why |
 | --- | --- | --- |
 | Node.js 22 or newer | Yes | Runs herlink. CI checks 22, 24 and 26 |
 | git | Yes | Gets the source |
 | yt-dlp | Yes, in one form or another | Extracts and downloads; see below |
-| ffmpeg | Recommended | Joins separate video and audio streams, writes MP3, embeds art and subtitles |
+| ffmpeg | Recommended (required for most video) | Merges separate video+audio streams, writes MP3, embeds art/subtitles, and makes section cuts |
 | aria2 | No | Only if you plan to use `--aria2c` |
+
+**Linux (Debian/Ubuntu):**
+
+```sh
+sudo apt update
+sudo apt install -y ffmpeg
+```
+
+**Termux:**
+
+```sh
+pkg install nodejs git python-yt-dlp ffmpeg
+```
+
+> If `ffmpeg` is missing, many sites deliver video and audio as two separate files. Herlink will warn you, but the merge/extract step cannot finish until `ffmpeg` is installed.
 
 ### Three steps
 
@@ -145,16 +161,28 @@ That is the only place Python enters the picture. It is a package-manager detail
 something you will ever invoke directly.
 
 ffmpeg is separate on both platforms and matters more than it looks. Most sites serve video
-and audio as two streams; joining them is ffmpeg's job, as are MP3, cover art and subtitles.
-The picker still lists every resolution it finds, but it warns you above the list when ffmpeg
-is missing, and a download that needs a merge will fail until the tool is repaired. On Termux:
+and audio as two streams; joining them is ffmpeg's job, as are MP3, cover art, subtitles and
+exact section cuts. **Install it before you download.**
+
+Linux (Debian/Ubuntu):
+
+```sh
+sudo apt update
+sudo apt install -y ffmpeg
+```
+
+Termux:
 
 ```sh
 pkg install ffmpeg
 ```
 
+If `ffmpeg` is missing, Herlink still shows the picker and can fetch some single-file formats,
+but most video downloads will produce **separate video and audio files** (or fail at merge) until
+`ffmpeg` is installed. Run `herlink doctor` to confirm what your system sees.
+
 A linking error on `ffmpeg -version` means the package is half-upgraded; `pkg upgrade` repairs
-it. Install `aria2` as well only if you intend to use `--aria2c`. Nothing else is required.
+it on Termux. Install `aria2` as well only if you intend to use `--aria2c`. Nothing else is required.
 
 Herlink is beta software and says so plainly: the queue, the resume logic and the yt-dlp
 management are the oldest and most tested parts, while the newer switches are named in

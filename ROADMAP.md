@@ -933,25 +933,24 @@ separately and used CI for the full command.
   `npm run verify`. Route: inline.
 - **4.3 Backup/export.** One JSON with config, history and queue; restore with preview and a
   schema-version guard; cookies excluded by default. **Status:** closed by the maintainer on
-  2026-12-05. Implemented on `feat/4.3-backup-export` (PR #19, head `4ae78d8`). An independent
-  review found two defects the first pass missed — credential flags beyond cookies leaking through
-  saved arguments, and `--lang` swallowing `--apply` — both fixed and rechecked (no credential-shaped
-  value exported, a hand-edited file sanitized on restore, bad locale exits 1 without writing).
-  Tests 15/15 across the three backup files and 143/143 on the touched surface. CI passed on Node
-  22.x, 24.x and 26.x in run 47347067240. Open items: history URLs keep their own query tokens, and
-  a corrupt `queue.json` is quarantined by the existing loader, so an export reports an empty queue
-  instead of failing. Route: inline.
+  2026-12-05. Implemented on `feat/4.3-backup-export` (PR #19, head `4ae78d8`) and merged to
+  `main` as `96504c2`. An independent review found two defects the first pass missed — credential
+  flags beyond cookies leaking through saved arguments, and `--lang` swallowing `--apply` — both
+  fixed and rechecked (no credential-shaped value exported, a hand-edited file sanitized on restore,
+  bad locale exits 1 without writing). Tests 15/15 across the three backup files and 143/143 on the
+  touched surface. CI passed on Node 22.x, 24.x and 26.x in run 47347067240. Open items: history
+  URLs keep their own query tokens, and a corrupt `queue.json` is quarantined by the existing
+  loader, so an export reports an empty queue instead of failing. Route: inline.
 - **4.4 First run and what's new.** One panel, one demo download, a `seenVersion` marker.
   **Status:** closed by the maintainer on 2026-12-05. Implemented on `feat/4.4-first-run`
-  (PR #20, head `35af860`, not merged; rebased onto current `main` so the PR can merge).
-  Adds a welcome panel shown once per app version (`config.seenVersion`), with Esc to dismiss
-  or Enter to start one demo download through the normal download flow. Evidence: CI run
-  47515234488 passed on Node 22.x, 24.x and 26.x for head `35af860`; local focused tests pass
-  (`config` 11/11, `welcome` 3/3, footer/text-gate/layout-matrix 42/42, `app` 123/123),
-  `tsc --noEmit`, `npm run build` (bundle budget pass) and `npm run docs:check` pass; real
-  tmux layout matrix ok at 40x24/60x24/84x30/84x44. Full `npm run verify` not run locally
-  (known Node test-runner process-isolation issue in this environment); CI is authoritative.
-  Route: inline.
+  (PR #20, head `35af860`) and merged to `main` as `dbafd08`. Adds a welcome panel shown once
+  per app version (`config.seenVersion`), with Esc to dismiss or Enter to start one demo
+  download through the normal download flow. Evidence: CI run 47515234488 passed on Node 22.x,
+  24.x and 26.x for head `35af860`; local focused tests pass (`config` 11/11, `welcome` 3/3,
+  footer/text-gate/layout-matrix 42/42, `app` 123/123), `tsc --noEmit`, `npm run build`
+  (bundle budget pass) and `npm run docs:check` pass; real tmux layout matrix ok at
+  40x24/60x24/84x30/84x44. Full `npm run verify` not run locally (known Node test-runner
+  process-isolation issue in this environment); CI is authoritative. Route: inline.
 - **4.5 Settings search.** A filter over the options list. **Status:** closed by the maintainer
   on 2026-12-08. Implemented on `feat/4.5-settings-search` (PR #21, head `881312c`, merged as
   `e3a076f`). The command palette matches the typed query as a prefix (1 char) or as a
@@ -965,6 +964,11 @@ separately and used CI for the full command.
 ## Phase 5 — Hardening (outline)
 
 - **5.1 Diagnostics.** `herlink doctor`, a capped and rotated log, redacted error reports.
+  **Status:** implemented on `feat/5.1-diagnostics` (PR #22) and merged to `main` as `bb83c4a`;
+  phase close pending maintainer decision. Adds `herlink doctor` (versions, yt-dlp/ffmpeg
+  resolution, config/queue/failed/log paths, writable checks, recent redacted errors),
+  `~/.local/state/herlink/herlink.log` (JSONL, 1 MiB × 3, best-effort, redacted) and redaction for
+  secrets/URL details. CI passed (Node 22/24/26). Route: inline.
 - **5.2 Security review.** argv construction, secret handling, file permissions, path
   traversal, raw-arg blocklist, cookie storage.
 - **5.3 Cross-platform.** Linux, Termux and Windows (or an explicit statement of what is not
