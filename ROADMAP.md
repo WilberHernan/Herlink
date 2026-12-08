@@ -925,12 +925,12 @@ separately and used CI for the full command.
   evidence was observed before implementation, and the repository link check resolves every
   relative link and heading anchor.
 - **4.2 Layout matrix.** tmux at 40×24, 60×24, 84×30 and 84×44; assert the footer and keys
-  are present and not overflowing. **Status:** implemented and verified; ready to close.
-  `npm run layout:check` passed locally in tmux 3.8 at all four sizes with 24, 24, 30 and 44
-  captured lines, and in CI on tmux 3.6: run 46559396502 completed `success` on Node 22.x,
-  24.x and 26.x at head `d0df2c2`, with the Node 26 layout step reporting `ok` for all four
-  sizes. Its 10 pure assertions pass in `npm run verify`. PR #17 carries the change; merging
-  it is the maintainer's decision. Route: inline.
+  are present and not overflowing. **Status:** closed by the maintainer on 2026-12-04. Merged
+  to `main` as `8d2caf1` through PR #17; CI runs 46559396502 and 47129524023 completed
+  `success` on Node 22.x, 24.x and 26.x. `npm run layout:check` passed locally in tmux 3.8 at
+  all four sizes with 24, 24, 30 and 44 captured lines, and in CI on tmux 3.6, where the Node
+  26 layout step reported `ok` for all four sizes. Its 10 pure assertions pass in
+  `npm run verify`. Route: inline.
 - **4.3 Backup/export.** One JSON with config, history and queue; restore with preview and a
   schema-version guard; cookies excluded by default. **Status:** closed by the maintainer on
   2026-12-05. Implemented on `feat/4.3-backup-export` (PR #19, head `4ae78d8`). An independent
