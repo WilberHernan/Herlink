@@ -417,6 +417,25 @@ const es = {
   'queue.playlistMissing': '“{url}”: no se pudo detectar una playlist',
   'queue.playlistEmpty': '“{url}”: la playlist no tiene videos',
   'queue.maxPerEntry': 'máxima por entrada',
+
+  // ── backup ────────────────────────────────────────────────────────────────
+  'backup.usage': 'herlink backup export <archivo> | restore <archivo> [--apply]',
+  'backup.noCommand': 'indicá export o restore',
+  'backup.unknownCommand': 'comando desconocido: usá export o restore',
+  'backup.missingFile': 'indicá el archivo del backup',
+  'backup.extraArgs': 'va un solo archivo: sobra un argumento',
+  'backup.unknownOption': 'opción desconocida',
+  'backup.applyOnlyRestore': '--apply solo se usa con restore',
+  'backup.invalidLang': 'idioma desconocido: usá es o en',
+  'backup.exported': '✓ backup escrito en {file}',
+  'backup.preview': 'Backup versión {version}, creado el {createdAt}',
+  'backup.counts':
+    'config: {config} campos · historial: {history} enlaces · fallos: {failed} · cola: {queue}',
+  'backup.targets': 'Archivos que se escribirían: {files}',
+  'backup.restoreHint': 'No se escribió nada. Repetí con --apply para restaurar.',
+  'backup.restored': '✓ restaurado. Reiniciá herlink para ver el idioma restaurado.',
+  'backup.readFailed': 'No se pudo leer el backup: {error}',
+  'backup.writeFailed': 'No se pudo escribir el backup: {error}',
 } as const
 
 export type MessageKey = keyof typeof es
@@ -790,6 +809,24 @@ const en: Record<MessageKey, string> = {
   'queue.playlistMissing': '“{url}”: no playlist could be detected',
   'queue.playlistEmpty': '“{url}”: the playlist has no videos',
   'queue.maxPerEntry': 'max per entry',
+
+  'backup.usage': 'herlink backup export <file> | restore <file> [--apply]',
+  'backup.noCommand': 'say export or restore',
+  'backup.unknownCommand': 'unknown command: use export or restore',
+  'backup.missingFile': 'name the backup file',
+  'backup.extraArgs': 'one file only: there is an extra argument',
+  'backup.unknownOption': 'unknown option',
+  'backup.applyOnlyRestore': '--apply is only used with restore',
+  'backup.invalidLang': 'unknown language: use es or en',
+  'backup.exported': '✓ backup written to {file}',
+  'backup.preview': 'Backup version {version}, created on {createdAt}',
+  'backup.counts':
+    'config: {config} fields · history: {history} links · failed: {failed} · queue: {queue}',
+  'backup.targets': 'Files that would be written: {files}',
+  'backup.restoreHint': 'Nothing was written. Run it again with --apply to restore.',
+  'backup.restored': '✓ restored. Restart herlink to see the restored language.',
+  'backup.readFailed': 'Could not read the backup: {error}',
+  'backup.writeFailed': 'Could not write the backup: {error}',
 }
 
 export const MESSAGES: Record<Locale, Record<MessageKey, string>> = {es, en}

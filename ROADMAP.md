@@ -925,25 +925,42 @@ separately and used CI for the full command.
   evidence was observed before implementation, and the repository link check resolves every
   relative link and heading anchor.
 - **4.2 Layout matrix.** tmux at 40×24, 60×24, 84×30 and 84×44; assert the footer and keys
-  are present and not overflowing. **Status:** implemented and verified; ready to close.
-  `npm run layout:check` passed locally in tmux 3.8 at all four sizes with 24, 24, 30 and 44
-  captured lines, and in CI on tmux 3.6: run 46559396502 completed `success` on Node 22.x,
-  24.x and 26.x at head `d0df2c2`, with the Node 26 layout step reporting `ok` for all four
-  sizes. Its 10 pure assertions pass in `npm run verify`. PR #17 carries the change; merging
-  it is the maintainer's decision. Route: inline.
+  are present and not overflowing. **Status:** closed by the maintainer on 2026-12-04. Merged
+  to `main` as `8d2caf1` through PR #17; CI runs 46559396502 and 47129524023 completed
+  `success` on Node 22.x, 24.x and 26.x. `npm run layout:check` passed locally in tmux 3.8 at
+  all four sizes with 24, 24, 30 and 44 captured lines, and in CI on tmux 3.6, where the Node
+  26 layout step reported `ok` for all four sizes. Its 10 pure assertions pass in
+  `npm run verify`. Route: inline.
 - **4.3 Backup/export.** One JSON with config, history and queue; restore with preview and a
-  schema-version guard; cookies excluded by default. **Status:** planned.
+  schema-version guard; cookies excluded by default. **Status:** closed by the maintainer on
+  2026-12-05. Implemented on `feat/4.3-backup-export` (PR #19, head `4ae78d8`). An independent
+  review found two defects the first pass missed — credential flags beyond cookies leaking through
+  saved arguments, and `--lang` swallowing `--apply` — both fixed and rechecked (no credential-shaped
+  value exported, a hand-edited file sanitized on restore, bad locale exits 1 without writing).
+  Tests 15/15 across the three backup files and 143/143 on the touched surface. CI passed on Node
+  22.x, 24.x and 26.x in run 47347067240. Open items: history URLs keep their own query tokens, and
+  a corrupt `queue.json` is quarantined by the existing loader, so an export reports an empty queue
+  instead of failing. Route: inline.
 - **4.4 First run and what's new.** One panel, one demo download, a `seenVersion` marker.
   **Status:** closed by the maintainer on 2026-12-05. Implemented on `feat/4.4-first-run`
-  (PR #20, head `35af860`, not merged). Adds a welcome panel shown once per app version
-  (`config.seenVersion`), with Esc to dismiss or Enter to start one demo download through the
-  normal download flow. Evidence: CI run 47515234488 passed on Node 22.x, 24.x and 26.x for head
-  `35af860`; local focused tests pass (`config` 11/11, `welcome` 3/3, footer/text-gate/layout-matrix
-  42/42, `app` 123/123), `tsc --noEmit`, `npm run build` (201 KB / 210 KB) and `npm run docs:check`
-  pass; real tmux layout matrix ok at 40x24/60x24/84x30/84x44. Full `npm run verify` not run locally
+  (PR #20, head `35af860`, not merged; rebased onto current `main` so the PR can merge).
+  Adds a welcome panel shown once per app version (`config.seenVersion`), with Esc to dismiss
+  or Enter to start one demo download through the normal download flow. Evidence: CI run
+  47515234488 passed on Node 22.x, 24.x and 26.x for head `35af860`; local focused tests pass
+  (`config` 11/11, `welcome` 3/3, footer/text-gate/layout-matrix 42/42, `app` 123/123),
+  `tsc --noEmit`, `npm run build` (bundle budget pass) and `npm run docs:check` pass; real
+  tmux layout matrix ok at 40x24/60x24/84x30/84x44. Full `npm run verify` not run locally
   (known Node test-runner process-isolation issue in this environment); CI is authoritative.
   Route: inline.
-- **4.5 Settings search.** A filter over the options list. **Status:** planned.
+- **4.5 Settings search.** A filter over the options list. **Status:** closed by the maintainer
+  on 2026-12-08. Implemented on `feat/4.5-settings-search` (PR #21, head `881312c`, merged as
+  `e3a076f`). The command palette matches the typed query as a prefix (1 char) or as a
+  substring (2+ chars) across command name, label, and aliases, so `/tema`, `/theme`, or a
+  fragment like `/descarg` finds the command. Evidence: CI run 47957486617 passed on Node
+  22.x, 24.x and 26.x for head `881312c`; focused local tests pass (`commands` 17/17,
+  `command-menu` 5/5, `footer` 15/15, `app` 98/98), `npm run typecheck`, `npm run build` and
+  `npm run docs:check` pass. Full local `npm run verify` was not authoritative in this
+  environment (known runner isolation issue); CI is authoritative. Route: inline.
 
 ## Phase 5 — Hardening (outline)
 

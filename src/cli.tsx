@@ -7,13 +7,14 @@ import {setActiveLocale, t} from './lib/i18n.js'
 const VERSION: string = createRequire(import.meta.url)('../package.json').version
 
 const rawArgs = process.argv.slice(2)
-// `retry`, `engine` and `search` are subcommands, not URLs: strip the word
-// before parseArgs would reject it, and let each mode own the rest.
+// `retry`, `engine`, `search` and `backup` are subcommands, not URLs: strip the
+// word before parseArgs would reject it, and let each mode own the rest.
 const retryMode = rawArgs[0] === 'retry'
 const engineMode = rawArgs[0] === 'engine'
 const searchMode = rawArgs[0] === 'search'
+const backupMode = rawArgs[0] === 'backup'
 const args = await parseArgs(
-  engineMode ? [] : retryMode || searchMode ? rawArgs.slice(1) : rawArgs,
+  engineMode || backupMode ? [] : retryMode || searchMode ? rawArgs.slice(1) : rawArgs,
   {search: searchMode},
 )
 // parseArgs already set the active locale for its own errors; re-assert it here
@@ -29,6 +30,12 @@ if (engineMode) {
   // engine management is a small CLI of its own; it never loads the TUI
   const {runEngineCommand} = await import('./lib/engine-cli.js')
   process.exit(await runEngineCommand(rawArgs.slice(1), args.language))
+}
+
+if (backupMode) {
+  // backup is a plain file operation too; it never loads the TUI
+  const {runBackupCommand} = await import('./lib/backup-cli.js')
+  process.exit(await runBackupCommand(rawArgs.slice(1), args.language))
 }
 
 if (args.help) {

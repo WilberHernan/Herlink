@@ -83,21 +83,25 @@ export function isCommandQuery(value: string): boolean {
 }
 
 /**
- * Commands whose label (or alias) starts with the typed query. The order is the
- * registry order, never the match order, so the menu does not reshuffle while
- * typing.
+ * Commands whose name, label, or alias matches the typed query. A single
+ * character keeps prefix matching (so /h stays tight); two or more characters
+ * also match anywhere inside the name, label, or alias, so the palette works as
+ * a small settings search. The order is the registry order, never the match
+ * order, so the menu does not reshuffle while typing.
  */
 export function matchCommands(value: string, locale: Locale = getActiveLocale()): Command[] {
   if (!isCommandQuery(value)) return []
   const query = value.slice(1).toLowerCase()
-  return commands(locale).filter(
-    command =>
-      // The command's own name always resolves, even when the label is a
-      // sentence-ish phrase (/fondo -> "segundo plano") that shares no prefix.
-      command.name.slice(1).toLowerCase().startsWith(query) ||
-      command.label.toLowerCase().startsWith(query) ||
-      (command.aliases ?? []).some(alias => alias.slice(1).toLowerCase().startsWith(query)),
-  )
+  return commands(locale).filter(command => {
+    const name = command.name.slice(1).toLowerCase()
+    const label = command.label.toLowerCase()
+    const aliases = (command.aliases ?? []).map(alias => alias.slice(1).toLowerCase())
+    const tokens = [name, label, ...aliases]
+    const prefix = tokens.some(token => token.startsWith(query))
+    if (prefix) return true
+    // Substring search kicks in at 2+ chars to avoid noisy single-letter hits.
+    return query.length >= 2 && tokens.some(token => token.includes(query))
+  })
 }
 
 /** One ↑/↓ step with wrap-around; count === 0 has nowhere to move. */
