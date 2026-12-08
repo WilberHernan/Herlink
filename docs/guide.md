@@ -8,7 +8,7 @@ edges, see the [FAQ](faq.md).
 ## 1. Install and check
 
 Herlink is built from source. The full commands and prerequisites are in the
-[installation section](../README.md#installation). The short version:
+[quick start](../README.md#quick-start). The short version:
 
 ```sh
 git clone https://github.com/WilberHernan/Herlink.git

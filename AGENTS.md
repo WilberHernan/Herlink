@@ -44,16 +44,20 @@ spawn a helper binary from `/tmp` still fail under the emulator.
 
 A change is finished only when all of this is true:
 
-- [ ] `npm test`, `npm run typecheck`, and `npm run build` pass.
-- [ ] The behaviour has a test that would fail without the change.
+- [ ] The relevant gates pass on the exact state being shipped: `npm test`,
+      `npm run typecheck`, `npm run build`, and `npm run docs:check` when docs
+      changed (or `npm run verify` for the full gate).
+- [ ] The behaviour has a test that would fail without the change, unless the
+      change is docs-only or has no meaningful runnable test (explain the
+      exception).
 - [ ] Layout and vertical positioning were checked in a real terminal
-      (`tmux new-session -d ...`, then `tmux capture-pane -p`), because the
-      test renderer cannot see them. `npm run layout:check` does it for the four
-      supported sizes, and CI runs it on Node 26 after the build.
+      (`tmux new-session -d ...`, then `tmux capture-pane -p`) when the TUI
+      layout changed, because the test renderer cannot see it. `npm run layout:check`
+      covers the four supported sizes.
 - [ ] `git diff` contains only the intended change: no debug output, no
-      temporary files, no unrequested refactors.
+      temporary files, no secrets, no unrequested refactors.
 - [ ] The commit is one coherent unit with a Conventional Commit message, written
-      only after the checks above were observed.
+      only after the checks above were observed. A red state is never pushed.
 
 ## Phased improvement plan (mandatory)
 
@@ -73,15 +77,17 @@ The plan lives in `ROADMAP.md`. Work proceeds one phase at a time.
   because the maintainer closed it.
 - Update the subphase status and evidence in `ROADMAP.md` in the same unit of
   work that completes it, and save the state to Engram (`herlink/roadmap`).
-- The agent writes commits and pushes advances on the feature branch (maintainer
-  authorization, 2026-11-23). Merging to `main`, PRs and releases remain the
-  maintainer's decisions.
+- The maintainer decides when work ships. Default flow: build and test locally,
+  make one coherent commit when the change is green, then push to `main`. Do not
+  pile up PRs for normal work; use a PR only when the maintainer asks for one or
+  when repository protection requires it.
 
 ## Research first
 
 Research is part of every non-trivial task, not a preamble to it. The rule is
 literal: **search the internet before deciding.** Memory is a hint, never a
-source.
+source. Do not rely on guesswork when a primary source, docs, or a real check can
+confirm it.
 
 - Look it up before diagnosing, designing, or changing behaviour: official
   documentation, source code, release notes, upstream issues, and how mature
@@ -140,12 +146,12 @@ it to the feature branch. Always ship progress, never fragments.
   never narrates the session.
 - A diff above ~400 lines is a signal to ask whether to split, not to split
   automatically.
-- Verify before every push: `npm test`, `npm run typecheck` and `npm run build`
-  must pass on the exact state being pushed. Never push a red state to any
-  branch — a branch only receives work that compiles and passes.
-- Work on a feature branch, never directly on `main`. Push advances to the
-  feature branch; merging to `main` and opening PRs remain the maintainer's
-  decisions.
+- Verify before every push: the relevant gates (`npm test`, `npm run typecheck`,
+  `npm run build`, and docs/layout checks when affected) must pass on the exact
+  state being pushed. Never push a red or unverified state.
+- Default shipping flow: small coherent commit on `main` once the change is
+  green, then push. No PR pileups. If branch protection or the maintainer asks
+  for a PR, follow that path.
 
 Good:
 
@@ -208,6 +214,18 @@ A failure that cost time is not finished until it cannot happen again.
 - Search the skills registry first; if a skill covers the class, update it
   instead of adding a sibling.
 - After fixing something non-obvious, run `learn-from-failure` and follow it.
+
+## Documentation and README
+
+- The README is the front door. Keep it editorial, clear, and step by step:
+  dependencies first, then install, then first run/check, then usage details.
+- Document real prerequisites plainly (Node, git, yt-dlp, ffmpeg). If a missing
+  dependency changes behaviour (for example ffmpeg missing = separate A/V streams
+  or merge failure), say it explicitly and show how to install and verify it.
+- Keep badges honest, few, and consistent (same style). Link each badge to proof
+  (CI run, license, source). No decorative or fake badges.
+- When behaviour, commands, flags, or paths change, update README/docs/ROADMAP in
+  the same coherent change.
 
 ## Hygiene
 
