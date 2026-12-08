@@ -67,8 +67,8 @@ them. See
 [Why did the size disappear?](faq.md#why-did-the-size-disappear-from-the-picker).
 
 Most sites serve video and audio separately. `ffmpeg` joins them and writes MP3, cover art and
-subtitles. The picker still lists every resolution when `ffmpeg` is missing, but it warns above
-the list and a merge will fail until the tool is repaired.
+subtitles. Install it before the first download (`sudo apt install -y ffmpeg` on Debian/Ubuntu, `pkg install ffmpeg` on Termux).
+If `ffmpeg` is missing, Herlink still lists formats, but a merge can leave **separate video and audio files** or fail until ffmpeg is installed. Run `herlink doctor` to confirm detection.
 
 ## 5. Work with playlists and batches
 

@@ -23,10 +23,19 @@ resolution, codec and container.
 
 ## Why do I need ffmpeg?
 
-Most sites serve video and audio as two streams. ffmpeg joins them, extracts MP3, writes cover
-art and subtitles, and performs exact section cuts. Herlink does not bundle it: on Termux run
-`pkg install ffmpeg`; on Linux use your package manager. Without it, Herlink warns above the
-picker and drops SponsorBlock flags, but the rest of the tool still works.
+Most sites serve video and audio as two separate streams. `ffmpeg` is the tool that joins them into one file; it also extracts MP3, writes cover art/subtitles, and performs exact section cuts. Herlink does not bundle it.
+
+Install it first:
+
+```sh
+# Linux (Debian/Ubuntu)
+sudo apt update && sudo apt install -y ffmpeg
+
+# Termux
+pkg install ffmpeg
+```
+
+If `ffmpeg` is missing, Herlink can still probe and list formats, but a download that needs a merge will leave **separate video/audio files** (or fail at the merge step). Run `herlink doctor` to confirm ffmpeg is detected. On Termux, a linking error from `ffmpeg -version` usually means a half-upgraded package: `pkg upgrade` fixes it.
 
 ## Why did a bot check still fail after I passed cookies?
 

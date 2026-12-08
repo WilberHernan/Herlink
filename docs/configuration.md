@@ -89,6 +89,7 @@ error, but they are not read.
 | `~/.config/herlink/history.json` | Last 50 URLs for <kbd>↑</kbd> recall |
 | `~/.config/herlink/failed.json` | Up to 100 failures, with secrets stripped |
 | `~/.config/herlink/queue.json` | Persisted download backlog |
+| `~/.local/state/herlink/herlink.log` | Capped/rotated local diagnostic log (1 MiB x 3), redacted |
 | `~/.herlink/bin/yt-dlp` | Verified self-managed engine |
 | `~/.herlink/engine.json` | Rejected engine tags and saved channel |
 | `~/.herlink/archive.txt` | yt-dlp download archive unless `--download-archive` says otherwise |
