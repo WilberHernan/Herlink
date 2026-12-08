@@ -60,10 +60,19 @@ export async function loadConfig(): Promise<{config: HerlinkConfig} | {error: st
   } catch (error) {
     return {error: t('config.invalidJson', {file, error: error instanceof Error ? error.message : String(error)})}
   }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+  return parseConfig(parsed, file)
+}
+
+/**
+ * Validate a config-shaped value read from any source (config.json or a
+ * backup). Keeping the rules here means a restored backup cannot smuggle in a
+ * field the normal loader would reject.
+ */
+export function parseConfig(value: unknown, file: string): {config: HerlinkConfig} | {error: string} {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return {error: t('config.notObject', {file})}
   }
-  const {filenameTemplate, cobalt, language, theme, wifiOnly, userAgent} = parsed as Record<string, unknown>
+  const {filenameTemplate, cobalt, language, theme, wifiOnly, userAgent} = value as Record<string, unknown>
   if (filenameTemplate !== undefined && typeof filenameTemplate !== 'string') {
     return {error: t('config.filenameTemplateType', {file})}
   }

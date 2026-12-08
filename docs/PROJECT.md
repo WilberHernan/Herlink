@@ -192,6 +192,8 @@ The stage travels from `download()` to `queue.ts` to `app.tsx`. The processing r
 | `src/lib/engine.ts` | Managed yt-dlp releases and atomic updates |
 | `src/lib/queue-store.ts` | Durable backlog with corruption quarantine |
 | `src/lib/failed.ts` | Durable failed history and retry rows |
+| `src/lib/backup.ts` | Backup schema, validation, sanitization and restore |
+| `src/lib/backup-cli.ts` | `herlink backup export` / `restore`, preview by default |
 | `src/lib/read-cache.ts` | One-hour probe cache |
 | `src/lib/i18n.ts` | Every interface string, Spanish and English |
 | `src/lib/status.ts` | Shared status and stage vocabulary |
@@ -218,6 +220,11 @@ The stage travels from `download()` to `queue.ts` to `app.tsx`. The processing r
 
 A missing file is normal. A corrupt file is quarantined and reported with its path; it is never
 silently ignored.
+
+`herlink backup export <file>` writes one JSON with the config, the recent-URL history, the failed
+history and the queue, guarded by a schema version. `herlink backup restore <file>` previews it
+without writing; `--apply` restores it. Cookie flags, cookie/authorization headers, credential
+flags and the Cobalt token are excluded from the file.
 
 ---
 

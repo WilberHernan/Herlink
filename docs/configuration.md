@@ -66,7 +66,9 @@ whatever the transport. Unknown interfaces are intentionally allowed.
 The fallback is off without `token`: the public Cobalt instance rejects unauthenticated calls, so
 Herlink does not make one. With an instance and token, Facebook links fall back to it when the
 normal extractor cannot handle them. The request sends `Authorization: Api-Key <token>`. The token
-is stored in plain text, so keep `config.json` private and never commit it.
+is stored in plain text, so keep `config.json` private and never commit it. `herlink backup export`
+omits the token from the backup file; a restored machine keeps whatever token its own config
+already had.
 
 ## Precedence
 
