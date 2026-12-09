@@ -77,10 +77,11 @@ The plan lives in `ROADMAP.md`. Work proceeds one phase at a time.
   because the maintainer closed it.
 - Update the subphase status and evidence in `ROADMAP.md` in the same unit of
   work that completes it, and save the state to Engram (`herlink/roadmap`).
-- The maintainer decides when work ships. Default flow: build and test locally,
-  make one coherent commit when the change is green, then push to `main`. Do not
-  pile up PRs for normal work; use a PR only when the maintainer asks for one or
-  when repository protection requires it.
+- The maintainer decides when work ships. Default flow (by team criterion,
+  without re-enabling main protection): short branch -> local build/test green
+  -> one coherent commit -> push branch -> PR -> CI green (Node 22/24/26) ->
+  squash merge to `main`. This keeps PR number + GitHub-verified merge on main.
+  No pileup of PRs: one coherent change = one small PR.
 
 ## Research first
 
@@ -149,9 +150,9 @@ it to the feature branch. Always ship progress, never fragments.
 - Verify before every push: the relevant gates (`npm test`, `npm run typecheck`,
   `npm run build`, and docs/layout checks when affected) must pass on the exact
   state being pushed. Never push a red or unverified state.
-- Default shipping flow: small coherent commit on `main` once the change is
-  green, then push. No PR pileups. If branch protection or the maintainer asks
-  for a PR, follow that path.
+- Default shipping flow: short branch, one small PR per coherent change, CI
+  green, then squash merge to `main`. No direct push of unverified work; no PR
+  pileups.
 
 Good:
 
