@@ -146,8 +146,9 @@ export async function saveConfig(patch: Partial<HerlinkConfig>): Promise<void> {
     // missing or unparsable config: the patch becomes the new file
   }
   const next = {...current, ...patch}
-  await fs.mkdir(path.dirname(file), {recursive: true})
+  await fs.mkdir(path.dirname(file), {recursive: true, mode: 0o700})
   const tmp = `${file}.${process.pid}-${Date.now()}.tmp`
-  await fs.writeFile(tmp, `${JSON.stringify(next, null, 2)}\n`, 'utf8')
+  await fs.writeFile(tmp, `${JSON.stringify(next, null, 2)}\n`, {encoding: 'utf8', mode: 0o600})
   await fs.rename(tmp, file)
+  await fs.chmod(file, 0o600).catch(() => {})
 }

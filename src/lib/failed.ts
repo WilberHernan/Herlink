@@ -119,8 +119,10 @@ function sanitizeTitle(title: string): string {
  * A value flag keeps its name and loses its value. The same rule applies to
  * `--flag=value`: the setting is part of the retry, the credential is not.
  */
-const SECRET_VALUE_FLAG = /^--(cookies|username|password|video-password|add-header)$/i
-const SECRET_EQUALS_FLAG = /^--(cookies|username|password|video-password|add-header)=/i
+const SECRET_VALUE_FLAG =
+  /^--(cookies|cookies-from-browser|username|password|video-password|add-header|ap-mso|ap-username|ap-password|proxy)$/i
+const SECRET_EQUALS_FLAG =
+  /^--(cookies|cookies-from-browser|username|password|video-password|add-header|ap-mso|ap-username|ap-password|proxy)=/i
 
 export function sanitizeExtraArgs(args: string[]): string[] {
   const out: string[] = []

@@ -44,8 +44,8 @@ type BackupInput = {
   queue: QueueFile
 }
 
-const CREDENTIAL_VALUE_FLAG = /^--(?:cookies|cookies-from-browser|username|password|video-password)$/i
-const CREDENTIAL_EQUALS_FLAG = /^--(?:cookies|cookies-from-browser|username|password|video-password)=/i
+const CREDENTIAL_VALUE_FLAG = /^--(?:cookies|cookies-from-browser|username|password|video-password|ap-mso|ap-username|ap-password)$/i
+const CREDENTIAL_EQUALS_FLAG = /^--(?:cookies|cookies-from-browser|username|password|video-password|ap-mso|ap-username|ap-password)=/i
 const PROXY_FLAG = /^--proxy$/i
 const PROXY_EQUALS_FLAG = /^--proxy=/i
 const ADD_HEADER = '--add-header'

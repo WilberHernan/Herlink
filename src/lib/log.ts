@@ -48,9 +48,10 @@ export async function appendLog(entry: LogEntry): Promise<void> {
   }
   const line = `${JSON.stringify(safe)}\n`
   try {
-    await fs.mkdir(path.dirname(file), {recursive: true})
+    await fs.mkdir(path.dirname(file), {recursive: true, mode: 0o700})
     await rotateIfNeeded(file)
-    await fs.appendFile(file, line, 'utf8')
+    await fs.appendFile(file, line, {encoding: 'utf8', mode: 0o600})
+    await fs.chmod(file, 0o600).catch(() => {})
   } catch {
     // Best-effort: diagnostics must never break the app.
   }
