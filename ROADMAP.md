@@ -971,12 +971,15 @@ separately and used CI for the full command.
   secrets/URL details. CI passed (Node 22/24/26). Route: inline.
 - **5.2 Security review.** argv construction, secret handling, file permissions, path
   traversal, raw-arg blocklist, cookie storage.
-  **Status:** in progress on `feat/5.2-security-review`. Blocks dangerous yt-dlp passthrough
-  hooks/files (`--exec*`, `--batch-file`, `--load-info-json`, `--print-to-file`, `--netrc*`)
-  in `--arg`/templates, hardens secret redaction for persisted extra args (`cookies-from-browser`,
-  `ap-mso`, proxy credentials), and writes config/history/queue/failed/log state with owner-only
-  permissions (`0600`/`0700`) where supported. argv remains array-based (`spawn`, no shell);
-  filename templates still reject path traversal/control chars. Route: inline.
+  **Status:** implemented and merged to `main` as `8937e29` (PR #25); phase close pending
+  maintainer decision. Blocks dangerous yt-dlp passthrough hooks/files (`--exec*`,
+  `--batch-file/-a`, `--load-info-json`, `--print-to-file`, `--netrc*`, `--plugin-dirs`,
+  `--ffmpeg-location`) in `--arg`/templates, redacts credential-bearing persisted args
+  (`cookies-from-browser`, `ap-mso`/`ap-username`/`ap-password`, proxy credentials), and
+  writes config/history/queue/failed/log/json-store state with owner-only permissions
+  (`0600`/`0700`) where supported. argv remains array-based (`spawn`, no shell); filename
+  templates reject path traversal/control chars; backup export omits cookie/token secrets and
+  restore preserves the local Cobalt token. CI passed (Node 22/24/26). Route: inline.
 - **5.3 Cross-platform.** Linux, Termux and Windows (or an explicit statement of what is not
   supported).
 - **5.4 Performance budget.** Startup time, memory, and a regression check for the hot paths.
