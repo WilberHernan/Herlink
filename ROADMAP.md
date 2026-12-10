@@ -971,8 +971,8 @@ separately and used CI for the full command.
   secrets/URL details. CI passed (Node 22/24/26). Route: inline.
 - **5.2 Security review.** argv construction, secret handling, file permissions, path
   traversal, raw-arg blocklist, cookie storage.
-  **Status:** implemented and merged to `main` as `8937e29` (PR #25); phase close pending
-  maintainer decision. Blocks dangerous yt-dlp passthrough hooks/files (`--exec*`,
+  **Status:** closed by maintainer decision (2026-12-10). Implemented and merged to `main` as
+  `8937e29` (PR #25). Blocks dangerous yt-dlp passthrough hooks/files (`--exec*`,
   `--batch-file/-a`, `--load-info-json`, `--print-to-file`, `--netrc*`, `--plugin-dirs`,
   `--ffmpeg-location`) in `--arg`/templates, redacts credential-bearing persisted args
   (`cookies-from-browser`, `ap-mso`/`ap-username`/`ap-password`, proxy credentials), and
