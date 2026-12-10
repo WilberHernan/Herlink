@@ -31,11 +31,16 @@ export function loadHistory(): string[] {
 function writeHistory(urls: readonly string[]): string[] {
   const next = [...new Set(urls.filter(entry => typeof entry === 'string'))].slice(0, LIMIT)
   const file = historyFilePath()
-  fs.mkdirSync(path.dirname(file), {recursive: true})
+  fs.mkdirSync(path.dirname(file), {recursive: true, mode: 0o700})
   const tmp = `${file}.${process.pid}-${Date.now()}.tmp`
   try {
-    fs.writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`)
+    fs.writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, {encoding: 'utf8', mode: 0o600})
     fs.renameSync(tmp, file)
+    try {
+      fs.chmodSync(file, 0o600)
+    } catch {
+      // best-effort on filesystems without POSIX modes
+    }
   } catch (error) {
     fs.rmSync(tmp, {force: true})
     throw error

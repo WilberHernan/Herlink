@@ -154,6 +154,10 @@ test('sanitizeFailureText collapses lines and sanitizeFailureUrl keeps the url s
     '<redacted>',
     '--no-mtime',
   ])
+  assert.deepEqual(
+    sanitizeExtraArgs(['--ap-mso=comcast', '--ap-username', 'u', '--proxy=http://u:p@h']),
+    ['--ap-mso=<redacted>', '--ap-username', '<redacted>', '--proxy=<redacted>'],
+  )
 })
 
 test('a draft with no reason gets a stable placeholder instead of an empty row', () => {

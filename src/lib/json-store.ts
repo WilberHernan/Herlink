@@ -40,9 +40,9 @@ function delay(ms: number): Promise<void> {
 async function writeAtomic<T>(file: string, state: T): Promise<void> {
   const body = `${JSON.stringify(state, null, 2)}\n`
   const tmp = `${file}.${process.pid}-${Math.random().toString(16).slice(2)}.tmp`
-  await fs.mkdir(path.dirname(file), {recursive: true})
+  await fs.mkdir(path.dirname(file), {recursive: true, mode: 0o700})
   try {
-    const handle = await fs.open(tmp, 'w')
+    const handle = await fs.open(tmp, 'wx', 0o600)
     try {
       await handle.writeFile(body, 'utf8')
       await handle.sync()
@@ -50,6 +50,7 @@ async function writeAtomic<T>(file: string, state: T): Promise<void> {
       await handle.close()
     }
     await fs.rename(tmp, file)
+    await fs.chmod(file, 0o600).catch(() => {})
   } catch (error) {
     await fs.rm(tmp, {force: true}).catch(() => {})
     throw error

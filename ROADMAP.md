@@ -964,13 +964,19 @@ separately and used CI for the full command.
 ## Phase 5 — Hardening (outline)
 
 - **5.1 Diagnostics.** `herlink doctor`, a capped and rotated log, redacted error reports.
-  **Status:** implemented on `feat/5.1-diagnostics` (PR #22) and merged to `main` as `bb83c4a`;
-  phase close pending maintainer decision. Adds `herlink doctor` (versions, yt-dlp/ffmpeg
+  **Status:** closed by maintainer decision (2026-12-09). Implemented on `feat/5.1-diagnostics`
+  (PR #22) and merged to `main` as `bb83c4a`. Adds `herlink doctor` (versions, yt-dlp/ffmpeg
   resolution, config/queue/failed/log paths, writable checks, recent redacted errors),
   `~/.local/state/herlink/herlink.log` (JSONL, 1 MiB × 3, best-effort, redacted) and redaction for
   secrets/URL details. CI passed (Node 22/24/26). Route: inline.
 - **5.2 Security review.** argv construction, secret handling, file permissions, path
   traversal, raw-arg blocklist, cookie storage.
+  **Status:** in progress on `feat/5.2-security-review`. Blocks dangerous yt-dlp passthrough
+  hooks/files (`--exec*`, `--batch-file`, `--load-info-json`, `--print-to-file`, `--netrc*`)
+  in `--arg`/templates, hardens secret redaction for persisted extra args (`cookies-from-browser`,
+  `ap-mso`, proxy credentials), and writes config/history/queue/failed/log state with owner-only
+  permissions (`0600`/`0700`) where supported. argv remains array-based (`spawn`, no shell);
+  filename templates still reject path traversal/control chars. Route: inline.
 - **5.3 Cross-platform.** Linux, Termux and Windows (or an explicit statement of what is not
   supported).
 - **5.4 Performance budget.** Startup time, memory, and a regression check for the hot paths.

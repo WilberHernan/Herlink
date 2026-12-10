@@ -105,7 +105,29 @@ const DANGEROUS_EXTRA = new Map<string, MessageKey>([
   ['--download-sections', 'extra.block.sections'],
   ['--force-keyframes-at-cuts', 'extra.block.sections'],
   ['--no-force-keyframes-at-cuts', 'extra.block.sections'],
+  // Security: command execution and arbitrary file read/write hooks must never
+  // be injected through passthrough args or templates.
+  ['--exec', 'extra.block.exec'],
+  ['--exec-before-download', 'extra.block.exec'],
+  ['--exec-after-move', 'extra.block.exec'],
+  ['--batch-file', 'extra.block.batchFile'],
+  ['-a', 'extra.block.batchFile'],
+  ['--load-info-json', 'extra.block.loadInfoJson'],
+  ['--print-to-file', 'extra.block.printToFile'],
+  ['--netrc', 'extra.block.netrc'],
+  ['--netrc-location', 'extra.block.netrc'],
+  ['--netrc-cmd', 'extra.block.netrc'],
+  ['--plugin-dirs', 'extra.block.pluginDirs'],
+  ['--ffmpeg-location', 'extra.block.ffmpegLocation'],
 ])
+
+function blockedExtraReason(flag: string): MessageKey | undefined {
+  const direct = DANGEROUS_EXTRA.get(flag)
+  if (direct) return direct
+  // yt-dlp exec hooks accept phase/action forms such as --exec-before-download.
+  if (flag === '--exec' || flag.startsWith('--exec-')) return 'extra.block.exec'
+  return undefined
+}
 
 export function validateExtraArg(value: string): {value: string} | {error: string} {
   if (value === '') return {error: t('args.argNeedsValue')}
@@ -119,7 +141,7 @@ export function validateExtraArg(value: string): {value: string} | {error: strin
     return {error: t('extra.argNeedsDash', {value})}
   }
   const flag = value.split('=')[0]!
-  const conflict = DANGEROUS_EXTRA.get(flag)
+  const conflict = blockedExtraReason(flag)
   if (conflict) return {error: t('extra.argBlocked', {flag, reason: t(conflict)})}
   return {value}
 }
@@ -137,7 +159,7 @@ export function validateTemplateArgs(name: string, args: string[]): {args: strin
   for (const element of args) {
     if (!element.startsWith('-')) continue // a value, not an option
     const flag = element.split('=')[0]!
-    const conflict = DANGEROUS_EXTRA.get(flag)
+    const conflict = blockedExtraReason(flag)
     if (conflict) {
       return {error: t('extra.templateUsesBlocked', {name, flag, reason: t(conflict)})}
     }

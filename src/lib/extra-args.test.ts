@@ -177,6 +177,28 @@ test('P1: a template is held to the same blocklist as --arg (REQ-030)', () => {
   }
 })
 
+test('security: dangerous yt-dlp hooks/files are blocked in --arg and templates', () => {
+  for (const flag of [
+    '--exec=echo pwned',
+    '--exec-before-download=touch /tmp/pwned',
+    '--exec-after-move=id',
+    '--batch-file=/etc/passwd',
+    '-a=/tmp/urls.txt',
+    '--load-info-json=/tmp/info.json',
+    '--print-to-file=%(id)s /tmp/out.txt',
+    '--netrc',
+    '--netrc-location=/tmp/.netrc',
+    '--netrc-cmd=cat /etc/passwd',
+    '--plugin-dirs=/tmp/plugins',
+    '--ffmpeg-location=/tmp/evil-bin',
+  ]) {
+    const result = validateExtraArg(flag)
+    assert.ok('error' in result, `${flag} must be blocked`)
+    const template = validateTemplateArgs('danger', [flag])
+    assert.ok('error' in template, `${flag} must be blocked in templates`)
+  }
+})
+
 test('REQ-032: --arg cannot override the downloader herlink owns', () => {
   // an override would skip the availability check AND the "no live progress"
   // notice — the user would get neither the install hint nor the warning
