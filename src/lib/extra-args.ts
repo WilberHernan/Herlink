@@ -117,6 +117,8 @@ const DANGEROUS_EXTRA = new Map<string, MessageKey>([
   ['--netrc', 'extra.block.netrc'],
   ['--netrc-location', 'extra.block.netrc'],
   ['--netrc-cmd', 'extra.block.netrc'],
+  ['--plugin-dirs', 'extra.block.pluginDirs'],
+  ['--ffmpeg-location', 'extra.block.ffmpegLocation'],
 ])
 
 function blockedExtraReason(flag: string): MessageKey | undefined {

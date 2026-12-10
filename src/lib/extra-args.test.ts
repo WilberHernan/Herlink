@@ -189,6 +189,8 @@ test('security: dangerous yt-dlp hooks/files are blocked in --arg and templates'
     '--netrc',
     '--netrc-location=/tmp/.netrc',
     '--netrc-cmd=cat /etc/passwd',
+    '--plugin-dirs=/tmp/plugins',
+    '--ffmpeg-location=/tmp/evil-bin',
   ]) {
     const result = validateExtraArg(flag)
     assert.ok('error' in result, `${flag} must be blocked`)
