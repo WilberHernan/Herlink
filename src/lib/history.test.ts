@@ -16,8 +16,11 @@ test('history: module import and first use are lazy on a fresh HOME (C8)', async
     assert.deepEqual(history.loadHistory(), [], 'missing dir → empty history, no throw')
     const next = history.addToHistory('https://a.example/v')
     assert.deepEqual(next, ['https://a.example/v'])
+    const expected = process.platform === 'win32'
+      ? path.join(process.env.APPDATA ?? path.join(home, 'AppData', 'Roaming'), 'herlink', 'history.json')
+      : path.join(home, '.config', 'herlink', 'history.json')
     assert.equal(
-      fs.existsSync(path.join(home, '.config', 'herlink', 'history.json')),
+      fs.existsSync(expected),
       true,
       'addToHistory must create the config dir and persist',
     )

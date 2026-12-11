@@ -33,7 +33,12 @@ export type ReadCacheIdentity = {
 }
 
 export function readCacheDir(): string {
-  return process.env.HERLINK_READ_CACHE_DIR ?? path.join(os.homedir(), '.cache', 'herlink', 'read')
+  if (process.env.HERLINK_READ_CACHE_DIR) return process.env.HERLINK_READ_CACHE_DIR
+  if (process.platform === 'win32') {
+    const base = process.env.LOCALAPPDATA ?? path.join(os.homedir(), 'AppData', 'Local')
+    return path.join(base, 'herlink', 'cache', 'read')
+  }
+  return path.join(os.homedir(), '.cache', 'herlink', 'read')
 }
 
 function digest(value: string): string {

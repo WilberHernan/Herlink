@@ -330,7 +330,7 @@ the current one "looks done".
 
 ## Known limitations and non-goals
 
-- Windows is not first-class; the tested matrix is Linux, Termux and CI on Node 22/24/26.
+- Windows is supported (best-effort) and covered by CI on Windows/Linux Node 22/24/26; Linux and Termux remain the most battle-tested targets.
 - `--aria2c` works but disables the live progress bar.
 - `herlink retry` is interactive; there is no headless retry yet.
 - Very large filename lists hide the tail behind `+N more`.

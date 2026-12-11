@@ -8,13 +8,23 @@ import {configFilePath, loadConfig, saveConfig} from './config.js'
 /** Points HOME at a scratch dir for the duration of `run`. */
 async function withTempHome(run: (dir: string) => Promise<void>): Promise<void> {
   const previous = process.env.HOME
+  const prevApp = process.env.APPDATA
+  const prevLocal = process.env.LOCALAPPDATA
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-config-'))
   process.env.HOME = dir
+  if (process.platform === 'win32') {
+    process.env.APPDATA = path.join(dir, 'AppData', 'Roaming')
+    process.env.LOCALAPPDATA = path.join(dir, 'AppData', 'Local')
+  }
   try {
     await run(dir)
   } finally {
     if (previous === undefined) delete process.env.HOME
     else process.env.HOME = previous
+    if (prevApp === undefined) delete process.env.APPDATA
+    else process.env.APPDATA = prevApp
+    if (prevLocal === undefined) delete process.env.LOCALAPPDATA
+    else process.env.LOCALAPPDATA = prevLocal
     fs.rmSync(dir, {recursive: true, force: true})
   }
 }
@@ -29,7 +39,10 @@ test('saveConfig: writes the language and creates the config dir', async () => {
   await withTempHome(async dir => {
     await saveConfig({language: 'en'})
     const file = configFilePath()
-    assert.equal(file, path.join(dir, '.config', 'herlink', 'config.json'))
+    const expected = process.platform === 'win32'
+      ? path.join(process.env.APPDATA ?? path.join(dir, 'AppData', 'Roaming'), 'herlink', 'config.json')
+      : path.join(dir, '.config', 'herlink', 'config.json')
+    assert.equal(file, expected)
     assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), {language: 'en'})
     assert.deepEqual(await loadConfig(), {config: {language: 'en'}})
   })

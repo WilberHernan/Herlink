@@ -99,7 +99,7 @@ The command palette opens with <kbd>/</kbd>. The modules you will use most:
 | `/acerca` | About screen, with <kbd>o</kbd> opening the repository |
 
 A run you sent to the background never paints a row over the next download you watch. Queued
-work is persisted in `~/.config/herlink/queue.json`, so a restart does not lose the backlog.
+work is persisted in the queue state file (`~/.config/herlink/queue.json` on Linux/Termux, `%APPDATA%\herlink\queue.json` on Windows), so a restart does not lose the backlog.
 
 ## 7. Recover from a failed run
 
@@ -111,7 +111,7 @@ herlink retry
 
 `retry` opens the queue with those failures loaded. A link already waiting is not queued twice;
 a success removes its record; a cancellation is never recorded. The history lives in
-`~/.config/herlink/failed.json`, capped at 100 rows, with credentials stripped before it is
+`~/.config/herlink/failed.json` on Linux/Termux (`%APPDATA%\herlink\failed.json` on Windows), capped at 100 rows, with credentials stripped before it is
 written. `retry` needs a terminal — a failure recorded before a format was chosen has no format
 to replay. After a run that left failures, press <kbd>r</kbd> on the done screen to retry without
 leaving the TUI.

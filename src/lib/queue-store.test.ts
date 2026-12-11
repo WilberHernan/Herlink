@@ -21,15 +21,28 @@ import {
 let home: string
 let previousHome: string | undefined
 
+let previousAppData: string | undefined
+let previousLocal: string | undefined
+
 beforeEach(async () => {
   home = await fs.mkdtemp(path.join(os.tmpdir(), 'herlink-queue-'))
   previousHome = process.env.HOME
+  previousAppData = process.env.APPDATA
+  previousLocal = process.env.LOCALAPPDATA
   process.env.HOME = home
+  if (process.platform === 'win32') {
+    process.env.APPDATA = path.join(home, 'AppData', 'Roaming')
+    process.env.LOCALAPPDATA = path.join(home, 'AppData', 'Local')
+  }
 })
 
 afterEach(async () => {
   if (previousHome === undefined) delete process.env.HOME
   else process.env.HOME = previousHome
+  if (previousAppData === undefined) delete process.env.APPDATA
+  else process.env.APPDATA = previousAppData
+  if (previousLocal === undefined) delete process.env.LOCALAPPDATA
+  else process.env.LOCALAPPDATA = previousLocal
   await fs.rm(home, {recursive: true, force: true})
 })
 
@@ -247,5 +260,8 @@ test('writing drops unknown fields and fills a missing paused with false', async
 })
 
 test('queueFilePath follows the current HOME', () => {
-  assert.equal(queueFilePath(), path.join(home, '.config', 'herlink', 'queue.json'))
+  const expected = process.platform === 'win32'
+    ? path.join(process.env.APPDATA ?? path.join(home, 'AppData', 'Roaming'), 'herlink', 'queue.json')
+    : path.join(home, '.config', 'herlink', 'queue.json')
+  assert.equal(queueFilePath(), expected)
 })

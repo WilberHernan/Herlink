@@ -7,6 +7,10 @@ const LIMIT = 50
 // resolved at call time, not module load — keeps the path honest about
 // homedir and avoids freezing it if HOME flips between tests
 export function historyFilePath(): string {
+  if (process.platform === 'win32') {
+    const base = process.env.APPDATA ?? path.join(os.homedir(), 'AppData', 'Roaming')
+  return path.join(base, 'herlink', 'history.json')
+  }
   return path.join(os.homedir(), '.config', 'herlink', 'history.json')
 }
 

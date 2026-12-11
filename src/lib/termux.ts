@@ -38,7 +38,7 @@ export function isSharedStorageDir(dir: string): boolean {
  * Download destination: ~/storage/shared/Download/Downlink (the real Android
  * /sdcard/Download/Downlink, visible in the file manager under Downloads) when
  * termux-setup-storage ran (created on first run), ~/Downloads otherwise.
- * Desktop always ~/Downloads.
+ * Desktop uses ~/Downloads (or the Windows "Downloads" profile folder).
  */
 export async function resolveOutDir(baseDir = os.homedir()): Promise<{dir: string; hint?: string}> {
   if (isTermux()) {

@@ -1,8 +1,11 @@
 # Configuration
 
-Herlink keeps its settings in `~/.config/herlink/config.json`. Every key is optional, a missing
+Herlink keeps its settings in a JSON config file. Every key is optional, a missing
 file is normal, and a command-line flag wins over the saved value. This page is the reference for
 the keys Herlink actually reads.
+
+- Linux/Termux: `~/.config/herlink/config.json`
+- Windows: `%APPDATA%\herlink\config.json`
 
 ## Quick example
 

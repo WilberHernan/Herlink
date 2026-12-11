@@ -85,6 +85,10 @@ export async function realPathOf(target: string, deps: StorageDeps = {}): Promis
 
 /** Last-resort destinations, all under the user's home. */
 export function fallbackDirs(home = os.homedir()): string[] {
+  if (process.platform === 'win32') {
+    const local = process.env.LOCALAPPDATA ?? path.join(home, 'AppData', 'Local')
+    return [path.join(home, 'Downloads'), path.join(local, 'herlink', 'downloads')]
+  }
   return [path.join(home, 'Downloads'), path.join(home, '.cache', 'herlink', 'downloads')]
 }
 

@@ -982,6 +982,15 @@ separately and used CI for the full command.
   restore preserves the local Cobalt token. CI passed (Node 22/24/26). Route: inline.
 - **5.3 Cross-platform.** Linux, Termux and Windows (or an explicit statement of what is not
   supported).
+  **Status:** active on `docs/5-3-cross-platform-plan` (2026-12-10). Decision (maintainer-confirmed
+  direction): Linux and Termux stay first-class; Windows becomes supported (best-effort) with real
+  CI evidence, not a fake "first-class" claim without runtime validation. No `android/` changes.
+  Scope (small, evidence-based): (1) audit/fix real Windows gaps without weakening security
+  (command resolution/PATHEXT-safe spawning, path/default-dir behavior, temp/log/config locations,
+  permission/error handling, clipboard/open/doctor messages, missing ffmpeg/yt-dlp/aria2c guidance);
+  (2) add Windows to CI (`windows-latest`, Node 22/24/26) and make the relevant gates pass;
+  (3) document an honest support matrix and Windows install/verify steps (yt-dlp + ffmpeg + Node),
+  including known limits. Route: inline/small units.
 - **5.4 Performance budget.** Startup time, memory, and a regression check for the hot paths.
 
 ---

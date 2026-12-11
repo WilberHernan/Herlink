@@ -20,12 +20,13 @@ concurrency:
 
 jobs:
   verify:
-    name: Node ${{ matrix.node-version }}
-    runs-on: ubuntu-latest
+    name: Node ${{ matrix.node-version }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest]
         # The supported lines as of November 2026: 22 and 24 are maintenance
         # LTS, 26 is the current LTS. Node 18 and 20 are end-of-life and are
         # deliberately not tested; see ROADMAP.md for the decision.
@@ -45,20 +46,25 @@ jobs:
         # package.json and package-lock.json disagree.
         run: npm ci
 
-      - name: Test, typecheck, build and check docs
+      - name: Test, typecheck, build and check docs (Linux)
+        if: matrix.os == 'ubuntu-latest'
         run: npm run verify
+
+      - name: Typecheck, build and check docs (Windows)
+        if: matrix.os == 'windows-latest'
+        run: npm run typecheck && npm run build && npm run docs:check
 
       # One honest startup measurement, not three. The budget is generous
       # enough for a shared runner and still catches a module-load regression.
-      - name: Startup budget (Node 26)
-        if: matrix.node-version == '26.x'
+      - name: Startup budget (Node 26, Linux)
+        if: matrix.node-version == '26.x' && matrix.os == 'ubuntu-latest'
         run: npm run bench:startup -- --assert
 
       # The runner image ships no tmux, and the layout matrix is the one check
       # the Ink renderer cannot fake: it needs a real pane. One image install on
       # the current LTS is enough; the checker fills all four sizes itself.
-      - name: Install tmux (Node 26)
-        if: matrix.node-version == '26.x'
+      - name: Install tmux (Node 26, Linux)
+        if: matrix.node-version == '26.x' && matrix.os == 'ubuntu-latest'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends tmux
@@ -67,6 +73,6 @@ jobs:
       # `npm run verify` above already built dist/cli.js, which is what the
       # checker runs inside each pane. This is the same command the maintainer
       # runs by hand, so a footer regression fails the pull request here.
-      - name: Layout matrix in real tmux panes (Node 26)
-        if: matrix.node-version == '26.x'
+      - name: Layout matrix in real tmux panes (Node 26, Linux)
+        if: matrix.node-version == '26.x' && matrix.os == 'ubuntu-latest'
         run: npm run layout:check

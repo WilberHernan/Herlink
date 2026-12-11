@@ -13,6 +13,10 @@ export type LogEntry = {
 }
 
 export function logFilePath(): string {
+  if (process.platform === 'win32') {
+    const base = process.env.LOCALAPPDATA ?? path.join(os.homedir(), 'AppData', 'Local')
+    return path.join(base, 'herlink', 'state', 'herlink.log')
+  }
   return path.join(os.homedir(), '.local', 'state', 'herlink', 'herlink.log')
 }
 

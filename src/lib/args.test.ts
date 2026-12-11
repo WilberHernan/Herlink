@@ -10,11 +10,21 @@ import {getActiveLocale, setActiveLocale} from './i18n.js'
 // parseArgs reads config.json for the saved language, so a developer with a real
 // config would change every expectation below. Run the file in an empty HOME.
 const ORIGINAL_HOME = process.env.HOME
+const ORIGINAL_APPDATA = process.env.APPDATA
+const ORIGINAL_LOCALAPPDATA = process.env.LOCALAPPDATA
 const EMPTY_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-args-'))
 process.env.HOME = EMPTY_HOME
+if (process.platform === 'win32') {
+  process.env.APPDATA = path.join(EMPTY_HOME, 'AppData', 'Roaming')
+  process.env.LOCALAPPDATA = path.join(EMPTY_HOME, 'AppData', 'Local')
+}
 test.after(() => {
   if (ORIGINAL_HOME === undefined) delete process.env.HOME
   else process.env.HOME = ORIGINAL_HOME
+  if (ORIGINAL_APPDATA === undefined) delete process.env.APPDATA
+  else process.env.APPDATA = ORIGINAL_APPDATA
+  if (ORIGINAL_LOCALAPPDATA === undefined) delete process.env.LOCALAPPDATA
+  else process.env.LOCALAPPDATA = ORIGINAL_LOCALAPPDATA
   fs.rmSync(EMPTY_HOME, {recursive: true, force: true})
 })
 
@@ -148,9 +158,17 @@ test('--arg refuses the options that would break herlink (REQ-030)', async () =>
 test('--template resolves from the templates file, and --arg wins over it (REQ-030)', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
   const prevHome = process.env.HOME
+  const prevApp = process.env.APPDATA
+  const prevLocal = process.env.LOCALAPPDATA
   try {
-    const dir = path.join(home, '.config', 'herlink')
+    const dir = process.platform === 'win32'
+      ? path.join(home, 'AppData', 'Roaming', 'herlink')
+      : path.join(home, '.config', 'herlink')
     fs.mkdirSync(dir, {recursive: true})
+    if (process.platform === 'win32') {
+      process.env.APPDATA = path.join(home, 'AppData', 'Roaming')
+      process.env.LOCALAPPDATA = path.join(home, 'AppData', 'Local')
+    }
     fs.writeFileSync(
       path.join(dir, 'templates.json'),
       JSON.stringify({solo: ['-f', 'bestaudio', '--extract-audio']}),
@@ -163,6 +181,10 @@ test('--template resolves from the templates file, and --arg wins over it (REQ-0
   } finally {
     if (prevHome === undefined) delete process.env.HOME
     else process.env.HOME = prevHome
+    if (prevApp === undefined) delete process.env.APPDATA
+    else process.env.APPDATA = prevApp
+    if (prevLocal === undefined) delete process.env.LOCALAPPDATA
+    else process.env.LOCALAPPDATA = prevLocal
     fs.rmSync(home, {recursive: true, force: true})
   }
 })
@@ -170,9 +192,17 @@ test('--template resolves from the templates file, and --arg wins over it (REQ-0
 test('--template names a real template, listing the ones that exist (REQ-030)', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
   const prevHome = process.env.HOME
+  const prevApp = process.env.APPDATA
+  const prevLocal = process.env.LOCALAPPDATA
   try {
-    const dir = path.join(home, '.config', 'herlink')
+    const dir = process.platform === 'win32'
+      ? path.join(home, 'AppData', 'Roaming', 'herlink')
+      : path.join(home, '.config', 'herlink')
     fs.mkdirSync(dir, {recursive: true})
+    if (process.platform === 'win32') {
+      process.env.APPDATA = path.join(home, 'AppData', 'Roaming')
+      process.env.LOCALAPPDATA = path.join(home, 'AppData', 'Local')
+    }
     fs.writeFileSync(path.join(dir, 'templates.json'), JSON.stringify({solo: ['-f', 'bestaudio'], hd: ['-f', 'bv*']}))
     process.env.HOME = home
     const missing = await parseArgs(['--template', 'nope', 'https://a.example/v'])
@@ -181,6 +211,10 @@ test('--template names a real template, listing the ones that exist (REQ-030)', 
   } finally {
     if (prevHome === undefined) delete process.env.HOME
     else process.env.HOME = prevHome
+    if (prevApp === undefined) delete process.env.APPDATA
+    else process.env.APPDATA = prevApp
+    if (prevLocal === undefined) delete process.env.LOCALAPPDATA
+    else process.env.LOCALAPPDATA = prevLocal
     fs.rmSync(home, {recursive: true, force: true})
   }
 })
@@ -188,9 +222,17 @@ test('--template names a real template, listing the ones that exist (REQ-030)', 
 test('--list-templates returns the file contents for the CLI to print (REQ-030)', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
   const prevHome = process.env.HOME
+  const prevApp = process.env.APPDATA
+  const prevLocal = process.env.LOCALAPPDATA
   try {
-    const dir = path.join(home, '.config', 'herlink')
+    const dir = process.platform === 'win32'
+      ? path.join(home, 'AppData', 'Roaming', 'herlink')
+      : path.join(home, '.config', 'herlink')
     fs.mkdirSync(dir, {recursive: true})
+    if (process.platform === 'win32') {
+      process.env.APPDATA = path.join(home, 'AppData', 'Roaming')
+      process.env.LOCALAPPDATA = path.join(home, 'AppData', 'Local')
+    }
     fs.writeFileSync(path.join(dir, 'templates.json'), JSON.stringify({solo: ['-f', 'bestaudio']}))
     process.env.HOME = home
     const result = await parseArgs(['--list-templates'])
@@ -199,6 +241,10 @@ test('--list-templates returns the file contents for the CLI to print (REQ-030)'
   } finally {
     if (prevHome === undefined) delete process.env.HOME
     else process.env.HOME = prevHome
+    if (prevApp === undefined) delete process.env.APPDATA
+    else process.env.APPDATA = prevApp
+    if (prevLocal === undefined) delete process.env.LOCALAPPDATA
+    else process.env.LOCALAPPDATA = prevLocal
     fs.rmSync(home, {recursive: true, force: true})
   }
 })
@@ -274,9 +320,17 @@ test('a raw cut passed through --arg is blocked so validation cannot be bypassed
 test('P1: a template carrying a blocked option fails at parse, naming the file to edit (REQ-030)', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
   const prevHome = process.env.HOME
+  const prevApp = process.env.APPDATA
+  const prevLocal = process.env.LOCALAPPDATA
   try {
-    const dir = path.join(home, '.config', 'herlink')
+    const dir = process.platform === 'win32'
+      ? path.join(home, 'AppData', 'Roaming', 'herlink')
+      : path.join(home, '.config', 'herlink')
     fs.mkdirSync(dir, {recursive: true})
+    if (process.platform === 'win32') {
+      process.env.APPDATA = path.join(home, 'AppData', 'Roaming')
+      process.env.LOCALAPPDATA = path.join(home, 'AppData', 'Local')
+    }
     fs.writeFileSync(path.join(dir, 'templates.json'), JSON.stringify({malo: ['-f', 'bestaudio', '--paths=/otro']}))
     process.env.HOME = home
     const result = await parseArgs(['--template', 'malo', 'https://a.example/v'])
@@ -285,6 +339,10 @@ test('P1: a template carrying a blocked option fails at parse, naming the file t
   } finally {
     if (prevHome === undefined) delete process.env.HOME
     else process.env.HOME = prevHome
+    if (prevApp === undefined) delete process.env.APPDATA
+    else process.env.APPDATA = prevApp
+    if (prevLocal === undefined) delete process.env.LOCALAPPDATA
+    else process.env.LOCALAPPDATA = prevLocal
     fs.rmSync(home, {recursive: true, force: true})
   }
 })
@@ -292,9 +350,17 @@ test('P1: a template carrying a blocked option fails at parse, naming the file t
 test('REQ-031: --filename-template validates, and the flag beats config.json', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
   const prevHome = process.env.HOME
+  const prevApp = process.env.APPDATA
+  const prevLocal = process.env.LOCALAPPDATA
   try {
-    const dir = path.join(home, '.config', 'herlink')
+    const dir = process.platform === 'win32'
+      ? path.join(home, 'AppData', 'Roaming', 'herlink')
+      : path.join(home, '.config', 'herlink')
     fs.mkdirSync(dir, {recursive: true})
+    if (process.platform === 'win32') {
+      process.env.APPDATA = path.join(home, 'AppData', 'Roaming')
+      process.env.LOCALAPPDATA = path.join(home, 'AppData', 'Local')
+    }
     fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({filenameTemplate: '%(uploader)s'}))
     process.env.HOME = home
 
@@ -314,6 +380,10 @@ test('REQ-031: --filename-template validates, and the flag beats config.json', a
   } finally {
     if (prevHome === undefined) delete process.env.HOME
     else process.env.HOME = prevHome
+    if (prevApp === undefined) delete process.env.APPDATA
+    else process.env.APPDATA = prevApp
+    if (prevLocal === undefined) delete process.env.LOCALAPPDATA
+    else process.env.LOCALAPPDATA = prevLocal
     fs.rmSync(home, {recursive: true, force: true})
   }
 })
@@ -331,9 +401,17 @@ test('REQ-031: a bad --filename-template or a bad config is a parse error (REQ-0
 
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
   const prevHome = process.env.HOME
+  const prevApp = process.env.APPDATA
+  const prevLocal = process.env.LOCALAPPDATA
   try {
-    const dir = path.join(home, '.config', 'herlink')
+    const dir = process.platform === 'win32'
+      ? path.join(home, 'AppData', 'Roaming', 'herlink')
+      : path.join(home, '.config', 'herlink')
     fs.mkdirSync(dir, {recursive: true})
+    if (process.platform === 'win32') {
+      process.env.APPDATA = path.join(home, 'AppData', 'Roaming')
+      process.env.LOCALAPPDATA = path.join(home, 'AppData', 'Local')
+    }
     fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({filenameTemplate: 'a/b'}))
     process.env.HOME = home
     // the config error names the file, so the user knows what to open
@@ -343,6 +421,10 @@ test('REQ-031: a bad --filename-template or a bad config is a parse error (REQ-0
   } finally {
     if (prevHome === undefined) delete process.env.HOME
     else process.env.HOME = prevHome
+    if (prevApp === undefined) delete process.env.APPDATA
+    else process.env.APPDATA = prevApp
+    if (prevLocal === undefined) delete process.env.LOCALAPPDATA
+    else process.env.LOCALAPPDATA = prevLocal
     fs.rmSync(home, {recursive: true, force: true})
   }
 })
@@ -648,9 +730,17 @@ test('--lang without a value is a parse error, not a silent default', async () =
 test('the saved theme is the default, and --theme overrides it for one run', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
   const prevHome = process.env.HOME
+  const prevApp = process.env.APPDATA
+  const prevLocal = process.env.LOCALAPPDATA
   try {
-    const dir = path.join(home, '.config', 'herlink')
+    const dir = process.platform === 'win32'
+      ? path.join(home, 'AppData', 'Roaming', 'herlink')
+      : path.join(home, '.config', 'herlink')
     fs.mkdirSync(dir, {recursive: true})
+    if (process.platform === 'win32') {
+      process.env.APPDATA = path.join(home, 'AppData', 'Roaming')
+      process.env.LOCALAPPDATA = path.join(home, 'AppData', 'Local')
+    }
     fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({theme: 'dark'}), 'utf8')
     process.env.HOME = home
     const saved = await parseArgs(['https://a.example/v'])
@@ -660,6 +750,10 @@ test('the saved theme is the default, and --theme overrides it for one run', asy
   } finally {
     if (prevHome === undefined) delete process.env.HOME
     else process.env.HOME = prevHome
+    if (prevApp === undefined) delete process.env.APPDATA
+    else process.env.APPDATA = prevApp
+    if (prevLocal === undefined) delete process.env.LOCALAPPDATA
+    else process.env.LOCALAPPDATA = prevLocal
     fs.rmSync(home, {recursive: true, force: true})
   }
 })
@@ -667,9 +761,17 @@ test('the saved theme is the default, and --theme overrides it for one run', asy
 test('--wifi-only / --no-wifi-only resolve over the saved config (2.6)', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
   const prevHome = process.env.HOME
+  const prevApp = process.env.APPDATA
+  const prevLocal = process.env.LOCALAPPDATA
   try {
-    const dir = path.join(home, '.config', 'herlink')
+    const dir = process.platform === 'win32'
+      ? path.join(home, 'AppData', 'Roaming', 'herlink')
+      : path.join(home, '.config', 'herlink')
     fs.mkdirSync(dir, {recursive: true})
+    if (process.platform === 'win32') {
+      process.env.APPDATA = path.join(home, 'AppData', 'Roaming')
+      process.env.LOCALAPPDATA = path.join(home, 'AppData', 'Local')
+    }
     process.env.HOME = home
 
     // nothing saved, no flag: the gate stays off by default
@@ -690,6 +792,10 @@ test('--wifi-only / --no-wifi-only resolve over the saved config (2.6)', async (
   } finally {
     if (prevHome === undefined) delete process.env.HOME
     else process.env.HOME = prevHome
+    if (prevApp === undefined) delete process.env.APPDATA
+    else process.env.APPDATA = prevApp
+    if (prevLocal === undefined) delete process.env.LOCALAPPDATA
+    else process.env.LOCALAPPDATA = prevLocal
     fs.rmSync(home, {recursive: true, force: true})
   }
 })

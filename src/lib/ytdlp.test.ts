@@ -150,8 +150,10 @@ test('ensureYtDlp(): concurrent first-runs publish one intact binary through the
     const local = path.join(home, '.herlink', 'bin', 'yt-dlp')
     assert.equal(fs.existsSync(local), true, 'the binary must be published')
     assert.deepEqual(fs.readdirSync(path.dirname(local)), ['yt-dlp'], 'no staging leftovers')
-    const mode = fs.statSync(local).mode & 0o777
-    assert.equal(mode, 0o755, `the published binary must be executable, got ${mode.toString(8)}`)
+    if (process.platform !== 'win32') {
+      const mode = fs.statSync(local).mode & 0o777
+      assert.equal(mode, 0o755, `the published binary must be executable, got ${mode.toString(8)}`)
+    }
     assert.equal(fs.readFileSync(local, 'utf8'), payload)
   } finally {
     if (prevHome === undefined) delete process.env.HOME
@@ -3159,7 +3161,9 @@ test('probe() falls back to ~/.cache/herlink when cache and tmpdir are unwritabl
   const tmpdirMock = mock.method(os, 'tmpdir', () => '/nonexistent-herlink-tmp')
   const prevCache = process.env.HERLINK_READ_CACHE_DIR
   process.env.HERLINK_READ_CACHE_DIR = '/nonexistent-herlink-cache'
-  const fallbackDir = path.join(os.homedir(), '.cache', 'herlink')
+  const fallbackDir = process.platform === 'win32'
+    ? path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), 'AppData', 'Local'), 'herlink', 'cache')
+    : path.join(os.homedir(), '.cache', 'herlink')
   try {
     fs.writeFileSync(path.join(bin, 'fake-ytdlp'), '#!/bin/sh\nprintf \'{"title":"fake"}\'\n', {mode: 0o755})
     const result = await probe(path.join(bin, 'fake-ytdlp'), 'https://example.com/v')
