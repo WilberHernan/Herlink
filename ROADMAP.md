@@ -992,6 +992,7 @@ separately and used CI for the full command.
   (3) document an honest support matrix and Windows install/verify steps (yt-dlp + ffmpeg + Node),
   including known limits. Route: inline/small units.
 - **5.4 Performance budget.** Startup time, memory, and a regression check for the hot paths.
+- **5.5 App update check and `/update`.** When a new herlink version is released, detect it without blocking startup (respect offline/Wi-Fi-only/no-update policy and cache the check), show a clear non-intrusive notice, and offer a `/update` slash command (and a CLI equivalent) that updates in place when the install method allows it. Never require visiting the repository manually; when auto-update is not possible (package-manager-owned install), show the exact safe command instead. Blocked on a stable release flow and the source of truth for versions (npm registry/GitHub release/tag). No releases yet; implement only after the project is stable.
 
 ---
 
