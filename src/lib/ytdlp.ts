@@ -31,7 +31,7 @@ function commandWorks(cmd: string, args: string[]): Promise<boolean> {
   return new Promise(resolve => {
     let child: ChildProcess | undefined
     try {
-      child = spawn(cmd, args, {stdio: 'ignore'})
+      child = spawn(cmd, args, {stdio: 'ignore', windowsHide: true})
     } catch {
       resolve(false)
       return
@@ -146,7 +146,9 @@ export type Aria2cStatus = {available: boolean}
  * this answers exactly the question yt-dlp will ask, no more.
  */
 export async function findAria2c(): Promise<Aria2cStatus> {
-  return {available: await commandWorks('aria2c', ['-v'])}
+  if (await commandWorks('aria2c', ['-v'])) return {available: true}
+  if (process.platform === 'win32' && (await commandWorks('aria2c.exe', ['-v']))) return {available: true}
+  return {available: false}
 }
 
 /**
@@ -156,6 +158,7 @@ export async function findAria2c(): Promise<Aria2cStatus> {
  */
 export async function findFfmpeg(): Promise<FfmpegStatus> {
   if (await commandWorks('ffmpeg', ['-version'])) return {available: true} // on PATH, yt-dlp finds it itself
+  if (process.platform === 'win32' && (await commandWorks('ffmpeg.exe', ['-version']))) return {available: true}
   // no ffmpeg-static fallback on Termux — hint instead of silently failing the
   // merge/extract step later
   if (isTermux()) {
@@ -495,7 +498,9 @@ export async function probe(
   } catch {
     // B1: unwritable tmpdir (weird Android/perms state) must not kill the
     // probe — fall back to a per-user cache dir and keep the same nonce name
-    const fallbackDir = path.join(os.homedir(), '.cache', 'herlink')
+    const fallbackDir = process.platform === 'win32'
+      ? path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), 'AppData', 'Local'), 'herlink', 'cache')
+      : path.join(os.homedir(), '.cache', 'herlink')
     await fs.mkdir(fallbackDir, {recursive: true})
     infoJsonPath = path.join(fallbackDir, path.basename(infoJsonPath))
     await fs.writeFile(infoJsonPath, stdout)

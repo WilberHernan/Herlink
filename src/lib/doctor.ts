@@ -39,7 +39,7 @@ export async function collectDoctorReport(locale: Locale): Promise<DoctorReport>
   const queuePath = queueFilePath()
   const failedPath = failedFilePath()
   const logPath = logFilePath()
-  const stateDir = path.join(os.homedir(), '.local', 'state', 'herlink')
+  const stateDir = path.dirname(logPath)
   const configDir = path.dirname(configPath)
   const [configWritable, stateWritable, errors] = await Promise.all([
     writableCheck(configDir),

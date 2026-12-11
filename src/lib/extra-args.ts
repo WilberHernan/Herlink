@@ -20,6 +20,10 @@ import {type MessageKey, t} from './i18n.js'
  * (the convention termux.ts, clipboard.ts and history.ts all follow).
  */
 export function templatesFilePath(): string {
+  if (process.platform === 'win32') {
+    const base = process.env.APPDATA ?? path.join(os.homedir(), 'AppData', 'Roaming')
+    return path.join(base, 'herlink', 'templates.json')
+  }
   return path.join(os.homedir(), '.config', 'herlink', 'templates.json')
 }
 

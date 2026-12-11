@@ -15,6 +15,10 @@ import {isLocale, t, type Locale} from './i18n.js'
  * the convention termux.ts, clipboard.ts, history.ts and extra-args.ts follow.
  */
 export function configFilePath(): string {
+  if (process.platform === 'win32') {
+    const base = process.env.APPDATA ?? path.join(os.homedir(), 'AppData', 'Roaming')
+    return path.join(base, 'herlink', 'config.json')
+  }
   return path.join(os.homedir(), '.config', 'herlink', 'config.json')
 }
 

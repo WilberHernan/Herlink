@@ -7,16 +7,28 @@ import {appendLog, logFilePath, readRecentErrors, readRecentLogEntries} from './
 
 let home = ''
 let prevHome: string | undefined
+let prevAppData: string | undefined
+let prevLocal: string | undefined
 
 beforeEach(async () => {
   home = await fs.mkdtemp(path.join(os.tmpdir(), 'herlink-log-'))
   prevHome = process.env.HOME
+  prevAppData = process.env.APPDATA
+  prevLocal = process.env.LOCALAPPDATA
   process.env.HOME = home
+  if (process.platform === 'win32') {
+    process.env.APPDATA = path.join(home, 'AppData', 'Roaming')
+    process.env.LOCALAPPDATA = path.join(home, 'AppData', 'Local')
+  }
 })
 
 afterEach(async () => {
   if (prevHome === undefined) delete process.env.HOME
   else process.env.HOME = prevHome
+  if (prevAppData === undefined) delete process.env.APPDATA
+  else process.env.APPDATA = prevAppData
+  if (prevLocal === undefined) delete process.env.LOCALAPPDATA
+  else process.env.LOCALAPPDATA = prevLocal
   await fs.rm(home, {recursive: true, force: true})
 })
 

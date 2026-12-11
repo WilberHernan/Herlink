@@ -12,13 +12,23 @@ import {addQueueItem} from './queue-store.js'
 
 async function withTempHome(run: (dir: string) => Promise<void>): Promise<void> {
   const previous = process.env.HOME
+  const prevApp = process.env.APPDATA
+  const prevLocal = process.env.LOCALAPPDATA
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-backup-cli-'))
   process.env.HOME = dir
+  if (process.platform === 'win32') {
+    process.env.APPDATA = path.join(dir, 'AppData', 'Roaming')
+    process.env.LOCALAPPDATA = path.join(dir, 'AppData', 'Local')
+  }
   try {
     await run(dir)
   } finally {
     if (previous === undefined) delete process.env.HOME
     else process.env.HOME = previous
+    if (prevApp === undefined) delete process.env.APPDATA
+    else process.env.APPDATA = prevApp
+    if (prevLocal === undefined) delete process.env.LOCALAPPDATA
+    else process.env.LOCALAPPDATA = prevLocal
     fs.rmSync(dir, {recursive: true, force: true})
   }
 }
@@ -97,7 +107,9 @@ test('backup export writes one sanitized document', async () => {
     assert.equal(written.history[0], 'https://example.com/a')
     assert.deepEqual(written.failed.items[0]?.choice?.args, ['-f', 'bv'])
     assert.deepEqual(written.queue.items[0]?.options?.extraArgs, ['-f', 'best'])
-    assert.equal(fs.statSync(file).mode & 0o777, 0o600, 'a backup holding personal state is owner-only')
+    if (process.platform !== 'win32') {
+      assert.equal(fs.statSync(file).mode & 0o777, 0o600, 'a backup holding personal state is owner-only')
+    }
   })
 })
 

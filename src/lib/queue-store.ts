@@ -54,6 +54,10 @@ export type QueueItemPatch = Partial<Pick<StoredQueueItem, 'choice' | 'paused'>>
 
 /** Resolved at call time: tests flip $HOME between cases. */
 export function queueFilePath(): string {
+  if (process.platform === 'win32') {
+    const base = process.env.APPDATA ?? path.join(os.homedir(), 'AppData', 'Roaming')
+  return path.join(base, 'herlink', 'queue.json')
+  }
   return path.join(os.homedir(), '.config', 'herlink', 'queue.json')
 }
 

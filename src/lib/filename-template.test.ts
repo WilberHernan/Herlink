@@ -15,15 +15,31 @@ import {
 
 const withHome = (files: Record<string, string>) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
-  const prev = process.env.HOME
+  const prevHome = process.env.HOME
+  const prevApp = process.env.APPDATA
+  const prevLocal = process.env.LOCALAPPDATA
   process.env.HOME = home
-  const dir = path.join(home, '.config', 'herlink')
+  if (process.platform === 'win32') {
+    process.env.APPDATA = path.join(home, 'AppData', 'Roaming')
+    process.env.LOCALAPPDATA = path.join(home, 'AppData', 'Local')
+  }
+  const dir = process.platform === 'win32'
+    ? path.join(home, 'AppData', 'Roaming', 'herlink')
+    : path.join(home, '.config', 'herlink')
   fs.mkdirSync(dir, {recursive: true})
-  for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), content)
+  for (const [name, content] of Object.entries(files)) {
+    const target = name.includes('/') || name.includes('\\') ? path.join(home, name) : path.join(dir, name)
+    fs.mkdirSync(path.dirname(target), {recursive: true})
+    fs.writeFileSync(target, content)
+  }
   return {
     restore: () => {
-      if (prev === undefined) delete process.env.HOME
-      else process.env.HOME = prev
+      if (prevHome === undefined) delete process.env.HOME
+      else process.env.HOME = prevHome
+      if (prevApp === undefined) delete process.env.APPDATA
+      else process.env.APPDATA = prevApp
+      if (prevLocal === undefined) delete process.env.LOCALAPPDATA
+      else process.env.LOCALAPPDATA = prevLocal
       fs.rmSync(home, {recursive: true, force: true})
     },
   }
@@ -107,14 +123,19 @@ test('a missing config file is an empty config, not an error (REQ-031)', async (
   const h = withHome({})
   try {
     assert.deepEqual(await loadConfig(), {config: {}})
-    assert.equal(configFilePath().endsWith(path.join('.config', 'herlink', 'config.json')), true)
+    const tail = process.platform === 'win32'
+      ? path.join('herlink', 'config.json')
+      : path.join('.config', 'herlink', 'config.json')
+    assert.equal(configFilePath().endsWith(tail), true)
   } finally {
     h.restore()
   }
 })
 
 test('config.json is read for filenameTemplate, and malformed content surfaces (REQ-031)', async () => {
-  const good = withHome({'config.json': JSON.stringify({filenameTemplate: '%(id)s'})})
+  const good = withHome(process.platform === 'win32'
+    ? {'AppData/Roaming/herlink/config.json': JSON.stringify({filenameTemplate: '%(id)s'})}
+    : {'config.json': JSON.stringify({filenameTemplate: '%(id)s'})})
   try {
     const loaded = await loadConfig()
     assert.ok(!('error' in loaded))

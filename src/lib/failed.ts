@@ -71,6 +71,10 @@ export type FailurePersistence = {
 
 /** Resolved at call time: tests flip $HOME between cases. */
 export function failedFilePath(): string {
+  if (process.platform === 'win32') {
+    const base = process.env.APPDATA ?? path.join(os.homedir(), 'AppData', 'Roaming')
+  return path.join(base, 'herlink', 'failed.json')
+  }
   return path.join(os.homedir(), '.config', 'herlink', 'failed.json')
 }
 

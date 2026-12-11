@@ -7,7 +7,7 @@ A terminal downloader for yt-dlp — paste a link, pick a format, get the file.
 [![Status: beta](https://img.shields.io/badge/status-beta-orange?style=flat-square)](#project-status)
 [![CI](https://github.com/WilberHernan/Herlink/actions/workflows/ci.yml/badge.svg)](https://github.com/WilberHernan/Herlink/actions/workflows/ci.yml)
 [![Tests: passing](https://img.shields.io/badge/tests-passing-brightgreen?style=flat-square)](#development)
-[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Termux-lightgrey?style=flat-square)](#installation)
+[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Termux%20%7C%20Windows-lightgrey?style=flat-square)](#installation)
 
 <img src="img/Screenshot_20260816_164457_Termux.jpg" alt="Herlink download screen" style="border-radius: 4px; border: 1px solid #e0e0e0; padding: 4px; max-width: 100%; height: auto; display: block; margin: 0 auto;">
 
@@ -52,12 +52,12 @@ are labelled below so you know what you are testing.
 | Playlist handling (both strategies) | **Solid** | See [playlists](#playlists) |
 | Cookies / bot-check handling | **Solid** | Messages verified against yt-dlp's real output |
 | Termux on Android | **Solid** | A first-class target, not an afterthought |
+| Windows | **Supported (best-effort)** | Core paths/commands are covered; verified by CI, but still newer than Linux/Termux |
 | SponsorBlock | **Beta** | Validated at parse time against yt-dlp's own category list |
 | Embed switches | **Beta** | Recently split into independent flags |
 | Filename templates | **Beta** | Ships with the default that worked before |
 | `--arg` / templates | **Beta** | Power tool, with a deliberate blocklist |
 | `aria2c` external downloader | **Experimental** | Works, but **kills the live progress bar** |
-| Windows | **Not first-class** | Not part of the tested matrix |
 
 CI runs on every pull request and on every push to `main`: the full suite, the typechecker,
 the build and the Markdown link check, on Node 22, 24 and 26. `npm run verify` runs the same gates
@@ -88,6 +88,16 @@ Install these first. Herlink can manage `yt-dlp` on Linux, but it does **not** i
 sudo apt update
 sudo apt install -y ffmpeg nodejs npm git
 ```
+
+**Windows (PowerShell, winget):**
+
+```powershell
+winget install OpenJS.NodeJS.LTS Gyan.FFmpeg Git.Git
+# yt-dlp: install manually (recommended by yt-dlp) or via winget/scoop/choco
+winget install yt-dlp.yt-dlp
+```
+
+> On Windows, install `yt-dlp` and `ffmpeg` so they are available on `PATH` (or place `yt-dlp.exe`/`ffmpeg.exe` in a PATH folder). Herlink can also manage its own yt-dlp binary.
 
 **Termux (Android):**
 
@@ -574,8 +584,7 @@ Stated plainly, because a tool you trust is one that tells you where it breaks.
 - **Cookies often do not fix a bot check.** Cookies answer *who are you*; the check asks *where
   did this request come from*. Herlink can hand you the right flags, but it cannot mint a
   proof-of-origin token.
-- **Windows is not a first-class target.** It is not in the tested matrix. The clipboard has a
-  PowerShell backend, but nothing beyond that is verified.
+- **Windows is supported, but still best-effort.** CI now covers Windows (typecheck/build/docs), but Termux and Linux remain the most battle-tested environments. Clipboard/open/doctor flows have Windows branches; report gaps with `herlink doctor` output.
 - **`--arg` can still surprise you.** The blocklist covers the options that would silently break
   herlink's own behaviour, but it is a list, not a sandbox. `--exec` is deliberately allowed.
 - **SponsorBlock needs ffmpeg and only works on YouTube.** Without ffmpeg the flags are dropped

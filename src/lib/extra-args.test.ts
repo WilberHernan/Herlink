@@ -14,18 +14,32 @@ import {
 
 const withHome = (files: Record<string, string>) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
-  const prev = process.env.HOME
+  const prevHome = process.env.HOME
+  const prevApp = process.env.APPDATA
+  const prevLocal = process.env.LOCALAPPDATA
   process.env.HOME = home
-  const dir = path.join(home, '.config', 'herlink')
+  if (process.platform === 'win32') {
+    process.env.APPDATA = path.join(home, 'AppData', 'Roaming')
+    process.env.LOCALAPPDATA = path.join(home, 'AppData', 'Local')
+  }
+  const dir = process.platform === 'win32'
+    ? path.join(process.env.APPDATA!, 'herlink')
+    : path.join(home, '.config', 'herlink')
   fs.mkdirSync(dir, {recursive: true})
   for (const [name, content] of Object.entries(files)) {
-    fs.writeFileSync(path.join(dir, name), content)
+    const target = name.includes('/') || name.includes('\\') ? path.join(home, name) : path.join(dir, name)
+    fs.mkdirSync(path.dirname(target), {recursive: true})
+    fs.writeFileSync(target, content)
   }
   return {
     home,
     restore: () => {
-      if (prev === undefined) delete process.env.HOME
-      else process.env.HOME = prev
+      if (prevHome === undefined) delete process.env.HOME
+      else process.env.HOME = prevHome
+      if (prevApp === undefined) delete process.env.APPDATA
+      else process.env.APPDATA = prevApp
+      if (prevLocal === undefined) delete process.env.LOCALAPPDATA
+      else process.env.LOCALAPPDATA = prevLocal
       fs.rmSync(home, {recursive: true, force: true})
     },
   }
@@ -50,7 +64,10 @@ test('templates load as an object of string arrays (REQ-030)', async () => {
     assert.deepEqual(loaded.templates.solo, ['-f', 'bestaudio'])
     // a value with a space stays ONE element: no shell splitting anywhere
     assert.deepEqual(loaded.templates.conEspacios, ['--user-agent', 'Mozilla 5.0'])
-    assert.equal(templatesFilePath().endsWith(path.join('.config', 'herlink', 'templates.json')), true)
+    const tail = process.platform === 'win32'
+      ? path.join('herlink', 'templates.json')
+      : path.join('.config', 'herlink', 'templates.json')
+    assert.equal(templatesFilePath().endsWith(tail), true)
   } finally {
     h.restore()
   }
