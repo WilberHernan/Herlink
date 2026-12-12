@@ -982,15 +982,13 @@ separately and used CI for the full command.
   restore preserves the local Cobalt token. CI passed (Node 22/24/26). Route: inline.
 - **5.3 Cross-platform.** Linux, Termux and Windows (or an explicit statement of what is not
   supported).
-  **Status:** active on `docs/5-3-cross-platform-plan` (2026-12-10). Decision (maintainer-confirmed
-  direction): Linux and Termux stay first-class; Windows becomes supported (best-effort) with real
-  CI evidence, not a fake "first-class" claim without runtime validation. No `android/` changes.
-  Scope (small, evidence-based): (1) audit/fix real Windows gaps without weakening security
-  (command resolution/PATHEXT-safe spawning, path/default-dir behavior, temp/log/config locations,
-  permission/error handling, clipboard/open/doctor messages, missing ffmpeg/yt-dlp/aria2c guidance);
-  (2) add Windows to CI (`windows-latest`, Node 22/24/26) and make the relevant gates pass;
-  (3) document an honest support matrix and Windows install/verify steps (yt-dlp + ffmpeg + Node),
-  including known limits. Route: inline/small units.
+  **Status:** closed by maintainer decision (2026-12-12). Linux and Termux remain first-class; Windows
+  is supported (best-effort) with real CI evidence (no `android/` changes). Delivered in small verified
+  PRs: PR #28 (`aad4ea4`, Windows paths/`.exe` probing/`windowsHide`/Windows CI matrix/docs/tests, CI
+  run 48792373478 green: Ubuntu+Windows, Node 22/24/26) and PR #30 (`ce62354`, Windows archive default,
+  resolved help paths, Windows path/docs alignment, CI run 48905323629 green: Ubuntu+Windows, Node
+  22/24/26). Support matrix and Windows install/verify notes documented; known local full-verify
+  flakiness remains environment-only (CI authoritative). Route: inline/small units.
 - **5.4 Performance budget.** Startup time, memory, and a regression check for the hot paths.
 - **5.5 App update check and `/update`.** When a new herlink version is released, detect it without blocking startup (respect offline/Wi-Fi-only/no-update policy and cache the check), show a clear non-intrusive notice, and offer a `/update` slash command (and a CLI equivalent) that updates in place when the install method allows it. Never require visiting the repository manually; when auto-update is not possible (package-manager-owned install), show the exact safe command instead. Blocked on a stable release flow and the source of truth for versions (npm registry/GitHub release/tag). No releases yet; implement only after the project is stable.
 
