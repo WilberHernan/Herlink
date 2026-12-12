@@ -4,12 +4,11 @@ All notable changes to herlink are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-- First run / what's new: a one-time welcome panel (per app version) with a demo download action; dismissal is stored as `seenVersion` in config.
+## [0.4.0] - 2026-12-12
 
 ### Added
 
+- First run / what's new: a one-time welcome panel (per app version) with a demo download action; dismissal is stored as `seenVersion` in config.
 - Search inside the app (`^g`) and from the command line (`herlink search <query> [--limit <n>]`),
   with live results that go through the same format picker as a pasted link.
 - `--download-sections <spec>` keeps one or more time ranges or chapters, repeatable per download.
@@ -28,15 +27,23 @@ All notable changes to herlink are documented here. The format follows
   exported.
 - `herlink doctor` reports local diagnostics (versions, paths, writable checks, recent redacted errors).
 - A capped/rotated local diagnostic log (`~/.local/state/herlink/herlink.log`, 1 MiB × 3) with redacted entries.
+- Measurable performance budgets (`npm run bench:startup -- --assert`) for startup, first-frame memory, and a hot-path regression check, enforced in CI.
+- Arch Linux (pacman) install guidance in the README, guide, and FAQ.
 
 ### Changed
 
+- Windows is supported (best-effort) alongside Linux/Termux: Windows-aware paths/command resolution (`.exe`/`PATHEXT`), default download/archive locations, and CI coverage on Ubuntu and Windows (Node 22/24/26).
 - Downloads check free space and a writable destination before starting, refuse FAT-unsafe filename
   templates, and report resolved absolute paths without touching relative ones.
 - A cookie jar and its User-Agent now travel together through probing, caching and downloading, so
   the two calls can no longer disagree about the identity in use.
 - The README now lists the `wifiOnly` setting and the durable failure history alongside the other
   configuration paths, and points to the full configuration reference.
+
+### Fixed
+
+- Dangerous yt-dlp passthrough hooks/files are blocked, credential-bearing persisted args are redacted, and local state/config files are written with owner-only permissions where supported.
+- Remaining Windows path/command/help gaps (default download wording, `yt-dlp.exe`/`PATHEXT` resolution, platform-aware fallback paths).
 
 ## [0.3.1] - 2026-11-12
 
