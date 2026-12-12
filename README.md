@@ -131,7 +131,7 @@ Paste a link, press Enter, pick a format. Files land in `~/Downloads` (Linux) or
 
 ### How Herlink handles yt-dlp and ffmpeg
 
-- **Linux:** if no `yt-dlp` is on PATH, Herlink downloads the official standalone binary, verifies its checksum, and keeps it under `~/.herlink/bin/yt-dlp`.
+- **Linux/Windows:** if no `yt-dlp` is on PATH, Herlink downloads the official standalone binary, verifies its checksum, and keeps it under `~/.herlink/bin/yt-dlp` (or `%USERPROFILE%\.herlink\bin\yt-dlp.exe` on Windows).
 - **Termux:** the Linux standalone build does not run on Android (glibc vs bionic), so Herlink uses the Termux package (`python-yt-dlp`). This is the only place Python is involved.
 - **ffmpeg:** separate on both platforms. Required for merging A/V streams, MP3 extraction, embedded art/subtitles, and precise cuts. Herlink warns when it is missing, but it cannot merge without it. On Termux, if `ffmpeg -version` shows a linking error, run `pkg upgrade`.
 
@@ -246,7 +246,7 @@ is never recorded — `Esc` on a run is not a retry candidate.
 After a run that left failures, the done screen offers `r` to retry the same history without
 leaving the TUI.
 
-The history lives in `~/.config/herlink/failed.json`, one row per link, capped at 100 rows.
+The history lives in the Herlink config directory (`~/.config/herlink/failed.json` on Linux/Termux, `%APPDATA%\herlink\failed.json` on Windows), one row per link, capped at 100 rows.
 Credentials are stripped before the record touches the disk: cookie headers, bearer tokens and
 query parameters that look like secrets keep their name and lose their value. A corrupt file is
 moved aside and reported, like a corrupt queue.
@@ -288,7 +288,7 @@ Only flags that exist. Nothing here is aspirational.
 
 Before a run, herlink writes a small probe file to the destination to confirm it is really
 writable — a permission bit alone can lie — and checks available space with `statfs`. If the
-default folder is unusable, it tries `~/Downloads` and then `~/.cache/herlink/downloads` and
+default folder is unusable, it tries `~/Downloads` and then a local Herlink cache folder (`~/.cache/herlink/downloads` on Linux/Termux, `%LOCALAPPDATA%\herlink\downloads` on Windows) and
 says where the files went on the warning line. An explicit `-o` never falls back: herlink
 reports the problem instead. Finished downloads report their canonical path, with symlinks
 resolved.
@@ -304,7 +304,7 @@ resolved.
 A cookie jar and the User-Agent it was exported with are one identity: a jar from Chrome only
 authenticates when Chrome's User-Agent goes with it. Herlink carries the jar and the agent in a
 single access object through both the probe and the download, so the two calls cannot diverge.
-Set a default in `~/.config/herlink/config.json`:
+Set a default in the config file (`~/.config/herlink/config.json` on Linux/Termux, `%APPDATA%\herlink\config.json` on Windows):
 
 ```json
 { "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 …" }
@@ -388,7 +388,7 @@ Templates are checked against FAT/exFAT rules too: `< > : " | ? *`, reserved dev
 also works on a memory card. Format specs inside `%(…)` are allowed — `%(duration>%H:%M:%S)s`
 is a valid pattern.
 
-Set a default in `~/.config/herlink/config.json`:
+Set a default in the config file (`~/.config/herlink/config.json` on Linux/Termux, `%APPDATA%\herlink\config.json` on Windows):
 
 ```json
 { "filenameTemplate": "%(uploader)s - %(title).80s [%(height)sp]" }
@@ -430,7 +430,7 @@ the `=` form, which yt-dlp's parser supports natively:
 herlink "https://youtu.be/ID" --arg --user-agent="Mozilla/5.0"
 ```
 
-Templates are JSON arrays in `~/.config/herlink/templates.json`, so values with spaces or
+Templates are JSON arrays in `~/.config/herlink/templates.json` (Linux/Termux) or `%APPDATA%\herlink\templates.json` (Windows), so values with spaces or
 quotes survive exactly as written:
 
 ```json
@@ -466,8 +466,8 @@ Channels map to the upstream repositories: `stable` → `yt-dlp/yt-dlp`, `nightl
 Every release is staged beside the target and checked before it is published: the download
 size, the SHA-256 from the release's `SHA2-256SUMS`, the entry CRC when the asset is a zip
 (armv7l), and finally `yt-dlp --version` must equal the release tag. Only then is the staged
-file renamed over the old copy under `~/.herlink/engine.lock`. A tag that fails the health
-check is written to `~/.herlink/engine.json` and skipped on later runs. A failed download
+file renamed over the old copy under `~/.herlink/engine.lock` (`%USERPROFILE%\.herlink\engine.lock` on Windows). A tag that fails the health
+check is written to `~/.herlink/engine.json` (`%USERPROFILE%\.herlink\engine.json` on Windows) and skipped on later runs. A failed download
 never touches the binary already in use.
 
 Startup uses the same path: it resolves `PATH` first, then the verified own copy, then a
@@ -511,14 +511,14 @@ because yt-dlp aborts a partial download driven by an external downloader.
 | --- | --- | --- |
 | `--continue` / `--no-continue` | continue | Resume a partial download |
 | `--no-update` | off | Skip the bundled-engine update and yt-dlp's stale-binary warning |
-| `--download-archive <path>` | — | Skip entries already fetched. Default `~/.herlink/archive.txt` |
+| `--download-archive <path>` | — | Skip entries already fetched. Default `~/.herlink/archive.txt` (Linux/Termux) or `%LOCALAPPDATA%\herlink\archive.txt` (Windows) |
 | `--break-on-existing` | off | With `--download-archive`, stop when a file already exists |
 
 Retries are already hardened and are not flags: 10 fragment retries, 10 download retries, a
 1s backoff, a 30s socket timeout, and up to 3 fresh-extraction attempts with exponential backoff
 before herlink gives up on an item.
 
-The probe result is cached for one hour in `~/.cache/herlink/read`. A download replays that JSON
+The probe result is cached for one hour in `~/.cache/herlink/read` (Linux/Termux) or `%LOCALAPPDATA%\herlink\cache\read` (Windows). A download replays that JSON
 with `--load-info-json` instead of extracting the same page again. The key includes the engine
 binary, cookies, the User-Agent, and the extra arguments passed through `--arg`, so a proxy or
 impersonation change never reuses the wrong metadata. If a signed URL has expired, yt-dlp falls back to the
@@ -600,13 +600,15 @@ Stated plainly, because a tool you trust is one that tells you where it breaks.
 
 | Path | Holds |
 | --- | --- |
-| `~/.config/herlink/config.json` | Saved settings: `filenameTemplate`, `language`, `theme`, `userAgent`, `wifiOnly`, Cobalt token |
-| `~/.config/herlink/templates.json` | Named yt-dlp argument lists |
-| `~/.config/herlink/history.json` | Last 50 URLs, for <kbd>↑</kbd> recall |
-| `~/.config/herlink/failed.json` | Last 100 failures, with secrets stripped |
-| `~/.config/herlink/queue.json` | The download backlog, so a run survives a restart |
-| `~/.herlink/bin/yt-dlp` | The self-managed binary |
-| `~/.herlink/archive.txt` | yt-dlp download archive, unless you point `--download-archive` elsewhere |
+| `~/.config/herlink/config.json` (Linux/Termux) / `%APPDATA%\herlink\config.json` (Windows) | Saved settings: `filenameTemplate`, `language`, `theme`, `userAgent`, `wifiOnly`, Cobalt token |
+| `~/.config/herlink/templates.json` / `%APPDATA%\herlink\templates.json` | Named yt-dlp argument lists |
+| `~/.config/herlink/history.json` / `%APPDATA%\herlink\history.json` | Last 50 URLs, for <kbd>↑</kbd> recall |
+| `~/.config/herlink/failed.json` / `%APPDATA%\herlink\failed.json` | Last 100 failures, with secrets stripped |
+| `~/.config/herlink/queue.json` / `%APPDATA%\herlink\queue.json` | The download backlog, so a run survives a restart |
+| `~/.local/state/herlink/herlink.log` / `%LOCALAPPDATA%\herlink\state\herlink.log` | Capped/rotated local diagnostic log, redacted |
+| `~/.herlink/bin/yt-dlp` (`%USERPROFILE%\.herlink\bin\yt-dlp.exe` on Windows) | The self-managed binary |
+| `~/.herlink/archive.txt` / `%LOCALAPPDATA%\herlink\archive.txt` | yt-dlp download archive, unless you point `--download-archive` elsewhere |
+| `~/.cache/herlink/read` / `%LOCALAPPDATA%\herlink\cache\read` | One-hour probe cache; safe to delete |
 
 All of these are optional: a missing file is a normal state, not an error. Malformed content *is*
 reported, with the file named, because silently ignoring a broken config is how a tool ends up

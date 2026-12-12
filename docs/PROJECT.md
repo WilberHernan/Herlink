@@ -97,7 +97,7 @@ or network work that can happen underneath it.
 ### 2. Probe and pick
 
 `probe()` asks yt-dlp for JSON metadata. The result can be cached for one hour in
-`~/.cache/herlink/read`. `buildChoices()` turns the metadata into the format picker. The cache
+the read cache (`~/.cache/herlink/read` on Linux/Termux, `%LOCALAPPDATA%\herlink\cache\read` on Windows). `buildChoices()` turns the metadata into the format picker. The cache
 key includes the engine binary, cookies and extra arguments, so a changed proxy or
 impersonation setting never reuses stale metadata.
 
@@ -208,15 +208,16 @@ The stage travels from `download()` to `queue.ts` to `app.tsx`. The processing r
 
 | Path | Holds |
 | --- | --- |
-| `~/.config/herlink/config.json` | Filename template, language, theme, Cobalt token |
-| `~/.config/herlink/templates.json` | Named yt-dlp argument lists |
-| `~/.config/herlink/history.json` | Last 50 URLs for input recall |
-| `~/.config/herlink/queue.json` | Durable backlog |
-| `~/.config/herlink/failed.json` | Last 100 failed links, one row per URL |
-| `~/.herlink/bin/yt-dlp` | Herlink-managed binary |
-| `~/.herlink/engine.json` | Channel, installed tag, rejected tags |
-| `~/.herlink/archive.txt` | yt-dlp download archive |
-| `~/.cache/herlink/read/` | Probe cache |
+| `~/.config/herlink/config.json` (Linux/Termux) / `%APPDATA%\herlink\config.json` (Windows) | Filename template, language, theme, Cobalt token |
+| `~/.config/herlink/templates.json` / `%APPDATA%\herlink\templates.json` | Named yt-dlp argument lists |
+| `~/.config/herlink/history.json` / `%APPDATA%\herlink\history.json` | Last 50 URLs for input recall |
+| `~/.config/herlink/queue.json` / `%APPDATA%\herlink\queue.json` | Durable backlog |
+| `~/.config/herlink/failed.json` / `%APPDATA%\herlink\failed.json` | Last 100 failed links, one row per URL |
+| `~/.local/state/herlink/herlink.log` / `%LOCALAPPDATA%\herlink\state\herlink.log` | Capped/rotated local diagnostic log, redacted |
+| `~/.herlink/bin/yt-dlp` (`%USERPROFILE%\.herlink\bin\yt-dlp.exe` on Windows) | Herlink-managed binary |
+| `~/.herlink/engine.json` (`%USERPROFILE%\.herlink\engine.json` on Windows) | Channel, installed tag, rejected tags |
+| `~/.herlink/archive.txt` (Linux/Termux) / `%LOCALAPPDATA%\herlink\archive.txt` (Windows) | yt-dlp download archive |
+| `~/.cache/herlink/read/` (Linux/Termux) / `%LOCALAPPDATA%\herlink\cache\read` (Windows) | Probe cache |
 
 A missing file is normal. A corrupt file is quarantined and reported with its path; it is never
 silently ignored.
