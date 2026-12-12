@@ -671,10 +671,13 @@ test('--socket-timeout parses custom value', async () => {
   assert.equal(eq.socketTimeout, 45)
 })
 
-test('--download-archive defaults to ~/.herlink/archive.txt when flag has no value', async () => {
+test('--download-archive defaults to the platform archive path when flag has no value', async () => {
   const r = await parseArgs(['--download-archive', 'https://example.com/v'])
   assert.equal(r.error, undefined)
-  assert.ok(r.downloadArchive?.endsWith(path.join('.herlink', 'archive.txt')))
+  const expected = process.platform === 'win32'
+    ? path.join('herlink', 'archive.txt')
+    : path.join('.herlink', 'archive.txt')
+  assert.ok(r.downloadArchive?.endsWith(expected))
   // with explicit path
   const explicit = await parseArgs(['--download-archive', '/tmp/my-archive.txt', 'https://example.com/v'])
   assert.equal(explicit.downloadArchive, '/tmp/my-archive.txt')

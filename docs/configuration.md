@@ -93,10 +93,10 @@ error, but they are not read.
 | `~/.config/herlink/failed.json` | Up to 100 failures, with secrets stripped |
 | `~/.config/herlink/queue.json` | Persisted download backlog |
 | `~/.local/state/herlink/herlink.log` | Capped/rotated local diagnostic log (1 MiB x 3), redacted |
-| `~/.herlink/bin/yt-dlp` | Verified self-managed engine |
-| `~/.herlink/engine.json` | Rejected engine tags and saved channel |
-| `~/.herlink/archive.txt` | yt-dlp download archive unless `--download-archive` says otherwise |
-| `~/.cache/herlink/read` | One-hour probe cache; safe to delete |
+| `~/.herlink/bin/yt-dlp` (`%USERPROFILE%\.herlink\bin\yt-dlp.exe` on Windows) | Verified self-managed engine |
+| `~/.herlink/engine.json` (`%USERPROFILE%\.herlink\engine.json` on Windows) | Rejected engine tags and saved channel |
+| `~/.herlink/archive.txt` (Linux/Termux) / `%LOCALAPPDATA%\herlink\archive.txt` (Windows) | yt-dlp download archive unless `--download-archive` says otherwise |
+| `~/.cache/herlink/read` (Linux/Termux) / `%LOCALAPPDATA%\herlink\cache\read` (Windows) | One-hour probe cache; safe to delete |
 
 All of these are optional. A missing file is a normal state; malformed content is reported with
 the file named.

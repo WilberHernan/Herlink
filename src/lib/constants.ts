@@ -12,5 +12,9 @@ export const DEFAULT_RETRY_BACKOFF_MS = 1000
 export const DEFAULT_MAX_RETRY_ATTEMPTS = 3
 
 export function defaultArchivePath(): string {
+  if (process.platform === 'win32') {
+    const base = process.env.LOCALAPPDATA ?? path.join(os.homedir(), 'AppData', 'Local')
+    return path.join(base, 'herlink', 'archive.txt')
+  }
   return path.join(os.homedir(), '.herlink', 'archive.txt')
 }
