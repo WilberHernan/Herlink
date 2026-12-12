@@ -37,8 +37,10 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 | **1** | **Foundations** | Make delivery trustworthy: CI, a text gate, durable state, release discipline | **closed** |
 | **2** | **Speed and engine** | Cut latency and make the yt-dlp binary a managed dependency | **closed** |
 | **3** | **Capabilities** | Search, storage safety, cookie identity, cut, metadata | **closed** |
-| 4 | Product | Docs, layout matrix, backup, first run | active |
-| 5 | Hardening | Diagnostics, security review, cross-platform | planned |
+| **4** | **Product** | Docs, layout matrix, backup, first run | **closed** (4.1–4.5 closed by maintainer decisions) |
+| 5 | Hardening | Diagnostics, security review, cross-platform, performance | active (5.1–5.3 closed; 5.4 pending; 5.5 planned/blocked) |
+
+**Current status (2026-12-12):** Phases 1–4 and 5.1–5.3 are done/closed with merged evidence on `main`. Remaining: **5.4 Performance budget** (next, needs a concrete measurable slice) and **5.5 App update check + `/update`** (blocked on stable releases and a version source of truth; no releases yet).
 
 The order is deliberate. Phase 1 makes every later phase cheaper: a red test blocks the
 branch, a hardcoded string cannot ship, and a killed process no longer loses the queue. It
@@ -914,7 +916,7 @@ separately and used CI for the full command.
 
 ## Phase 4 — Product
 
-**Status:** active (2026-11-24).
+**Status:** closed by maintainer decisions (4.1–4.5, 2026-11-25 to 2026-12-08).
 
 **Objective:** make the product legible and safe to operate before adding more surface.
 
@@ -961,7 +963,7 @@ separately and used CI for the full command.
   `npm run docs:check` pass. Full local `npm run verify` was not authoritative in this
   environment (known runner isolation issue); CI is authoritative. Route: inline.
 
-## Phase 5 — Hardening (outline)
+## Phase 5 — Hardening
 
 - **5.1 Diagnostics.** `herlink doctor`, a capped and rotated log, redacted error reports.
   **Status:** closed by maintainer decision (2026-12-09). Implemented on `feat/5.1-diagnostics`
