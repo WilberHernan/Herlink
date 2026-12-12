@@ -20,7 +20,8 @@ herlink --version
 ```
 
 On Termux, install `nodejs`, `git`, `python-yt-dlp` and `ffmpeg` with `pkg` first. Herlink never
-downloads the glibc yt-dlp build there; it cannot run on Android's bionic libc.
+downloads the glibc yt-dlp build there; it cannot run on Android's bionic libc. On Arch Linux, install
+dependencies with pacman (`sudo pacman -S --needed nodejs npm ffmpeg git`, and optionally `yt-dlp`).
 
 ## 2. The first download
 
@@ -67,7 +68,7 @@ them. See
 [Why did the size disappear?](faq.md#why-did-the-size-disappear-from-the-picker).
 
 Most sites serve video and audio separately. `ffmpeg` joins them and writes MP3, cover art and
-subtitles. Install it before the first download (`sudo apt install -y ffmpeg` on Debian/Ubuntu, `pkg install ffmpeg` on Termux).
+subtitles. Install it before the first download (`sudo apt install -y ffmpeg` on Debian/Ubuntu, `sudo pacman -S --needed ffmpeg` on Arch, `pkg install ffmpeg` on Termux).
 If `ffmpeg` is missing, Herlink still lists formats, but a merge can leave **separate video and audio files** or fail until ffmpeg is installed. Run `herlink doctor` to confirm detection.
 
 ## 5. Work with playlists and batches

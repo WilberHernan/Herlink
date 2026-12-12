@@ -89,6 +89,14 @@ sudo apt update
 sudo apt install -y ffmpeg nodejs npm git
 ```
 
+**Linux (Arch):**
+
+```sh
+sudo pacman -S --needed nodejs npm ffmpeg git
+# optional: yt-dlp is in the official repos (Herlink can also manage it)
+# sudo pacman -S --needed yt-dlp
+```
+
 **Windows (PowerShell, winget):**
 
 ```powershell
@@ -131,7 +139,7 @@ Paste a link, press Enter, pick a format. Files land in `~/Downloads` (Linux/Win
 
 ### How Herlink handles yt-dlp and ffmpeg
 
-- **Linux/Windows:** if no `yt-dlp` is on PATH, Herlink downloads the official standalone binary, verifies its checksum, and keeps it under `~/.herlink/bin/yt-dlp` (or `%USERPROFILE%\.herlink\bin\yt-dlp.exe` on Windows).
+- **Linux/Windows:** if no `yt-dlp` is on PATH, Herlink downloads the official standalone binary, verifies its checksum, and keeps it under `~/.herlink/bin/yt-dlp` (or `%USERPROFILE%\.herlink\bin\yt-dlp.exe` on Windows). On Arch you can also install it with `sudo pacman -S --needed yt-dlp`.
 - **Termux:** the Linux standalone build does not run on Android (glibc vs bionic), so Herlink uses the Termux package (`python-yt-dlp`). This is the only place Python is involved.
 - **ffmpeg:** separate on both platforms. Required for merging A/V streams, MP3 extraction, embedded art/subtitles, and precise cuts. Herlink warns when it is missing, but it cannot merge without it. On Termux, if `ffmpeg -version` shows a linking error, run `pkg upgrade`.
 

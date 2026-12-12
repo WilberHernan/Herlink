@@ -329,7 +329,7 @@ const es = {
   'ytdlp.sponsorblockAudioOnly': '{feature} solo aplica a videos de YouTube — se omite en descargas de solo audio',
   'ytdlp.mp3Subs': 'En MP3 los subtítulos van como archivo aparte, no incrustados — un audio no tiene pista de subtítulos',
   'ytdlp.aria2cMissing': 'aria2c no está disponible — se usa el descargador nativo de yt-dlp',
-  'ytdlp.aria2cInstall': ' — instalalo con: apt install aria2 (o sudo dnf install aria2)',
+  'ytdlp.aria2cInstall': ' — instalalo con: apt install aria2 (o sudo pacman -S aria2 / sudo dnf install aria2)',
   'ytdlp.cobaltFailed': 'Cobalt no pudo resolver el enlace: {reason}',
   'ytdlp.exitCode': 'Falló la descarga (código de salida de yt-dlp {code}).',
   'ytdlp.configInvalid':
@@ -745,7 +745,7 @@ const en: Record<MessageKey, string> = {
   'ytdlp.sponsorblockAudioOnly': '{feature} only applies to YouTube videos — skipped for audio-only downloads',
   'ytdlp.mp3Subs': 'For MP3, subtitles are saved as a separate file, not embedded — an audio file has no subtitle track',
   'ytdlp.aria2cMissing': 'aria2c is not available — yt-dlp’s native downloader is used',
-  'ytdlp.aria2cInstall': ' — install it with: apt install aria2 (or sudo dnf install aria2)',
+  'ytdlp.aria2cInstall': ' — install it with: apt install aria2 (or sudo pacman -S aria2 / sudo dnf install aria2)',
   'ytdlp.cobaltFailed': 'Cobalt could not resolve the link: {reason}',
   'ytdlp.exitCode': 'The download failed (yt-dlp exit code {code}).',
   'ytdlp.configInvalid':
