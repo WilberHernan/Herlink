@@ -200,7 +200,7 @@ The stage travels from `download()` to `queue.ts` to `app.tsx`. The processing r
 | `src/lib/format.ts` | Sizes, speeds, durations, paths |
 | `src/lib/termux.ts` | Termux detection, output directory, wake lock |
 | `src/lib/release.ts` | Version/tag/changelog consistency gate |
-| `scripts/` | Bundle budget, startup benchmark, release check |
+| `scripts/` | Bundle budget, performance/startup benchmark, release check |
 
 ---
 
