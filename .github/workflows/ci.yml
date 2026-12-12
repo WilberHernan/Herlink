@@ -54,9 +54,9 @@ jobs:
         if: matrix.os == 'windows-latest'
         run: npm run typecheck && npm run build && npm run docs:check
 
-      # One honest startup measurement, not three. The budget is generous
-      # enough for a shared runner and still catches a module-load regression.
-      - name: Startup budget (Node 26, Linux)
+      # One honest performance measurement, not three. The budgets are generous
+      # enough for a shared runner and still catch module-load, memory and hot-path regressions.
+      - name: Performance budget (Node 26, Linux)
         if: matrix.node-version == '26.x' && matrix.os == 'ubuntu-latest'
         run: npm run bench:startup -- --assert
 

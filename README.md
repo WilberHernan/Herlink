@@ -626,7 +626,7 @@ npm run typecheck # tsc --noEmit
 npm run build     # tsup → dist/, then the bundle budget
 npm run verify    # the gates above plus docs:check, in order
 npm run docs:check # local Markdown links and heading anchors
-npm run bench:startup -- --assert  # --version and first-frame budgets
+npm run bench:startup -- --assert  # startup, first-frame memory, and hot-path budgets
 npm run dev       # watch mode
 ```
 
