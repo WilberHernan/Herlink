@@ -55,7 +55,7 @@ function SpanishHelp(categories: string, paths: HelpPaths): string {
     --theme <modo>    usa warm, light o dark en esta ejecución
     --best            descarga la mejor calidad sin interactividad (cada url)
     --mp3             descarga solo el audio (mp3) sin interactividad
-    -o <directorio>   carpeta de destino (reemplaza ~/Downloads)
+    -o <directorio>   carpeta de destino (reemplaza la carpeta de descargas predeterminada)
     --continue        reanuda descargas parciales (.part)
     --cookies <archivo>  cookies Netscape para sitios que piden sesión
     --cookies-from-browser <navegador>  usa cookies del navegador (ej. chrome, firefox)
@@ -109,7 +109,7 @@ function SpanishHelp(categories: string, paths: HelpPaths): string {
     --apply                            escribe el backup (solo con restore)
     Las cookies, credenciales y el token de Cobalt nunca se exportan.
 
-  Las descargas se guardan en ~/Downloads (~/storage/shared/Download/Downlink en Termux).
+  Las descargas se guardan en la carpeta de descargas predeterminada (~/storage/shared/Download/Downlink en Termux).
   Impulsado por yt-dlp — YouTube, X, Instagram, TikTok y más de 1600 sitios.
 
   SponsorBlock (solo YouTube, requiere ffmpeg)
@@ -158,7 +158,7 @@ function EnglishHelp(categories: string, paths: HelpPaths): string {
     --theme <mode>    use warm, light or dark for this run
     --best            download the best quality without interaction (each url)
     --mp3             download audio only (mp3) without interaction
-    -o <directory>    destination folder (replaces ~/Downloads)
+    -o <directory>    destination folder (replaces the default download folder)
     --continue        resume partial downloads (.part)
     --cookies <file>  Netscape cookies for sites that require a session
     --cookies-from-browser <browser>  use the browser's cookies (e.g. chrome, firefox)
@@ -212,7 +212,7 @@ function EnglishHelp(categories: string, paths: HelpPaths): string {
     --apply                            write the backup (restore only)
     Cookies, credentials and the Cobalt token are never exported.
 
-  Downloads are saved in ~/Downloads (~/storage/shared/Download/Downlink on Termux).
+  Downloads are saved in the default download folder (~/storage/shared/Download/Downlink on Termux).
   Powered by yt-dlp — YouTube, X, Instagram, TikTok and 1600+ sites.
 
   SponsorBlock (YouTube only, requires ffmpeg)

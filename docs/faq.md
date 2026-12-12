@@ -70,7 +70,7 @@ for the same retry inside the TUI.
 
 | Path | Holds |
 | --- | --- |
-| `~/Downloads` (`~/storage/shared/Download/Downlink` on Termux) | Finished downloads |
+| `~/Downloads` (Linux/Windows) or `~/storage/shared/Download/Downlink` (Termux) | Finished downloads |
 | `~/.config/herlink/config.json` | Saved settings |
 | `~/.config/herlink/templates.json` | Named yt-dlp argument lists |
 | `~/.config/herlink/history.json` | Last 50 URLs |

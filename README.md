@@ -127,7 +127,7 @@ herlink doctor      # confirms yt-dlp/ffmpeg/paths
 herlink             # opens the TUI
 ```
 
-Paste a link, press Enter, pick a format. Files land in `~/Downloads` (Linux) or `~/storage/shared/Download/Downlink` (Termux). Press Ctrl+C to quit.
+Paste a link, press Enter, pick a format. Files land in `~/Downloads` (Linux/Windows) or `~/storage/shared/Download/Downlink` (Termux). Press Ctrl+C to quit.
 
 ### How Herlink handles yt-dlp and ffmpeg
 
@@ -281,7 +281,7 @@ Only flags that exist. Nothing here is aspirational.
 | `-v`, `--version` | Show version |
 | `--best` | Best available, no picker (scriptable) |
 | `--mp3` | Audio only, no picker (scriptable) |
-| `-o <dir>` | Destination directory. Default: `~/Downloads` (`~/storage/shared/Download/Downlink` on Termux) |
+| `-o <dir>` | Destination directory. Default: `~/Downloads` (Linux/Windows) or `~/storage/shared/Download/Downlink` (Termux) |
 | `--file <path>` | Read URLs from a file, one per line |
 | `--theme <warm\|light\|dark>` | Start with a given theme for one run. `warm` is the muted black default |
 | `--lang <es\|en>` | Interface language. Overrides the saved setting (default: `es`) |

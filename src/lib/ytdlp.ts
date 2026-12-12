@@ -61,6 +61,7 @@ export async function ensureYtDlp(
   options: UpdateEngineOptions = {},
 ): Promise<string> {
   if (await commandWorks('yt-dlp', ['--version'])) return 'yt-dlp'
+  if (process.platform === 'win32' && (await commandWorks('yt-dlp.exe', ['--version']))) return 'yt-dlp.exe'
 
   // the standalone build is glibc and cannot exec on Termux's bionic libc —
   // PATH-only there, so fail with the install command instead of downloading
