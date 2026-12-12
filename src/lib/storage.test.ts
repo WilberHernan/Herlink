@@ -64,10 +64,14 @@ test('realPathOf canonicalises a symlink and falls back to the input on failure'
 })
 
 test('fallbackDirs stays inside the home directory', () => {
-  assert.deepEqual(fallbackDirs('/home/u'), [
-    path.join('/home/u', 'Downloads'),
-    path.join('/home/u', '.cache', 'herlink', 'downloads'),
-  ])
+  const local = process.env.LOCALAPPDATA ?? path.join('/home/u', 'AppData', 'Local')
+  const expected = process.platform === 'win32'
+    ? [path.join('/home/u', 'Downloads'), path.join(local, 'herlink', 'downloads')]
+    : [
+        path.join('/home/u', 'Downloads'),
+        path.join('/home/u', '.cache', 'herlink', 'downloads'),
+      ]
+  assert.deepEqual(fallbackDirs('/home/u'), expected)
 })
 
 test('prepareStorageDir keeps a usable preferred directory unchanged', async () => {
@@ -125,13 +129,16 @@ test('prepareStorageDir never silently falls back for an explicit directory', as
 })
 
 test('prepareStorageDir reports the problem when every candidate fails', async () => {
+  const lastFallback = process.platform === 'win32'
+    ? '/home/u/AppData/Local/herlink/downloads'
+    : '/home/u/.cache/herlink/downloads'
   const result = await prepareStorageDir('/preferred', {
     requiredBytes: 100,
     home: '/home/u',
     deps: fakeStorage({
       '/preferred': {writable: true, bytes: 1},
       '/home/u/Downloads': {writable: false, bytes: 0},
-      '/home/u/.cache/herlink/downloads': {writable: true, bytes: 2},
+      [lastFallback]: {writable: true, bytes: 2},
     }),
   })
   assert.equal(result.issue, 'lowSpace')

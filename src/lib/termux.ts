@@ -66,14 +66,23 @@ function resolveCommand(command: string): string | undefined {
   if (!command) return undefined
   const dirs = new Set([...(process.env.PATH ?? '').split(path.delimiter)])
   if (isTermux()) dirs.add(path.join(TERMUX_PREFIX, 'bin'))
+  const names = process.platform === 'win32' && !path.extname(command)
+    ? (process.env.PATHEXT ?? '.EXE;.CMD;.BAT;.COM')
+        .split(';')
+        .filter(Boolean)
+        .map(ext => command + ext.toLowerCase())
+        .concat(command)
+    : [command]
   for (const dir of dirs) {
     if (!dir) continue
-    try {
-      const candidate = path.join(dir, command)
-      accessSync(candidate, constants.X_OK)
-      return candidate
-    } catch {
-      // keep scanning later dirs
+    for (const name of names) {
+      try {
+        const candidate = path.join(dir, name)
+        accessSync(candidate, constants.X_OK)
+        return candidate
+      } catch {
+        // keep scanning later dirs
+      }
     }
   }
   return undefined

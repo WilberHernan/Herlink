@@ -34,7 +34,7 @@ downloads the glibc yt-dlp build there; it cannot run on Android's bionic libc.
    home; <kbd>Esc</kbd> cancels it. With jobs in flight, <kbd>Ctrl</kbd>+<kbd>c</kbd> asks once
    before quitting.
 
-The file lands in `~/Downloads`, or `~/storage/shared/Download/Downlink` on Termux. The done
+The file lands in `~/Downloads` (Linux/Windows), or `~/storage/shared/Download/Downlink` on Termux. The done
 screen prints the canonical path. Finished downloads are single files: thumbnails, subtitles
 and metadata are embedded, not left beside the video. See
 [Why is there no loose thumbnail?](faq.md#why-is-there-no-loose-thumbnail-subtitle-or-audio-file)
