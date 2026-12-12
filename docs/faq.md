@@ -31,6 +31,9 @@ Install it first:
 # Linux (Debian/Ubuntu)
 sudo apt update && sudo apt install -y ffmpeg
 
+# Linux (Arch)
+sudo pacman -S --needed ffmpeg
+
 # Termux
 pkg install ffmpeg
 ```

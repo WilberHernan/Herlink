@@ -555,6 +555,7 @@ test('REQ-032: --aria2c without aria2c installed says what is missing and how to
     const said = writeMock.mock.calls.map(call => String(call.arguments[0])).join('')
     assert.match(said, /aria2c no está disponible/)
     assert.match(said, /apt install aria2/, 'and how to install it')
+    assert.match(said, /pacman -S aria2/, 'Arch install command is shown too')
     assert.equal(/barra de progreso en vivo/.test(said), false, 'no progress notice when nothing changed')
   } finally {
     writeMock.mock.restore()
