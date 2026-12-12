@@ -38,9 +38,9 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 | **2** | **Speed and engine** | Cut latency and make the yt-dlp binary a managed dependency | **closed** |
 | **3** | **Capabilities** | Search, storage safety, cookie identity, cut, metadata | **closed** |
 | **4** | **Product** | Docs, layout matrix, backup, first run | **closed** (4.1–4.5 closed by maintainer decisions) |
-| 5 | Hardening | Diagnostics, security review, cross-platform, performance | active (5.1–5.3 closed; 5.4 pending; 5.5 planned/blocked) |
+| 5 | Hardening | Diagnostics, security review, cross-platform, performance | active (5.1–5.4 closed; 5.5 planned/blocked) |
 
-**Current status (2026-12-12):** Phases 1–4 and 5.1–5.3 are done/closed with merged evidence on `main`. **5.4 Performance budget** is in progress (measurable startup/memory/hot-path budgets wired into `npm run bench:startup -- --assert`). **5.5 App update check + `/update`** remains blocked on stable releases and a version source of truth (no releases yet).
+**Current status (2026-12-12):** Phases 1–4 and 5.1–5.4 are done/closed with merged evidence on `main`. **5.5 App update check + `/update`** remains blocked on stable releases and a version source of truth (no releases yet).
 
 The order is deliberate. Phase 1 makes every later phase cheaper: a red test blocks the
 branch, a hardcoded string cannot ship, and a killed process no longer loses the queue. It
@@ -992,13 +992,14 @@ separately and used CI for the full command.
   22/24/26). Support matrix and Windows install/verify notes documented; known local full-verify
   flakiness remains environment-only (CI authoritative). Route: inline/small units.
 - **5.4 Performance budget.** Startup time, memory, and a regression check for the hot paths.
-  **Status:** in progress (2026-12-12). `scripts/startup-bench.ts` now enforces measurable budgets with
-  `--assert`: `--version` median (5 runs, 600 ms), first-frame import+render (3000 ms), first-frame RSS
-  (256 MB) and heap used (96 MB), and a hot-path regression check (`parseProgressLine`, 200k calls, 500 ms).
-  CI runs it as "Performance budget" on Node 26/Linux. Evidence (local, this environment): `--version` 127 ms,
-  first frame 1926 ms (import 1700 + render 224), RSS 121.7 MB, heap 26.8 MB, hot path 229 ms; `npm run typecheck`,
-  `npm run build` (bundle budget pass), `npm run docs:check` pass. Full `npm run verify`/CI remains authoritative.
-  Route: inline/small PR.
+  **Status:** closed by maintainer decision (2026-12-12). `scripts/startup-bench.ts` enforces measurable
+  budgets with `--assert`: `--version` median (5 runs, 600 ms), first-frame import+render (3000 ms),
+  first-frame RSS (256 MB) and heap used (96 MB), and a hot-path regression check (`parseProgressLine`,
+  200k calls, 500 ms). CI runs it as "Performance budget" on Node 26/Linux. Delivered in PR #34 (`6af69f1`,
+  CI run 48961933880 green: Ubuntu+Windows, Node 22/24/26). Local evidence: `--version` 127 ms, first frame
+  1926 ms (import 1700 + render 224), RSS 121.7 MB, heap 26.8 MB, hot path 229 ms; `npm run typecheck`,
+  `npm run build` (bundle budget pass), `npm run docs:check` pass. Full local `npm run verify` remains
+  environment-flaky; CI is authoritative. Route: inline/small PR.
 - **5.5 App update check and `/update`.** When a new herlink version is released, detect it without blocking startup (respect offline/Wi-Fi-only/no-update policy and cache the check), show a clear non-intrusive notice, and offer a `/update` slash command (and a CLI equivalent) that updates in place when the install method allows it. Never require visiting the repository manually; when auto-update is not possible (package-manager-owned install), show the exact safe command instead. Blocked on a stable release flow and the source of truth for versions (npm registry/GitHub release/tag). No releases yet; implement only after the project is stable.
 
 ---
