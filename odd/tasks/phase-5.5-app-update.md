@@ -17,11 +17,11 @@ Verbatim scope from ROADMAP: "When a new herlink version is released, detect it 
 
 - T1 (S1-S3, inline): `src/lib/app-update.ts` — version compare, cache, non-blocking check, install-method detection, safe command plan; tests. DONE (11 tests green).
 - T2 (S4, inline): `/update` palette command + App notice + CLI routing; tests. DONE.
-- T3 (S5-S6, inline): `herlink update` CLI with `--apply`, help/README, full targeted gates; PR + CI + squash merge. IN PROGRESS.
+- T3 (S5-S6, inline): `herlink update` CLI with `--apply`, help/README, full targeted gates; PR + CI + squash merge. DONE (PR #39, `ba0c63d`).
 
 Evidence: typecheck clean; build 231 KB (budget 234 KB); docs:check pass; layout:test 10/10; app/commands/app-update/update-cli/help suites 36/36. Full local `npm test` hits the known runner-isolation + ytdlp B1 flakes; the same files pass in isolation. CI is authoritative.
 
-CI round 1 (PR #39) failed on Ubuntu only: the palette test caught the seventh command (`es: 7 commands, only 6 rows`). `COMMAND_ROWS` moved 6 → 7 (`COMMAND_SLOT_ROWS` 9); the home screen still fits at 40x24 and 60x24 in a real tmux pane. Windows jobs were green.
+CI round 1 (PR #39) failed on Ubuntu only: the palette test caught the seventh command (`es: 7 commands, only 6 rows`). `COMMAND_ROWS` moved 6 → 7 (`COMMAND_SLOT_ROWS` 9); the home screen still fits at 40x24 and 60x24 in a real tmux pane. Windows jobs were green. CI round 2 green on all six jobs (run 49174880256); squash-merged as `ba0c63d` on 2026-12-13.
 
 ## Log
 
