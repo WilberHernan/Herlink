@@ -7,16 +7,17 @@ import {setActiveLocale, t} from './lib/i18n.js'
 const VERSION: string = createRequire(import.meta.url)('../package.json').version
 
 const rawArgs = process.argv.slice(2)
-// `retry`, `engine`, `doctor`, `search` and `backup` are subcommands, not URLs:
-// strip the
-// word before parseArgs would reject it, and let each mode own the rest.
+// `retry`, `engine`, `doctor`, `search`, `backup` and `update` are subcommands,
+// not URLs: strip the word before parseArgs would reject it, and let each mode
+// own the rest.
 const retryMode = rawArgs[0] === 'retry'
 const engineMode = rawArgs[0] === 'engine'
 const doctorMode = rawArgs[0] === 'doctor'
 const searchMode = rawArgs[0] === 'search'
 const backupMode = rawArgs[0] === 'backup'
+const updateMode = rawArgs[0] === 'update'
 const args = await parseArgs(
-  engineMode || doctorMode || backupMode
+  engineMode || doctorMode || backupMode || updateMode
     ? []
     : retryMode || searchMode
       ? rawArgs.slice(1)
@@ -42,6 +43,13 @@ if (backupMode) {
   // backup is a plain file operation too; it never loads the TUI
   const {runBackupCommand} = await import('./lib/backup-cli.js')
   process.exit(await runBackupCommand(rawArgs.slice(1), args.language))
+}
+
+if (updateMode) {
+  // 5.5: the CLI equivalent of /update. It checks and prints the exact command;
+  // --apply runs the safe steps, never a shell.
+  const {runUpdateCommand} = await import('./lib/update-cli.js')
+  process.exit(await runUpdateCommand(rawArgs.slice(1), args.language, {currentVersion: VERSION}))
 }
 
 if (doctorMode) {

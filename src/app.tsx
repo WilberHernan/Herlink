@@ -18,6 +18,7 @@ import {UnderlineInput, underlineButtonWidth} from './components/underline-input
 import {clickTargetAt, findFrameRow, frameRowSpan, type ClickTarget} from './lib/click-map.js'
 import {footerHints} from './lib/footer.js'
 import {clampCommandIndex, isCommandQuery, matchCommands, nextCommandIndex, type Command} from './lib/commands.js'
+import {checkAppUpdate, detectInstallMethod, updateCommand, type LatestRelease} from './lib/app-update.js'
 import {saveConfig} from './lib/config.js'
 import {
   getActiveLocale,
@@ -1079,6 +1080,11 @@ function AppContent({
   // wheel and the keys; highlightRef mirrors it for the click/↵-hint paths
   const [pickerActiveIndex, setPickerActiveIndex] = useState(0)
   const [warning, setWarning] = useState<string | undefined>(initialWarning)
+  // 5.5: a newer release, if one exists. The check runs in the background after
+  // the first frame; a slow or offline network never holds the interface.
+  const [updateRelease, setUpdateRelease] = useState<LatestRelease>()
+  // Set by /update: the exact command for this install method, shown in place.
+  const [updateNotice, setUpdateNotice] = useState<string>()
   // ^c with work in flight arms instead of exiting: background jobs are
   // invisible work, and killing them on the first keypress is not a decision
   // the user can take back
@@ -1886,6 +1892,27 @@ function AppContent({
   }
 
   const runCommand = (command: Command) => {
+    // /update is an action, not a screen: it prints the exact command for this
+    // install method and changes nothing on its own (5.5). Running it is the
+    // user's decision, through `herlink update --apply`.
+    if (command.action === 'update') {
+      closePalette()
+      // With a known release, show this install method's exact command. Without
+      // one (the background check is still running or failed), never invent a
+      // version: point at the CLI, which checks before it prints anything.
+      if (!updateRelease) {
+        setUpdateNotice(t('update.checkHint'))
+        return
+      }
+      const method = detectInstallMethod()
+      const planned = updateCommand(method, updateRelease.version)
+      setUpdateNotice(
+        method === 'unknown'
+          ? t('update.commandUnknown', {command: planned})
+          : t('update.command', {command: planned}),
+      )
+      return
+    }
     // A menu command keeps the palette open and the typed input intact: the
     // user is still inside the same decision, one level deeper.
     if (command.menu === 'theme') {
@@ -2175,6 +2202,20 @@ function AppContent({
     {isActive: Boolean(process.stdin.isTTY)},
   )
 
+  // 5.5: check once, after mount. checkAppUpdate never throws and swallows its
+  // own network failure, so the worst case is a notice that does not appear.
+  useEffect(() => {
+    if (!appVersion || noUpdate) return
+    let active = true
+    void checkAppUpdate({currentVersion: appVersion, noUpdate, wifiOnly}).then(result => {
+      if (!active || result.kind !== 'available') return
+      setUpdateRelease(result.release)
+    })
+    return () => {
+      active = false
+    }
+  }, [appVersion, noUpdate, wifiOnly])
+
   const markSeenAndGoHome = () => {
     if (appVersion && seenVersion !== appVersion) {
       setSeenVersion(appVersion)
@@ -2215,6 +2256,9 @@ function AppContent({
 
   const clipboardOffered = Boolean(clipboardUrl) && urlInput === ''
   const clipboardAccepted = Boolean(clipboardUrl) && urlInput === clipboardUrl
+  // One non-intrusive line: the /update answer wins over the automatic notice.
+  const updateLine =
+    updateNotice ?? (updateRelease ? t('update.notice', {version: updateRelease.version}) : undefined)
 
   // the visible picker's data — the FIFO head (REQ-par-005)
   const pickerInfo = pickerItemId ? pickInfosRef.current.get(pickerItemId) : undefined
@@ -2590,6 +2634,7 @@ function AppContent({
               onKey={handleInputKey}
             />
           </UnderlineInput>
+          {updateLine ? <Text color={theme.accent}>{updateLine}</Text> : null}
           {warning ? (
             <Text color={theme.warning}>✗ {warning}</Text>
           ) : clipboardOffered ? (

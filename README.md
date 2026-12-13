@@ -481,6 +481,28 @@ never touches the binary already in use.
 Startup uses the same path: it resolves `PATH` first, then the verified own copy, then a
 release. `--no-update` disables that check for the current run.
 
+### App updates
+
+Herlink checks GitHub Releases for its own newer version without blocking startup. The result
+is cached for a day in `~/.local/state/herlink/update-check.json`
+(`%LOCALAPPDATA%\herlink\state\update-check.json` on Windows), and the check is skipped when
+`--no-update` is set, when the connection is offline, or when `wifiOnly` is active and the
+link is cellular. A newer normal release (`vX.Y.Z`, never a prerelease) adds one short notice
+on the home screen. Nothing is installed automatically.
+
+`/update` in the palette, or `herlink update` from the shell, shows the exact command for how
+this copy was installed:
+
+| Install method | Command |
+| --- | --- |
+| git checkout | `git pull --ff-only && npm install && npm run build` |
+| global npm | `npm i -g herlink@<version>` |
+| unrecognised | the npm command, with a warning to check it first |
+
+The command is printed for you to run; `herlink update --apply` runs the same steps in the
+foreground for a recognised install. It never uses a shell and never runs an unrecognised
+install. Restart herlink afterwards.
+
 ### Downloader
 
 | Flag | Description |
@@ -518,7 +540,7 @@ because yt-dlp aborts a partial download driven by an external downloader.
 | Flag | Default | Description |
 | --- | --- | --- |
 | `--continue` / `--no-continue` | continue | Resume a partial download |
-| `--no-update` | off | Skip the bundled-engine update and yt-dlp's stale-binary warning |
+| `--no-update` | off | Skip the bundled-engine update, yt-dlp's stale-binary warning, and the herlink update check |
 | `--download-archive <path>` | — | Skip entries already fetched. Default `~/.herlink/archive.txt` (Linux/Termux) or `%LOCALAPPDATA%\herlink\archive.txt` (Windows) |
 | `--break-on-existing` | off | With `--download-archive`, stop when a file already exists |
 

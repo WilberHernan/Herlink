@@ -9,9 +9,11 @@ import {useTheme} from '../theme.js'
  * one blank line above and below. The air is not decoration — with the rows
  * touching the input row and the footer, the list read as part of the URL line
  * instead of as a menu. The slot is reserved even while the menu is closed, so
- * opening it never moves the input.
+ * opening it never moves the input. A registry entry past the slice would be
+ * invisible, so the palette test fails instead of hiding one; /update made the
+ * seventh row.
  */
-export const COMMAND_ROWS = 6
+export const COMMAND_ROWS = 7
 export const COMMAND_SLOT_ROWS = COMMAND_ROWS + 2
 
 /** Two-cell marker, then the name in a fixed column so descriptions align.

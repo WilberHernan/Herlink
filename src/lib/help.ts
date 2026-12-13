@@ -38,6 +38,7 @@ function SpanishHelp(categories: string, paths: HelpPaths): string {
     $ herlink engine update [--channel stable|nightly|master]
     $ herlink backup export <archivo>
     $ herlink backup restore <archivo> [--apply]
+    $ herlink update [--apply]
 
   Ejemplos
     $ herlink https://youtu.be/dQw4w9WgXcQ
@@ -63,7 +64,7 @@ function SpanishHelp(categories: string, paths: HelpPaths): string {
     --subs [idiomas]  descarga subtítulos (--subs=es,en; vacío = todos)
     --embed-metadata  incrusta título, miniatura y metadatos (requiere ffmpeg)
     --no-embed-metadata  no incrustar metadata ni carátula (activo por defecto)
-    --no-update       no auto-actualizar yt-dlp en esta ejecución
+    --no-update       no auto-actualizar yt-dlp ni herlink en esta ejecución
     --retries <n>     reintentos de descarga (def. 10)
     --fragment-retries <n>  reintentos de fragmentos (def. 10)
     --retry-sleep <val>     espera entre reintentos (def. 1, ej. fragment:exp=1:20)
@@ -141,6 +142,7 @@ function EnglishHelp(categories: string, paths: HelpPaths): string {
     $ herlink engine update [--channel stable|nightly|master]
     $ herlink backup export <file>
     $ herlink backup restore <file> [--apply]
+    $ herlink update [--apply]
 
   Examples
     $ herlink https://youtu.be/dQw4w9WgXcQ
@@ -166,7 +168,7 @@ function EnglishHelp(categories: string, paths: HelpPaths): string {
     --subs [languages]  download subtitles (--subs=es,en; empty = all)
     --embed-metadata  embed title, thumbnail and metadata (requires ffmpeg)
     --no-embed-metadata  do not embed metadata or cover art (on by default)
-    --no-update       do not auto-update yt-dlp for this run
+    --no-update       do not auto-update yt-dlp or herlink for this run
     --retries <n>     download retries (def. 10)
     --fragment-retries <n>  fragment retries (def. 10)
     --retry-sleep <val>     wait between retries (def. 1, e.g. fragment:exp=1:20)
