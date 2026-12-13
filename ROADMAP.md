@@ -38,9 +38,9 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 | **2** | **Speed and engine** | Cut latency and make the yt-dlp binary a managed dependency | **closed** |
 | **3** | **Capabilities** | Search, storage safety, cookie identity, cut, metadata | **closed** |
 | **4** | **Product** | Docs, layout matrix, backup, first run | **closed** (4.1–4.5 closed by maintainer decisions) |
-| 5 | Hardening | Diagnostics, security review, cross-platform, performance | active (5.1–5.4 closed; 5.5 planned, unblocked) |
+| 5 | Hardening | Diagnostics, security review, cross-platform, performance | active (5.1–5.4 closed; 5.5 delivered, ready to close) |
 
-**Current status (2026-12-12):** Phases 1–4 and 5.1–5.4 are done/closed with merged evidence on `main`. v0.4.0 is released (GitHub Release `v0.4.0`, source of truth = GitHub releases/tags). **5.5 App update check + `/update`** is now unblocked/planned (next).
+**Current status (2026-12-13):** Phases 1–4 and 5.1–5.4 are done/closed with merged evidence on `main`. v0.4.0 is released (GitHub Release `v0.4.0`, source of truth = GitHub releases/tags). **5.5 App update check + `/update`** is delivered in PR #39 and ready for the maintainer to close.
 
 The order is deliberate. Phase 1 makes every later phase cheaper: a red test blocks the
 branch, a hardcoded string cannot ship, and a killed process no longer loses the queue. It
@@ -1001,6 +1001,15 @@ separately and used CI for the full command.
   `npm run build` (bundle budget pass), `npm run docs:check` pass. Full local `npm run verify` remains
   environment-flaky; CI is authoritative. Route: inline/small PR.
 - **5.5 App update check and `/update`.** When a new herlink version is released, detect it without blocking startup (respect offline/Wi-Fi-only/no-update policy and cache the check), show a clear non-intrusive notice, and offer a `/update` slash command (and a CLI equivalent) that updates in place when the install method allows it. Never require visiting the repository manually; when auto-update is not possible (package-manager-owned install), show the exact safe command instead. **Unblocked / planned (2026-12-12):** v0.4.0 is the first normal GitHub Release (`v0.4.0`, release workflow + changelog notes) and the version source of truth is GitHub Releases/tags `vX.Y.Z` (npm remains an optional distribution channel). 5.5 should check GitHub `releases/latest` (cached, non-blocking), compare against the running version, and use an install-method-aware update path (source/git checkout: `git pull --ff-only && npm install && npm run build`; npm global, if/when published: `npm i -g herlink@<version>`); never run destructive auto-updates.
+  **Status:** delivered in PR #39 (`ba0c63d`, CI run 49174880256 green: Ubuntu+Windows, Node 22/24/26);
+  ready to close, pending the maintainer's decision. `src/lib/app-update.ts` checks GitHub
+  `releases/latest` in the background (5 s timeout, 24 h cache at `~/.local/state/herlink/update-check.json`,
+  `%LOCALAPPDATA%\herlink\state\update-check.json` on Windows), skips on `--no-update`, saved `wifiOnly`
+  and offline, ignores prereleases, and shows one non-intrusive line when a newer `vX.Y.Z` exists.
+  `/update` and `herlink update` print the install-method-aware command (git checkout or npm global);
+  `herlink update --apply` runs those explicit steps with `spawn`, never a shell, and an unrecognised
+  install is only described. Help and README updated; the palette slot grew from 6 to 7 rows and the
+  home screen was verified at 40x24 and 60x24 in tmux. Route: inline/small PR.
 
 ---
 
