@@ -21,6 +21,8 @@ Verbatim scope from ROADMAP: "When a new herlink version is released, detect it 
 
 Evidence: typecheck clean; build 231 KB (budget 234 KB); docs:check pass; layout:test 10/10; app/commands/app-update/update-cli/help suites 36/36. Full local `npm test` hits the known runner-isolation + ytdlp B1 flakes; the same files pass in isolation. CI is authoritative.
 
+CI round 1 (PR #39) failed on Ubuntu only: the palette test caught the seventh command (`es: 7 commands, only 6 rows`). `COMMAND_ROWS` moved 6 → 7 (`COMMAND_SLOT_ROWS` 9); the home screen still fits at 40x24 and 60x24 in a real tmux pane. Windows jobs were green.
+
 ## Log
 
 - L1: "Bueno listo dale ...  sigue. todo con buenas prácticas . ya sabes todo un autodidacta" (2026-12-13).
