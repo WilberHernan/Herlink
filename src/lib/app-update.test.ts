@@ -1,0 +1,236 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import {
+  APP_UPDATE_TTL_MS,
+  canAutoUpdate,
+  checkAppUpdate,
+  detectInstallMethod,
+  isNewerVersion,
+  loadUpdateCache,
+  parseUpdateCache,
+  parseVersion,
+  saveUpdateCache,
+  updateCommand,
+  updateSteps,
+  type FetchLike,
+} from './app-update.js'
+
+const NOW = Date.parse('2026-12-13T12:00:00.000Z')
+
+function response(body: unknown, ok = true, status = 200): Awaited<ReturnType<FetchLike>> {
+  return {ok, status, json: async () => body}
+}
+
+async function withTempDir(run: (dir: string) => Promise<void>): Promise<void> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'herlink-app-update-'))
+  try {
+    await run(dir)
+  } finally {
+    await fs.rm(dir, {recursive: true, force: true})
+  }
+}
+
+test('parseVersion accepts vX.Y.Z only; isNewerVersion never guesses', () => {
+  assert.deepEqual(parseVersion('v0.4.0'), {major: 0, minor: 4, patch: 0})
+  assert.deepEqual(parseVersion('1.12.3'), {major: 1, minor: 12, patch: 3})
+  assert.equal(parseVersion('v0.4.0-beta.1'), undefined)
+  assert.equal(parseVersion('0.4'), undefined)
+  assert.equal(parseVersion('release'), undefined)
+  assert.equal(isNewerVersion('0.4.1', '0.4.0'), true)
+  assert.equal(isNewerVersion('0.5.0', '0.4.9'), true)
+  assert.equal(isNewerVersion('1.0.0', '0.9.9'), true)
+  assert.equal(isNewerVersion('0.4.0', '0.4.0'), false)
+  assert.equal(isNewerVersion('0.3.9', '0.4.0'), false)
+  assert.equal(isNewerVersion('nope', '0.4.0'), false)
+})
+
+test('parseUpdateCache rejects malformed documents without throwing', () => {
+  assert.equal(parseUpdateCache(null), undefined)
+  assert.equal(parseUpdateCache({schemaVersion: 2, checkedAt: new Date(NOW).toISOString(), kind: 'none'}), undefined)
+  assert.equal(parseUpdateCache({schemaVersion: 1, checkedAt: 'not-a-date', kind: 'none'}), undefined)
+  assert.equal(parseUpdateCache({schemaVersion: 1, checkedAt: new Date(NOW).toISOString(), kind: 'other'}), undefined)
+})
+
+test('a fresh cache answers without network and a clean cache file is private', async () => {
+  await withTempDir(async dir => {
+    const file = path.join(dir, 'update-check.json')
+    const release = {tag: 'v0.5.0', version: '0.5.0', url: 'https://github.com/WilberHernan/Herlink/releases/tag/v0.5.0'}
+    await saveUpdateCache({schemaVersion: 1, checkedAt: new Date(NOW).toISOString(), kind: 'release', release}, file)
+    const loaded = await loadUpdateCache(file)
+    assert.deepEqual(loaded, {schemaVersion: 1, checkedAt: new Date(NOW).toISOString(), kind: 'release', release})
+    assert.equal((await fs.stat(file)).mode & 0o777, 0o600)
+
+    const fetched = await checkAppUpdate({
+      currentVersion: '0.4.0',
+      cachePath: file,
+      nowMs: () => NOW,
+      connection: 'wifi' as const,
+      online: true,
+      fetchImpl: () => {
+        throw new Error('must not fetch')
+      },
+    })
+    assert.deepEqual(fetched, {kind: 'available', release})
+  })
+})
+
+test('an expired cache is refreshed', async () => {
+  await withTempDir(async dir => {
+    const file = path.join(dir, 'update-check.json')
+    await saveUpdateCache({schemaVersion: 1, checkedAt: new Date(NOW - APP_UPDATE_TTL_MS - 1).toISOString(), kind: 'none'}, file)
+    let calls = 0
+    const result = await checkAppUpdate({
+      currentVersion: '0.4.0',
+      cachePath: file,
+      nowMs: () => NOW,
+      connection: 'wifi' as const,
+      online: true,
+      fetchImpl: async () => {
+        calls++
+        return response({tag_name: 'v0.4.0', prerelease: false, draft: false, html_url: 'https://example.com/r'})
+      },
+    })
+    assert.equal(calls, 1)
+    assert.deepEqual(result, {kind: 'current'})
+  })
+})
+
+test('no-update skips before any disk or network work', async () => {
+  const result = await checkAppUpdate({
+    currentVersion: '0.4.0',
+    noUpdate: true,
+    loadCache: () => {
+      throw new Error('must not load')
+    },
+  })
+  assert.deepEqual(result, {kind: 'skipped', reason: 'no-update'})
+})
+
+test('offline and wifi-only are skipped and never cached, so the next run retries', async () => {
+  await withTempDir(async dir => {
+    const file = path.join(dir, 'update-check.json')
+    const saved: unknown[] = []
+    const save = async (cache: unknown) => {
+      saved.push(cache)
+    }
+    const offline = await checkAppUpdate({
+      currentVersion: '0.4.0',
+      cachePath: file,
+      connection: 'wifi' as const,
+      online: false,
+      saveCache: save,
+    })
+    const wifiOnly = await checkAppUpdate({
+      currentVersion: '0.4.0',
+      cachePath: file,
+      wifiOnly: true,
+      connection: 'cellular',
+      online: true,
+      saveCache: save,
+    })
+    assert.deepEqual(offline, {kind: 'skipped', reason: 'offline'})
+    assert.deepEqual(wifiOnly, {kind: 'skipped', reason: 'wifi-only'})
+    assert.equal(saved.length, 0)
+    assert.equal(await loadUpdateCache(file), undefined)
+  })
+})
+
+test('a newer normal release is reported with its tag and url', async () => {
+  await withTempDir(async dir => {
+    const url = 'https://github.com/WilberHernan/Herlink/releases/tag/v0.5.0'
+    const result = await checkAppUpdate({
+      currentVersion: '0.4.0',
+      cachePath: path.join(dir, 'update-check.json'),
+      nowMs: () => NOW,
+      connection: 'ethernet' as const,
+      online: true,
+      fetchImpl: async () => response({tag_name: 'v0.5.0', prerelease: false, draft: false, html_url: url}),
+    })
+    assert.deepEqual(result, {kind: 'available', release: {tag: 'v0.5.0', version: '0.5.0', url}})
+  })
+})
+
+test('prereleases and unparsable tags are not candidates', async () => {
+  await withTempDir(async dir => {
+    const file = path.join(dir, 'update-check.json')
+    const base = {
+      currentVersion: '0.4.0',
+      cachePath: file,
+      nowMs: () => NOW,
+      connection: 'wifi' as const,
+      online: true,
+    }
+    assert.deepEqual(
+      await checkAppUpdate({
+        ...base,
+        fetchImpl: async () => response({tag_name: 'v0.5.0-rc.1', prerelease: true, html_url: 'https://example.com'}),
+      }),
+      {kind: 'current'},
+    )
+    assert.deepEqual(
+      await checkAppUpdate({
+        ...base,
+        fetchImpl: async () => response({tag_name: 'nightly', prerelease: false}),
+      }),
+      {kind: 'current'},
+    )
+    assert.equal((await loadUpdateCache(file))?.kind, 'none')
+  })
+})
+
+test('a failed check is cached and never breaks the caller', async () => {
+  await withTempDir(async dir => {
+    const file = path.join(dir, 'update-check.json')
+    const base = {
+      currentVersion: '0.4.0',
+      cachePath: file,
+      nowMs: () => NOW,
+      connection: 'wifi' as const,
+      online: true,
+    }
+    let calls = 0
+    const fetchImpl: FetchLike = async () => {
+      calls++
+      return response({message: 'Not Found'}, false, 404)
+    }
+    assert.deepEqual(await checkAppUpdate({...base, fetchImpl}), {kind: 'skipped', reason: 'failed'})
+    assert.deepEqual(await checkAppUpdate({...base, fetchImpl}), {kind: 'skipped', reason: 'failed'})
+    assert.equal(calls, 1, 'a cached failure is not retried inside the TTL')
+    assert.equal((await loadUpdateCache(file))?.kind, 'failed')
+  })
+})
+
+test('install method is detected from the checkout or the global npm path', async () => {
+  await withTempDir(async dir => {
+    assert.equal(detectInstallMethod(dir, '/usr/bin/herlink'), 'unknown')
+    await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify({name: 'other'}))
+    await fs.mkdir(path.join(dir, '.git'))
+    assert.equal(detectInstallMethod(dir, '/usr/bin/herlink'), 'unknown')
+    await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify({name: 'herlink'}))
+    assert.equal(detectInstallMethod(dir, '/usr/bin/herlink'), 'git')
+    assert.equal(
+      detectInstallMethod('/not-a-checkout', '/usr/lib/node_modules/herlink/dist/cli.js'),
+      'npm-global',
+    )
+  })
+})
+
+test('the update plan is explicit and never uses a shell in --apply', () => {
+  assert.equal(updateCommand('git', '0.5.0'), 'git pull --ff-only && npm install && npm run build')
+  assert.equal(updateCommand('npm-global', '0.5.0'), 'npm i -g herlink@0.5.0')
+  assert.equal(updateCommand('unknown', '0.5.0'), 'npm i -g herlink@0.5.0')
+  assert.deepEqual(updateSteps('git', '0.5.0'), [
+    {command: 'git', args: ['pull', '--ff-only']},
+    {command: 'npm', args: ['install']},
+    {command: 'npm', args: ['run', 'build']},
+  ])
+  assert.deepEqual(updateSteps('npm-global', '0.5.0'), [
+    {command: 'npm', args: ['i', '-g', 'herlink@0.5.0']},
+  ])
+  assert.equal(canAutoUpdate('git'), true)
+  assert.equal(canAutoUpdate('npm-global'), true)
+  assert.equal(canAutoUpdate('unknown'), false)
+})

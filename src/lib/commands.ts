@@ -15,6 +15,12 @@ export type Command = {
    */
   menu?: 'theme' | 'language'
   /**
+   * An action runs in place instead of opening a screen or a chooser. `/update`
+   * prints the exact, install-method-aware command instead of changing code
+   * behind the user's back.
+   */
+  action?: 'update'
+  /**
    * Tokens other than the visible label that still match. `/historial` keeps
    * working after switching to English (and `/history` before switching), so a
    * muscle-memory command never dead-ends on a language change.
@@ -64,6 +70,13 @@ export function commands(locale: Locale = getActiveLocale()): readonly Command[]
     menu: 'language',
     aliases: [locale === 'en' ? '/idioma' : '/language'],
   }
+  const update: Command = {
+    name: '/update',
+    label: label('cmd.update'),
+    description: label('cmd.updateDescription'),
+    action: 'update',
+    aliases: ['/actualizar'],
+  }
   const about: Command = {
     name: locale === 'en' ? '/about' : '/acerca',
     label: label('cmd.about'),
@@ -71,7 +84,7 @@ export function commands(locale: Locale = getActiveLocale()): readonly Command[]
     screen: 'about',
     aliases: [locale === 'en' ? '/acerca' : '/about'],
   }
-  return [history, files, background, theme, language, about]
+  return [history, files, background, theme, language, update, about]
 }
 
 /** Spanish registry, kept as the default export shape tests and callers know. */

@@ -1,0 +1,27 @@
+# Phase 5.5 — App update check and `/update`
+
+Branch: `feat/app-update-check` from `main` (`6de01ef`). Delivery: small verified PRs, squash-merged. Runner: `node node_modules/tsx/dist/cli.mjs --test "src/**/*.test.ts"`.
+
+## Specs
+
+- S1 — Check the latest herlink release from GitHub `releases/latest` without blocking startup. Cache the result with a TTL; a fresh cache answers without network.
+- S2 — Respect policy: `--no-update`, saved `wifiOnly`, and offline state skip the network check. A failure is silent at startup and never breaks the TUI.
+- S3 — Compare `tag_name` `vX.Y.Z` against the running `VERSION`; prereleases and unparsable tags are ignored. Show a clear, non-intrusive one-line notice when a newer normal release exists.
+- S4 — Add `/update` to the palette (both locales, aliases for muscle memory) and a `herlink update` CLI equivalent. Never auto-run anything on startup.
+- S5 — Install-method-aware guidance: git checkout → `git pull --ff-only && npm install && npm run build`; npm global → `npm i -g herlink@<version>`; unknown → the same npm command with an explicit "verify your install" note. `herlink update --apply` runs the safe steps only for a detected method; no shell, no destructive flags.
+- S6 — Update `--help` and `README.md`; add tests for pure rules, cache, fetch, command routing, and CLI output. Verify `npm run typecheck`, `npm run build`, targeted tests, `npm run docs:check`.
+
+Verbatim scope from ROADMAP: "When a new herlink version is released, detect it without blocking startup (respect offline/Wi-Fi-only/no-update policy and cache the check), show a clear non-intrusive notice, and offer a `/update` slash command (and a CLI equivalent) that updates in place when the install method allows it. Never require visiting the repository manually; when auto-update is not possible (package-manager-owned install), show the exact safe command instead."
+
+## Tasks
+
+- T1 (S1-S3, inline): `src/lib/app-update.ts` — version compare, cache, non-blocking check, install-method detection, safe command plan; tests. DONE (11 tests green).
+- T2 (S4, inline): `/update` palette command + App notice + CLI routing; tests. DONE.
+- T3 (S5-S6, inline): `herlink update` CLI with `--apply`, help/README, full targeted gates; PR + CI + squash merge. IN PROGRESS.
+
+Evidence: typecheck clean; build 231 KB (budget 234 KB); docs:check pass; layout:test 10/10; app/commands/app-update/update-cli/help suites 36/36. Full local `npm test` hits the known runner-isolation + ytdlp B1 flakes; the same files pass in isolation. CI is authoritative.
+
+## Log
+
+- L1: "Bueno listo dale ...  sigue. todo con buenas prácticas . ya sabes todo un autodidacta" (2026-12-13).
+- Route: inline. Engram mirror pending (server degraded with HTTP errors on 2026-12-13); local file is authoritative.
