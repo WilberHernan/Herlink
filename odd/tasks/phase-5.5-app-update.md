@@ -24,10 +24,11 @@ Evidence: typecheck clean; build 231 KB (budget 234 KB); docs:check pass; layout
 
 CI round 1 (PR #39) failed on Ubuntu only: the palette test caught the seventh command (`es: 7 commands, only 6 rows`). `COMMAND_ROWS` moved 6 → 7 (`COMMAND_SLOT_ROWS` 9); the home screen still fits at 40x24 and 60x24 in a real tmux pane. Windows jobs were green. CI round 2 green on all six jobs (run 49174880256); squash-merged as `ba0c63d` on 2026-12-13.
 
-Post-merge check against the live API: the repository is private, so unauthenticated `releases/latest` answers 404 even though the release exists. That is now "no public release" (`kind: none`), not a failed check: the notice stays silent and `herlink update` reports the running copy as current. README states the visibility requirement. Real run: `node dist/cli.js update` → "Herlink ya está en la última versión (0.4.0)", exit 0, cache `kind: none`. PR #41 merged as `c70aa61` (CI run 49184364929 green: Ubuntu+Windows, Node 22/24/26). The feature is correct but inert for installed copies until the repository is public or the update channel moves to npm; that is a distribution decision, not a code defect.
+Post-merge check against the live API: the repository is private, so unauthenticated `releases/latest` answers 404 even though the release exists. That is now "no public release" (`kind: none`), not a failed check: the notice stays silent and `herlink update` reports the running copy as current. README states the visibility requirement. Real run: `node dist/cli.js update` → "Herlink ya está en la última versión (0.4.0)", exit 0, cache `kind: none`. PR #41 merged as `c70aa61` (CI run 49184364929 green: Ubuntu+Windows, Node 22/24/26). The repository became public on 2026-12-14 (the empty `AndroidStudioLab` branch was deleted first); unauthenticated `releases/latest` now returns 200 with `v0.4.0`, and `herlink update` caches `kind: release` and reports the running copy as current. A real notice appears once a newer release is published.
 
 ## Log
 
 - L1: "Bueno listo dale ...  sigue. todo con buenas prácticas . ya sabes todo un autodidacta" (2026-12-13).
 - Route: inline. Engram mirror saved as observation #139 (topic `odd/phase-5.5-app-update/tasks`); local file is authoritative.
 - 2026-12-14: the phase is delivered end to end and waiting on the maintainer's closure decision.
+- 2026-12-14: the maintainer made the repository public; `AndroidStudioLab` (0 commits) was deleted first. Verified unauthenticated `releases/latest` 200 with `v0.4.0`, and `herlink update` cache `kind: release`.
