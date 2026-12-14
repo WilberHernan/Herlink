@@ -490,6 +490,10 @@ is cached for a day in `~/.local/state/herlink/update-check.json`
 link is cellular. A newer normal release (`vX.Y.Z`, never a prerelease) adds one short notice
 on the home screen. Nothing is installed automatically.
 
+The repository has to be publicly visible for the check to see its releases: GitHub answers
+404 for a private one, and herlink treats that as "no public release" rather than an error.
+In that case the notice stays silent and `herlink update` reports the running copy as current.
+
 `/update` in the palette, or `herlink update` from the shell, shows the exact command for how
 this copy was installed:
 

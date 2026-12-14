@@ -23,6 +23,8 @@ Evidence: typecheck clean; build 231 KB (budget 234 KB); docs:check pass; layout
 
 CI round 1 (PR #39) failed on Ubuntu only: the palette test caught the seventh command (`es: 7 commands, only 6 rows`). `COMMAND_ROWS` moved 6 → 7 (`COMMAND_SLOT_ROWS` 9); the home screen still fits at 40x24 and 60x24 in a real tmux pane. Windows jobs were green. CI round 2 green on all six jobs (run 49174880256); squash-merged as `ba0c63d` on 2026-12-13.
 
+Post-merge check against the live API: the repository is private, so unauthenticated `releases/latest` answers 404 even though the release exists. That is now "no public release" (`kind: none`), not a failed check: the notice stays silent and `herlink update` reports the running copy as current. README states the visibility requirement. Real run: `node dist/cli.js update` → "Herlink ya está en la última versión (0.4.0)", exit 0, cache `kind: none`.
+
 ## Log
 
 - L1: "Bueno listo dale ...  sigue. todo con buenas prácticas . ya sabes todo un autodidacta" (2026-12-13).
