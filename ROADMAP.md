@@ -419,6 +419,10 @@ it.
 - Evidence: `npm run verify` — 558 tests pass, typecheck clean, build 152.77 KB. `release:check`
   passes untagged and with `v0.3.1`; `--tag=v0.3.0` exits 1 with the mismatch. The temporary tag
   used for the check was deleted locally and never pushed.
+- 2026-12-14: the release policy moved into `docs/releasing.md` (when a release is worth cutting,
+  the Semantic Versioning mapping, the first-person note style and the publish sequence), with the
+  binding rules in `AGENTS.md`. Releases are batched for user-visible work; the version bump,
+  the tag and the publish stay with the maintainer.
 
 **Files:** `CHANGELOG.md` (new), `scripts/release-check.ts` (new), `src/lib/release.ts` (new),
 `src/lib/release.test.ts` (new), `package.json`, `README.md`.
@@ -1030,3 +1034,6 @@ separately and used CI for the full command.
 | 2026-11-07 | Failed history keeps one row per URL, not per format | Two rows for one link make "retry all" download it twice; the newest attempt replaces the row |
 | 2026-11-03 | Drop Node 18 and 20; require >=22 | Both lines are end-of-life; testing them would be a false promise |
 | 2026-11-03 | One download is one file | A loose sidecar is cleanup the user never asked for |
+| 2026-12-14 | Releases are batched and cut only for user-visible work, never per merge | A tag on every pull request teaches users to ignore the update notice; the notice is only as useful as the notes are honest |
+| 2026-12-14 | The changelog entry is the GitHub Release body, written in the first person | One text to maintain, and the `Release` workflow extracts it, so the notes and the changelog cannot drift |
+| 2026-12-14 | The version bump, tag and publish stay with the maintainer | A release is a product statement; the maintainer decides the version, the moment and the tag |

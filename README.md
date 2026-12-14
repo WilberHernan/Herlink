@@ -28,6 +28,7 @@ actually went wrong.
 - [Guide](docs/guide.md)
 - [FAQ](docs/faq.md)
 - [Configuration reference](docs/configuration.md)
+- [Release guide](docs/releasing.md)
 - [Quick start](#quick-start)
 - [Usage](#usage)
 - [Flags](#flags)
@@ -690,19 +691,25 @@ Two conventions worth knowing before you touch anything:
 
 ## Releasing
 
-A release is one sequence, and every step reads the same version:
+A release is cut when merged, verified, user-visible work is worth announcing — not on
+every merge. Documentation, tests, CI and refactors ride along with the next real release.
+The full policy, the note style and the checklists live in
+[the release guide](docs/releasing.md).
 
-1. Bump `version` in `package.json` and `package-lock.json`, and add its `CHANGELOG.md` entry at the top.
+The sequence reads one version from end to end:
+
+1. Bump `version` in `package.json` and `package-lock.json`, and add the versioned
+   `CHANGELOG.md` entry at the top.
 2. Run `npm run verify` and `npm run release:check`.
-3. Commit the release, open a PR, and merge to `main` with CI green.
+3. Commit, open a pull request, and squash-merge to `main` with CI green.
 4. Tag the merged commit `vX.Y.Z` and push the tag.
-5. The `Release` workflow verifies the tag, runs the gates, and creates the GitHub Release from the changelog entry.
+5. The `Release` workflow verifies the tag, runs the gates, and creates the GitHub
+   Release from that changelog entry.
 
-`npm run release:check` fails when `package.json`, the top changelog entry and a tag at `HEAD`
-disagree, or when the top entry has no user-facing line. It is a release gate, not part of
-`npm test`. The `v` in the tag is the git convention, not part of the semantic version. npm
-publishing is optional and separate (`npm publish` runs `release:check` and `verify` via
-`prepublishOnly` when used).
+`npm run release:check` fails when `package.json`, the top changelog entry and a tag at
+`HEAD` disagree, or when the entry has no user-facing line. It is a release gate, not part
+of `npm test`. The `v` in the tag is the git convention, not part of the semantic version.
+npm publishing is optional and separate (`prepublishOnly` runs the same gates when used).
 
 ---
 
