@@ -189,6 +189,30 @@ Good:
 - `docs: update the storage notes`
 - `feat: check free space before a download starts`
 
+## Releases
+
+The full policy and the note style live in `docs/releasing.md`. These are the rules that
+bind this checkout.
+
+- A release is a dated, versioned, user-facing statement, not a merge event. Do not bump
+  the version or tag because a pull request merged, because the update notice is quiet,
+  or because a phase closed. The maintainer decides when a release ships.
+- Cut a release only when merged, verified, user-visible work accumulated: a new
+  capability, a fix users feel, a security or data-safety fix, or a compatibility break.
+  Documentation, tests, CI, refactors, dependency bumps and formatting ride along with
+  the next real release; on their own they are not a release.
+- Batch. One coherent release explains several related changes; do not tag each pull
+  request, and do not hoard a user-facing fix behind an unfinished feature.
+- The version follows Semantic Versioning: breaking (MAJOR, or MINOR while `0.x`), new
+  capability (MINOR), user-visible fix (PATCH). The tag is `vX.Y.Z`; the version is
+  `X.Y.Z`.
+- The `CHANGELOG.md` entry is the GitHub Release body. Write it in the first person, for
+  the user, under Keep a Changelog headings. It names the visible command, flag or
+  message, never a commit, file or test count. No `[Unreleased]` section at the top.
+- Never bump `version`, tag or publish on your own. The maintainer decides the version,
+  the moment and the tag.
+- Never move, delete or re-point a published tag; fix forward with the next patch.
+
 ## Memory (Engram)
 
 - Search before work that may already exist: `mem_search`, `mem_context`.
