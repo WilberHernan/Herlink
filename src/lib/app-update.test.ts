@@ -194,12 +194,34 @@ test('a failed check is cached and never breaks the caller', async () => {
     let calls = 0
     const fetchImpl: FetchLike = async () => {
       calls++
-      return response({message: 'Not Found'}, false, 404)
+      return response({message: 'boom'}, false, 503)
     }
     assert.deepEqual(await checkAppUpdate({...base, fetchImpl}), {kind: 'skipped', reason: 'failed'})
     assert.deepEqual(await checkAppUpdate({...base, fetchImpl}), {kind: 'skipped', reason: 'failed'})
     assert.equal(calls, 1, 'a cached failure is not retried inside the TTL')
     assert.equal((await loadUpdateCache(file))?.kind, 'failed')
+  })
+})
+
+test('a 404 means no public release, not a failed check', async () => {
+  await withTempDir(async dir => {
+    const file = path.join(dir, 'update-check.json')
+    let calls = 0
+    const fetchImpl: FetchLike = async () => {
+      calls++
+      return response({message: 'Not Found'}, false, 404)
+    }
+    const base = {
+      currentVersion: '0.4.0',
+      cachePath: file,
+      nowMs: () => NOW,
+      connection: 'wifi' as const,
+      online: true,
+    }
+    assert.deepEqual(await checkAppUpdate({...base, fetchImpl}), {kind: 'current'})
+    assert.deepEqual(await checkAppUpdate({...base, fetchImpl}), {kind: 'current'})
+    assert.equal(calls, 1, 'the empty answer is cached like any other check')
+    assert.equal((await loadUpdateCache(file))?.kind, 'none')
   })
 })
 

@@ -122,12 +122,15 @@ export type FetchLike = (
  * The latest normal release. A draft, prerelease or unparsable tag is not a
  * candidate: herlink only checks the channel the maintainer publishes as a
  * stable release. A failed request throws so the caller can cache the failure.
+ * A 404 is not a failure: GitHub answers it when there is no publicly visible
+ * release (or the repository is private), and there is then nothing to compare.
  */
 export async function fetchLatestRelease(fetchImpl: FetchLike = fetch): Promise<LatestRelease | undefined> {
   const response = await fetchImpl(LATEST_RELEASE_URL, {
     headers: {'User-Agent': USER_AGENT, Accept: 'application/vnd.github+json'},
     signal: AbortSignal.timeout(RELEASE_TIMEOUT_MS),
   })
+  if (response.status === 404) return undefined
   if (!response.ok) throw new Error(`releases/latest returned ${response.status}`)
   const body = await response.json()
   if (body === null || typeof body !== 'object' || Array.isArray(body)) return undefined
