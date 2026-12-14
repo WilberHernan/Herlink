@@ -40,7 +40,7 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 | **4** | **Product** | Docs, layout matrix, backup, first run | **closed** (4.1–4.5 closed by maintainer decisions) |
 | 5 | Hardening | Diagnostics, security review, cross-platform, performance | active (5.1–5.4 closed; 5.5 delivered, ready to close) |
 
-**Current status (2026-12-13):** Phases 1–4 and 5.1–5.4 are done/closed with merged evidence on `main`. v0.4.0 is released (GitHub Release `v0.4.0`, source of truth = GitHub releases/tags). **5.5 App update check + `/update`** is delivered in PR #39 and ready for the maintainer to close.
+**Current status (2026-12-14):** Phases 1–4 and 5.1–5.4 are done/closed with merged evidence on `main`. v0.4.0 is released (GitHub Release `v0.4.0`, source of truth = GitHub releases/tags). **5.5 App update check + `/update`** is delivered in PR #39 and PR #41 and ready for the maintainer to close; the notice stays inert while the repository is private (see 5.5).
 
 The order is deliberate. Phase 1 makes every later phase cheaper: a red test blocks the
 branch, a hardcoded string cannot ship, and a killed process no longer loses the queue. It
@@ -1010,6 +1010,11 @@ separately and used CI for the full command.
   `herlink update --apply` runs those explicit steps with `spawn`, never a shell, and an unrecognised
   install is only described. Help and README updated; the palette slot grew from 6 to 7 rows and the
   home screen was verified at 40x24 and 60x24 in tmux. Route: inline/small PR.
+  PR #41 (`c70aa61`) treats a 404 from `releases/latest` as "no public release" rather than a
+  failed check, because GitHub answers 404 to an unauthenticated request when the repository is
+  private. The notice therefore stays silent and `herlink update` reports the running copy as
+  current against this repository as it stands; real update notices need a publicly visible
+  repository or an npm-published channel. That is a distribution decision, not a code defect.
 
 ---
 
