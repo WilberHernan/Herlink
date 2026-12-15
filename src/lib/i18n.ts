@@ -172,6 +172,8 @@ const es = {
   'hint.history': 'historial',
   'hint.repo': 'repositorio',
   'hint.retry': 'reintentar',
+  'hint.recheck': 'reverificar',
+  'hint.release': 'novedades',
 
   // ── slash palette ─────────────────────────────────────────────────────────
   'cmd.history': 'historial',
@@ -193,13 +195,18 @@ const es = {
   'cmd.updateDescription': 'buscar una versión nueva de herlink',
 
   // ── app updates (5.5) ────────────────────────────────────────────────────
-  'update.notice': 'Herlink {version} disponible — /update para ver el comando',
+  'update.notice': 'Herlink {version} disponible — /update para actualizar',
+  'update.title': 'Actualizaciones',
+  'update.checking': 'Buscando la última versión…',
+  'update.currentVersion': 'Versión actual: {version}',
   'update.command': 'Actualizá con: {command}',
   'update.commandUnknown': 'Instalación no reconocida — revisá el comando: {command}',
-  'update.checkHint': 'Verificá con: herlink update',
   'update.available': 'Herlink {version} está disponible.',
   'update.current': 'Herlink ya está en la última versión ({version}).',
   'update.method': 'Método de instalación: {method}',
+  'update.releaseLink': 'Novedades: {url}',
+  'update.restart': 'Después de actualizar, reiniciá herlink.',
+  'update.openFailed': 'No se pudo abrir el enlace: {reason}',
   'update.method.git': 'checkout de git',
   'update.method.npmGlobal': 'npm global',
   'update.method.unknown': 'no reconocido',
@@ -616,6 +623,8 @@ const en: Record<MessageKey, string> = {
   'hint.history': 'history',
   'hint.repo': 'repository',
   'hint.retry': 'retry',
+  'hint.recheck': 'recheck',
+  'hint.release': 'release notes',
 
   'cmd.history': 'history',
   'cmd.historyDescription': 'Previously downloaded URLs',
@@ -635,13 +644,18 @@ const en: Record<MessageKey, string> = {
   'cmd.update': 'update',
   'cmd.updateDescription': 'look for a newer herlink version',
 
-  'update.notice': 'Herlink {version} available — /update shows the command',
+  'update.notice': 'Herlink {version} available — /update to update',
+  'update.title': 'Updates',
+  'update.checking': 'Checking the latest version…',
+  'update.currentVersion': 'Current version: {version}',
   'update.command': 'Update with: {command}',
   'update.commandUnknown': 'Install method unknown — check the command first: {command}',
-  'update.checkHint': 'Check with: herlink update',
   'update.available': 'Herlink {version} is available.',
   'update.current': 'Herlink is already at the latest version ({version}).',
   'update.method': 'Install method: {method}',
+  'update.releaseLink': 'Release notes: {url}',
+  'update.restart': 'After updating, restart herlink.',
+  'update.openFailed': 'Could not open the link: {reason}',
   'update.method.git': 'git checkout',
   'update.method.npmGlobal': 'global npm',
   'update.method.unknown': 'unknown',
@@ -971,7 +985,7 @@ export function localeName(locale: Locale): string {
   return t(locale === 'es' ? 'locale.nameEs' : 'locale.nameEn')
 }
 
-export type HintScreen = 'input' | 'picker' | 'downloads' | 'done' | 'search' | 'history' | 'files' | 'background' | 'about' | 'welcome'
+export type HintScreen = 'input' | 'picker' | 'downloads' | 'done' | 'search' | 'history' | 'files' | 'background' | 'about' | 'update' | 'welcome'
 
 /** Footer shortcut rows, translated. Keys (↵, esc, …) never change. */
 export function hints(locale: Locale = activeLocale): Record<HintScreen, Array<[string, string]>> {
@@ -1017,6 +1031,11 @@ export function hints(locale: Locale = activeLocale): Record<HintScreen, Array<[
       ['^c', t('hint.exit', undefined, locale)],
     ],
     about: [
+      ['esc', t('hint.back', undefined, locale)],
+      ['^c', t('hint.exit', undefined, locale)],
+    ],
+    update: [
+      ['r', t('hint.recheck', undefined, locale)],
       ['esc', t('hint.back', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
     ],

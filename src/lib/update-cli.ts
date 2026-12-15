@@ -11,6 +11,7 @@ import {
 import {loadConfig} from './config.js'
 import {isLocale, setActiveLocale, t, type Locale} from './i18n.js'
 import type {ConnectionKind} from './network.js'
+import {methodLabel} from './update-view.js'
 
 /**
  * `herlink update` — the CLI twin of `/update` (Phase 5.5).
@@ -49,12 +50,6 @@ function usage(): string {
   return t('update.usage')
 }
 
-function methodLabel(method: InstallMethod): string {
-  if (method === 'git') return t('update.method.git')
-  if (method === 'npm-global') return t('update.method.npmGlobal')
-  return t('update.method.unknown')
-}
-
 export async function runUpdateCommand(
   argv: string[],
   locale: Locale,
@@ -86,6 +81,8 @@ export async function runUpdateCommand(
   const result = await checkAppUpdate({
     currentVersion: options.currentVersion,
     wifiOnly,
+    // the command is explicit: answer from GitHub, not from a day-old cache
+    force: true,
     ...(options.fetchImpl ? {fetchImpl: options.fetchImpl} : {}),
     ...(options.nowMs ? {nowMs: options.nowMs} : {}),
     ...(options.cachePath ? {cachePath: options.cachePath} : {}),

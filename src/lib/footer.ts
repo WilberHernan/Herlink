@@ -38,6 +38,8 @@ export type FooterState = {
   paused?: boolean
   /** the done run left failures, so `r` has something to retry */
   retryable?: boolean
+  /** the update screen found a release, so `o` has notes to open */
+  updateAvailable?: boolean
 }
 
 /** "cancelar todo" only when there is more than one thing to cancel. */
@@ -80,6 +82,18 @@ export function footerHints(state: FooterState): Array<[string, string]> {
 
   if (screen === 'done' && state.retryable) {
     return [['r', t('hint.retry', undefined, locale)], ...rows]
+  }
+
+  // update: `o` opens the release notes only when a release was found, and the
+  // document announces scrolling only when it outgrows the window. Re-checking
+  // (`r`) is always possible, even offline.
+  if (screen === 'update') {
+    const updateRows: Array<[string, string]> = []
+    if (state.updateAvailable) updateRows.push(['o', t('hint.release', undefined, locale)])
+    if ((state.rowCount ?? 0) > (state.listRows ?? 0)) {
+      updateRows.push(['↑↓', t('hint.move', undefined, locale)])
+    }
+    return [...updateRows, ...rows]
   }
 
   const out: Array<[string, string]> = [...rows]

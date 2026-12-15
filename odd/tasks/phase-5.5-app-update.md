@@ -10,6 +10,11 @@ Branch: `feat/app-update-check` from `main` (`6de01ef`). Delivery: small verifie
 - S4 — Add `/update` to the palette (both locales, aliases for muscle memory) and a `herlink update` CLI equivalent. Never auto-run anything on startup.
 - S5 — Install-method-aware guidance: git checkout → `git pull --ff-only && npm install && npm run build`; npm global → `npm i -g herlink@<version>`; unknown → the same npm command with an explicit "verify your install" note. `herlink update --apply` runs the safe steps only for a detected method; no shell, no destructive flags.
 - S6 — Update `--help` and `README.md`; add tests for pure rules, cache, fetch, command routing, and CLI output. Verify `npm run typecheck`, `npm run build`, targeted tests, `npm run docs:check`.
+- S7 — `/update` opens a dedicated update screen instead of printing a one-shot notice that never clears. Opening it forces a fresh release check (bypassing the 24 h cache) and shows the running version, a status (`checking` / `available` / `current` / skipped reason), the detected install method, the exact command, the release-notes link, and a restart note. Nothing is applied from inside the running TUI.
+- S8 — The update screen responds to `esc` (back), `r` (re-check) and `o` (open the release notes, only when a release was found). A document taller than the window scrolls with the arrows, `j`/`k` and the mouse wheel, like the about page.
+- S9 — A newer release adds a persistent indicator (warning dot) beside the product name and on the `/update` palette row. The home-screen availability line is derived only from the release check, so it can never get stuck after the release is gone or the copy is current.
+- S10 — The explicit check (the update screen and `herlink update`) ignores the `--no-update` startup policy — the user asked now — but still honours offline and `wifiOnly`. The startup check stays cached and ambient.
+- S11 — Remove the old `updateNotice` state and the `update.checkHint` key; update `README.md` and the tests to cover the screen model, force check, footer keys and copy. Local `npm run build` is unavailable here (missing `@esbuild/linux-arm64` binary); CI is authoritative.
 
 Verbatim scope from ROADMAP: "When a new herlink version is released, detect it without blocking startup (respect offline/Wi-Fi-only/no-update policy and cache the check), show a clear non-intrusive notice, and offer a `/update` slash command (and a CLI equivalent) that updates in place when the install method allows it. Never require visiting the repository manually; when auto-update is not possible (package-manager-owned install), show the exact safe command instead."
 
@@ -19,6 +24,9 @@ Verbatim scope from ROADMAP: "When a new herlink version is released, detect it 
 - T2 (S4, inline): `/update` palette command + App notice + CLI routing; tests. DONE.
 - T3 (S5-S6, inline): `herlink update` CLI with `--apply`, help/README, full targeted gates; PR + CI + squash merge. DONE (PR #39, `ba0c63d`).
 - T4 (S2-S3, inline): the live API answers 404 for `releases/latest` on a private repository; treat it as "no public release" instead of a failed check. Test, README visibility note, PR + CI. DONE (PR #41, `c70aa61`).
+- T5 (S7-S8, S10, inline): the update screen. `checkAppUpdate({force})` bypasses a fresh cache; `src/lib/update-view.ts` (copy model + wrapped lines) and `src/components/update-screen.tsx` (scrollable document); App wires `'update'` into `Screen`/`isListScreen`/hints, handles `esc`/`r`/`o`, mouse wheel and the stale-request guard. Tests: `update-view`, `app-update` force, `commands`, `footer`, `update-cli`. Refactor branch `feat/update-screen`.
+- T6 (S9, inline): availability dot on `Logo` and the `/update` palette row; the home line derives from `updateRelease` only. Removed `updateNotice`/`update.checkHint`.
+- T7 (S7, S11, inline): README update-experience section, per-file tests, `npm run typecheck`; PR + CI authoritative; squash merge pending maintainer.
 
 Evidence: typecheck clean; build 231 KB (budget 234 KB); docs:check pass; layout:test 10/10; app/commands/app-update/update-cli/help suites 36/36. Full local `npm test` hits the known runner-isolation + ytdlp B1 flakes; the same files pass in isolation. CI is authoritative.
 
@@ -32,3 +40,6 @@ Post-merge check against the live API: the repository is private, so unauthentic
 - Route: inline. Engram mirror saved as observation #139 (topic `odd/phase-5.5-app-update/tasks`); local file is authoritative.
 - 2026-12-14: the phase is delivered end to end and waiting on the maintainer's closure decision.
 - 2026-12-14: the maintainer made the repository public; `AndroidStudioLab` (0 commits) was deleted first. Verified unauthenticated `releases/latest` 200 with `v0.4.0`, and `herlink update` cache `kind: release`.
+- 2026-12-14: the maintainer asked for a mature in-app update experience: a clear indicator when a newer release exists, `/update` showing real version info and an update path, and no message that sticks on screen after `/update`. Design decision: a dedicated update screen, a forced check, and an availability dot; never apply the update from inside the running TUI. New branch `feat/update-screen`.
+- 2026-12-14: retracted the plan to show the command as an ambient line; the palette opens the screen instead, and the home line now derives from the check so it cannot get stuck.
+- 2026-12-14: local `npm run build` fails on clean `main` too — `spawn node_modules/@esbuild/linux-arm64/bin/esbuild ENOENT` — so it is environmental, not from this change. Typecheck and per-file tests pass; CI is authoritative.

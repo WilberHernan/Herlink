@@ -177,11 +177,11 @@ test('matchCommands: "/acerca" and "/about" both find the same command', () => {
   assert.deepEqual(matchCommands('/ab').map(command => command.screen), ['about'])
 })
 
-test('commands: /update is an in-place action with a Spanish alias', () => {
-  const update = commands('es').find(command => command.action === 'update')
+test('commands: /update opens the update screen and answers to its Spanish alias', () => {
+  const update = commands('es').find(command => command.screen === 'update')
   assert.ok(update, 'the update command is registered')
   assert.equal(update.name, '/update')
-  assert.equal(update.screen, undefined, '/update runs in place')
+  assert.equal(update.label, 'actualizar')
   assert.equal(update.menu, undefined, '/update opens no chooser')
   assert.deepEqual(update.aliases, ['/actualizar'])
   assert.deepEqual(matchCommands('/u').map(command => command.name), ['/update'])

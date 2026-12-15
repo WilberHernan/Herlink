@@ -143,8 +143,27 @@ test('about: the repo key is always there, the arrows only when the doc scrolls'
   assert.equal(labelOf(english, 'o'), 'repository')
 })
 
+test('update: re-check and back are always there; release notes only when a release was found', () => {
+  const checking = footerHints({screen: 'update', locale: 'es', listRows: 5, rowCount: 0})
+  assert.deepEqual(keys(checking), ['r', 'esc', '^c'])
+  assert.equal(labelOf(checking, 'r'), 'reverificar')
+
+  const available = footerHints({screen: 'update', locale: 'es', listRows: 5, rowCount: 0, updateAvailable: true})
+  assert.deepEqual(keys(available), ['o', 'r', 'esc', '^c'])
+  assert.equal(labelOf(available, 'o'), 'novedades')
+
+  const english = footerHints({screen: 'update', locale: 'en', listRows: 5, rowCount: 0, updateAvailable: true})
+  assert.equal(labelOf(english, 'o'), 'release notes')
+
+  // a document taller than the window announces scrolling, after the action
+  const scrolls = footerHints({screen: 'update', locale: 'es', listRows: 8, rowCount: 20, updateAvailable: true})
+  assert.deepEqual(keys(scrolls), ['o', '↑↓', 'r', 'esc', '^c'])
+  const fits = footerHints({screen: 'update', locale: 'es', listRows: 20, rowCount: 12, updateAvailable: true})
+  assert.equal(labelOf(fits, '↑↓'), undefined)
+})
+
 test('no screen promises an action it does not have: keys are unique per screen', () => {
-  for (const screen of ['input', 'picker', 'downloads', 'done', 'history', 'files', 'about'] as const) {
+  for (const screen of ['input', 'picker', 'downloads', 'done', 'history', 'files', 'about', 'update'] as const) {
     const rows = footerHints({screen, locale: 'es', listRows: 5, rowCount: 9, runItems: 2, historyCount: 3, runActive: true})
     const seen = new Set(rows.map(([key]) => key))
     assert.equal(seen.size, rows.length, `duplicate key on ${screen}: ${JSON.stringify(rows)}`)

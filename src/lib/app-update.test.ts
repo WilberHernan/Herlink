@@ -77,6 +77,33 @@ test('a fresh cache answers without network and a clean cache file is private', 
   })
 })
 
+test('force bypasses a fresh cache and asks GitHub again', async () => {
+  await withTempDir(async dir => {
+    const file = path.join(dir, 'update-check.json')
+    const release = {tag: 'v0.5.0', version: '0.5.0', url: 'https://example.com/r'}
+    await saveUpdateCache({schemaVersion: 1, checkedAt: new Date(NOW).toISOString(), kind: 'release', release}, file)
+
+    let calls = 0
+    const result = await checkAppUpdate({
+      currentVersion: '0.4.0',
+      cachePath: file,
+      nowMs: () => NOW,
+      connection: 'wifi' as const,
+      online: true,
+      force: true,
+      fetchImpl: async () => {
+        calls++
+        return response({tag_name: 'v0.6.0', prerelease: false, draft: false, html_url: 'https://example.com/r'})
+      },
+    })
+    assert.equal(calls, 1, 'the fresh cache must not answer a forced check')
+    assert.deepEqual(result, {
+      kind: 'available',
+      release: {tag: 'v0.6.0', version: '0.6.0', url: 'https://example.com/r'},
+    })
+  })
+})
+
 test('an expired cache is refreshed', async () => {
   await withTempDir(async dir => {
     const file = path.join(dir, 'update-check.json')
