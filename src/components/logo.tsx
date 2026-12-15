@@ -91,7 +91,7 @@ function renderName(phase: Phase, frame: number, plan: LetterPlan[], spinChars: 
   )
 }
 
-export function Logo() {
+export function Logo({updateAvailable = false}: {updateAvailable?: boolean}) {
   const theme = useTheme()
   const {columns: cols, rows} = useWindowSize()
   // like the plugin: below the full rose needs, fall back to a single line
@@ -141,6 +141,7 @@ export function Logo() {
         <Text bold>
           <Text color={theme.accent}>✦ </Text>
           {renderName(phase, frame, plan, spinChars.current, theme)}
+          {updateAvailable ? <Text color={theme.warning}> ●</Text> : null}
           <Text color={theme.accent}> ✦</Text>
         </Text>
       </Box>
@@ -157,7 +158,10 @@ export function Logo() {
         </Box>
       ))}
       <Text>{' '}</Text>
-      {renderName(phase, frame, plan, spinChars.current, theme)}
+      <Box>
+        {renderName(phase, frame, plan, spinChars.current, theme)}
+        {updateAvailable ? <Text color={theme.warning}> ●</Text> : null}
+      </Box>
     </Box>
   )
 }

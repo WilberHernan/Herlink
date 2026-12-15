@@ -15,10 +15,12 @@ import {AboutScreen, Signature} from './components/about-screen.js'
 import {fitShortcuts, Shortcuts} from './components/shortcuts.js'
 import {TextInput} from './components/text-input.js'
 import {UnderlineInput, underlineButtonWidth} from './components/underline-input.js'
+import {UpdateScreen} from './components/update-screen.js'
 import {clickTargetAt, findFrameRow, frameRowSpan, type ClickTarget} from './lib/click-map.js'
 import {footerHints} from './lib/footer.js'
 import {clampCommandIndex, isCommandQuery, matchCommands, nextCommandIndex, type Command} from './lib/commands.js'
-import {checkAppUpdate, detectInstallMethod, updateCommand, type LatestRelease} from './lib/app-update.js'
+import {checkAppUpdate, detectInstallMethod, type LatestRelease} from './lib/app-update.js'
+import {type UpdateScreenState, updateLines, updateView} from './lib/update-view.js'
 import {saveConfig} from './lib/config.js'
 import {
   getActiveLocale,
@@ -192,13 +194,18 @@ export const LOGO_MIN_ROWS = 33
 export const logoIsCompact = (termRows: number): boolean => termRows < LOGO_MIN_ROWS
 
 /**
- * Screens that browse content instead of running a download. The about screen
- * belongs here for layout reasons, not for its data: it shows a document, not a
- * list, but it is read the same way — no welcome tagline above it, and the rose
- * only when the room it costs leaves enough lines for the content.
+ * Screens that browse content instead of running a download. The about and
+ * update screens belong here for layout reasons, not for their data: they show
+ * a document, not a list, but they are read the same way — no welcome tagline
+ * above them, and the rose only when the room it costs leaves enough lines for
+ * the content.
  */
 export const isListScreen = (screen: Screen): boolean =>
-  screen === 'history' || screen === 'files' || screen === 'background' || screen === 'about'
+  screen === 'history' ||
+  screen === 'files' ||
+  screen === 'background' ||
+  screen === 'about' ||
+  screen === 'update'
 
 /**
  * Below this height a list screen drops the rose. The full layout needs the
@@ -366,7 +373,17 @@ export function resolveInitialOutDir(outDirOverride: string | undefined, homeDir
 
 /** Screen model replacing the phase enum (D4) — 'error' is gone: failures are
  * per-item rows in done (REQ-par-016). */
-export type Screen = 'input' | 'picker' | 'downloads' | 'done' | 'history' | 'files' | 'background' | 'about' | 'welcome'
+export type Screen =
+  | 'input'
+  | 'picker'
+  | 'downloads'
+  | 'done'
+  | 'history'
+  | 'files'
+  | 'background'
+  | 'about'
+  | 'update'
+  | 'welcome'
 
 /** One row of the downloads screen, keyed by itemId in insertion order (D5). */
 export type ItemState = {
@@ -1081,10 +1098,20 @@ function AppContent({
   const [pickerActiveIndex, setPickerActiveIndex] = useState(0)
   const [warning, setWarning] = useState<string | undefined>(initialWarning)
   // 5.5: a newer release, if one exists. The check runs in the background after
-  // the first frame; a slow or offline network never holds the interface.
+  // the first frame; a slow or offline network never holds the interface. It
+  // also drives the availability dot on the name line and the palette row.
   const [updateRelease, setUpdateRelease] = useState<LatestRelease>()
-  // Set by /update: the exact command for this install method, shown in place.
-  const [updateNotice, setUpdateNotice] = useState<string>()
+  // The update screen owns its own state: a forced check can still be running
+  // while the rest of the app is usable.
+  const [updateState, setUpdateState] = useState<UpdateScreenState>({kind: 'checking'})
+  // A failed "open the release notes" is a line on that screen, never a crash.
+  const [updateLinkNotice, setUpdateLinkNotice] = useState<string>()
+  // The document scrolls: at 40x24 the command and the release URL outgrow the
+  // window. Same wheel/j-k model as the about page.
+  const [updateScroll, setUpdateScroll] = useState(0)
+  // Only the latest forced check may write its result: `r` can be pressed while
+  // the previous request is still in flight.
+  const updateCheckRef = useRef(0)
   // ^c with work in flight arms instead of exiting: background jobs are
   // invisible work, and killing them on the first keypress is not a decision
   // the user can take back
@@ -1891,26 +1918,55 @@ function AppContent({
     closePalette()
   }
 
-  const runCommand = (command: Command) => {
-    // /update is an action, not a screen: it prints the exact command for this
-    // install method and changes nothing on its own (5.5). Running it is the
-    // user's decision, through `herlink update --apply`.
-    if (command.action === 'update') {
-      closePalette()
-      // With a known release, show this install method's exact command. Without
-      // one (the background check is still running or failed), never invent a
-      // version: point at the CLI, which checks before it prints anything.
-      if (!updateRelease) {
-        setUpdateNotice(t('update.checkHint'))
+  // ── /update ───────────────────────────────────────────────────────────────
+  // The palette command opens a screen instead of printing a line that would
+  // outlive the answer. Opening it asks GitHub again: a 24-hour-old cache is
+  // not an answer to "is there a new version?" asked right now.
+  const runUpdateCheck = () => {
+    const request = updateCheckRef.current + 1
+    updateCheckRef.current = request
+    setUpdateLinkNotice(undefined)
+    setUpdateScroll(0)
+    setUpdateState({kind: 'checking'})
+    if (!appVersion) {
+      setUpdateState({kind: 'skipped', reason: 'failed'})
+      return
+    }
+    void checkAppUpdate({currentVersion: appVersion, wifiOnly, force: true}).then(result => {
+      // `r` may have started a newer request; the older answer is no longer news
+      if (request !== updateCheckRef.current) return
+      if (result.kind === 'available') {
+        setUpdateRelease(result.release)
+        setUpdateState({kind: 'available', release: result.release})
         return
       }
-      const method = detectInstallMethod()
-      const planned = updateCommand(method, updateRelease.version)
-      setUpdateNotice(
-        method === 'unknown'
-          ? t('update.commandUnknown', {command: planned})
-          : t('update.command', {command: planned}),
-      )
+      if (result.kind === 'current') {
+        setUpdateRelease(undefined)
+        setUpdateState({kind: 'current'})
+        return
+      }
+      // a skipped check keeps whatever the startup check already knew: being
+      // offline is not evidence against the release it found
+      setUpdateState({kind: 'skipped', reason: result.reason})
+    })
+  }
+
+  const openUpdateScreen = () => {
+    closePalette()
+    setScreen('update')
+    runUpdateCheck()
+  }
+
+  /** Hand the release page to the browser; a failure stays on the screen. */
+  const openRelease = () => {
+    const release = updateState.kind === 'available' ? updateState.release : updateRelease
+    const result = openUrl(release?.url ?? REPO_URL, {termux: isTermux()})
+    setUpdateLinkNotice(result.ok ? undefined : t('update.openFailed', {reason: result.reason}))
+  }
+
+  const runCommand = (command: Command) => {
+    if (command.screen === 'update') {
+      openUpdateScreen()
       return
     }
     // A menu command keeps the palette open and the typed input intact: the
@@ -1983,6 +2039,15 @@ function AppContent({
   )
   const aboutRows = aboutLimit(termRows, usesCompactHeader('about', termRows))
   const aboutCompact = usesCompactHeader('about', termRows)
+  // Where this herlink came from. Asked once: the answer is about the process,
+  // not about the frame, and it decides which command the update screen shows.
+  const installMethod = useMemo(() => detectInstallMethod(), [])
+  const updateRows = aboutLimit(termRows, usesCompactHeader('update', termRows))
+  const updateDocLines = updateLines(
+    updateView(updateState, appVersion ?? '', installMethod, language),
+    aboutDocWidth(columns),
+    updateLinkNotice,
+  )
   // a language switch re-wraps the copy; the offset must stay inside the doc
   useEffect(() => {
     setAboutScroll(scroll => clampScroll(scroll, aboutDoc.lines.length, aboutRows))
@@ -2145,7 +2210,8 @@ function AppContent({
           screen === 'history' ||
           screen === 'files' ||
           screen === 'background' ||
-          screen === 'about'
+          screen === 'about' ||
+          screen === 'update'
         ) {
           if (screen === 'background') sweepBackground()
           setScreen('input')
@@ -2171,6 +2237,20 @@ function AppContent({
       }
       if (screen === 'about' && _input === 'o' && !key.ctrl && !key.meta) {
         openRepo()
+        return
+      }
+      if (screen === 'update' && _input === 'r' && !key.ctrl && !key.meta) {
+        runUpdateCheck()
+        return
+      }
+      if (
+        screen === 'update' &&
+        updateState.kind === 'available' &&
+        _input === 'o' &&
+        !key.ctrl &&
+        !key.meta
+      ) {
+        openRelease()
         return
       }
       if (screen === 'files' && _input === 'd' && !key.ctrl && !key.meta) {
@@ -2256,9 +2336,11 @@ function AppContent({
 
   const clipboardOffered = Boolean(clipboardUrl) && urlInput === ''
   const clipboardAccepted = Boolean(clipboardUrl) && urlInput === clipboardUrl
-  // One non-intrusive line: the /update answer wins over the automatic notice.
-  const updateLine =
-    updateNotice ?? (updateRelease ? t('update.notice', {version: updateRelease.version}) : undefined)
+  // One non-intrusive line on the home screen. Deriving it from the check means
+  // it can never get stuck there: a current copy simply has no notice.
+  const updateLine = updateRelease
+    ? t('update.notice', {version: updateRelease.version})
+    : undefined
 
   // the visible picker's data — the FIFO head (REQ-par-005)
   const pickerInfo = pickerItemId ? pickInfosRef.current.get(pickerItemId) : undefined
@@ -2336,7 +2418,12 @@ function AppContent({
         downloading: runEntries.some(([, item]) => PROGRESS_STATUSES.includes(item.status)),
         paused: held || pausedIds.size > 0,
         // the about document scrolls by line; its window is rows, like a list
-        listRows: screen === 'about' ? aboutRows : listRows,
+        listRows:
+          screen === 'about'
+            ? aboutRows
+            : screen === 'update'
+              ? updateRows
+              : listRows,
         rowCount:
           screen === 'history'
             ? history.length
@@ -2344,8 +2431,12 @@ function AppContent({
               ? files.length
               : screen === 'about'
                 ? aboutDoc.lines.length
-                : 0,
+                : screen === 'update'
+                  ? updateDocLines.length
+                  : 0,
         retryable: screen === 'done' && Boolean(doneInfo && doneSummary(doneInfo).errors.length > 0),
+        // `o` on the update screen exists only when there is a release to read
+        updateAvailable: screen === 'update' && updateState.kind === 'available',
       })
 
   // Anything a mouse user would expect to press is clickable. Targets are
@@ -2370,7 +2461,8 @@ function AppContent({
         }
       }
       if (screen === 'welcome') return markSeenAndGoHome
-      if (screen === 'history' || screen === 'files') return () => setScreen('input')
+      if (screen === 'history' || screen === 'files' || screen === 'update')
+        return () => setScreen('input')
       if (screen === 'background')
         return () => {
           sweepBackground()
@@ -2391,6 +2483,9 @@ function AppContent({
       return undefined
     }
     if (key === 'o' && screen === 'about') return () => openRepo()
+    if (key === 'r' && screen === 'update') return () => runUpdateCheck()
+    if (key === 'o' && screen === 'update' && updateState.kind === 'available')
+      return () => openRelease()
     if (key === 'd' && screen === 'files') {
       return () => {
         const selected = files[Math.min(listIndex, files.length - 1)]
@@ -2489,10 +2584,16 @@ function AppContent({
         // wheel: the picker cursor follows the scroll — Termux translates
         // touch drags and physical wheel rotation into SGR wheel events.
         // The about document uses the same gesture to move the page.
-        if (screen === 'about') {
+        if (screen === 'about' || screen === 'update') {
           const step = pickerWheelStep(event.kind) * 3
           if (step !== 0) {
-            setAboutScroll(scroll => clampScroll(scroll + step, aboutDoc.lines.length, aboutRows))
+            if (screen === 'about') {
+              setAboutScroll(scroll => clampScroll(scroll + step, aboutDoc.lines.length, aboutRows))
+            } else {
+              setUpdateScroll(scroll =>
+                clampScroll(scroll + step, updateDocLines.length, updateRows),
+              )
+            }
           }
           return
         }
@@ -2589,7 +2690,7 @@ function AppContent({
         // the author's signature replaces the product logo here, and only here
         <Signature />
       ) : (
-        <Logo />
+        <Logo updateAvailable={Boolean(updateRelease)} />
       )}
       {/* the signature is a letterhead, so the document starts below a real
           margin: one row while the header is the compact name, eight under the
@@ -2921,6 +3022,22 @@ function AppContent({
         />
       )}
 
+      {screen === 'update' && (
+        <UpdateScreen
+          lines={updateDocLines}
+          scroll={updateScroll}
+          limit={updateRows}
+          width={columns}
+          docWidth={aboutDocWidth(columns)}
+          onScroll={delta =>
+            setUpdateScroll(scroll =>
+              clampScroll(scroll + delta, updateDocLines.length, updateRows),
+            )
+          }
+          isActive={screen === 'update'}
+        />
+      )}
+
       {hintRows.length > 0 ? (
         <>
           {/* REQ-par-029 put this at 0 on done, reasoning that the block already
@@ -2940,7 +3057,12 @@ function AppContent({
                 paletteMenu ? (
                   <ChoiceMenu choices={paletteChoices} selectedIndex={activeChoiceIndex} width={boxWidth} />
                 ) : (
-                  <CommandMenu commands={commandMatches} selectedIndex={activeCommandIndex} width={boxWidth} />
+                  <CommandMenu
+                    commands={commandMatches}
+                    selectedIndex={activeCommandIndex}
+                    width={boxWidth}
+                    updateAvailable={Boolean(updateRelease)}
+                  />
                 )
               ) : (
                 <Box flexDirection="column" width={boxWidth} alignItems="center">

@@ -1,0 +1,126 @@
+import {updateCommand, type InstallMethod, type LatestRelease} from './app-update.js'
+import {wrapText} from './format.js'
+import {getActiveLocale, t, type Locale} from './i18n.js'
+
+/**
+ * The update screen's copy model.
+ *
+ * The screen itself is stateful (a check can be running, fail, or find a
+ * release), but every word it shows follows from those four facts and the
+ * install method. Keeping that mapping here means the copy is testable before
+ * ink draws a frame — the same reason the about document lives outside React.
+ */
+
+export type UpdateScreenState =
+  | {kind: 'checking'}
+  | {kind: 'available'; release: LatestRelease}
+  | {kind: 'current'}
+  | {kind: 'skipped'; reason: 'no-update' | 'offline' | 'wifi-only' | 'failed'}
+
+/** Which theme role the status line earns: news, success, a warning, or calm. */
+export type UpdateTone = 'accent' | 'success' | 'warning' | 'muted'
+
+export type UpdateView = {
+  title: string
+  current: string
+  /** The one-line answer: checking, available, current, or why not. */
+  message: string
+  tone: UpdateTone
+  method?: string
+  command?: string
+  release?: string
+  note?: string
+}
+
+/** A wrapped row of the screen. The component only picks the ink. */
+export type UpdateRole = 'title' | 'muted' | 'text' | 'accent' | 'success' | 'warning' | 'error'
+export type UpdateLine = {text: string; role: UpdateRole; bold?: boolean}
+
+/** Human name for the detected install method. Shared with `herlink update`. */
+export function methodLabel(method: InstallMethod, locale: Locale = getActiveLocale()): string {
+  if (method === 'git') return t('update.method.git', undefined, locale)
+  if (method === 'npm-global') return t('update.method.npmGlobal', undefined, locale)
+  return t('update.method.unknown', undefined, locale)
+}
+
+function toneFor(state: UpdateScreenState): UpdateTone {
+  if (state.kind === 'available') return 'accent'
+  if (state.kind === 'current') return 'success'
+  if (state.kind === 'checking') return 'muted'
+  // A failed check is worth a colour; offline and policy skips are just facts.
+  return state.reason === 'failed' ? 'warning' : 'muted'
+}
+
+export function updateView(
+  state: UpdateScreenState,
+  currentVersion: string,
+  method: InstallMethod,
+  locale: Locale = getActiveLocale(),
+): UpdateView {
+  const version = currentVersion || '—'
+  const title = t('update.title', undefined, locale)
+  const current = t('update.currentVersion', {version}, locale)
+  const tone = toneFor(state)
+
+  if (state.kind === 'checking') {
+    return {title, current, message: t('update.checking', undefined, locale), tone}
+  }
+  if (state.kind === 'current') {
+    return {title, current, message: t('update.current', {version}, locale), tone}
+  }
+  if (state.kind === 'skipped') {
+    return {title, current, message: t(`update.skipped.${state.reason}`, undefined, locale), tone}
+  }
+
+  const planned = updateCommand(method, state.release.version)
+  return {
+    title,
+    current,
+    message: t('update.available', {version: state.release.version}, locale),
+    tone,
+    method: t('update.method', {method: methodLabel(method, locale)}, locale),
+    command:
+      method === 'unknown'
+        ? t('update.commandUnknown', {command: planned}, locale)
+        : t('update.command', {command: planned}, locale),
+    release: t('update.releaseLink', {url: state.release.url}, locale),
+    note: t('update.restart', undefined, locale),
+  }
+}
+
+/** A release URL is one token; it either breaks or draws outside the column. */
+function wrapHard(text: string, width: number): string[] {
+  return wrapText(text, width).flatMap(line => {
+    if (line.length <= width) return [line]
+    const chunks: string[] = []
+    for (let i = 0; i < line.length; i += width) chunks.push(line.slice(i, i + width))
+    return chunks
+  })
+}
+
+/**
+ * The document, wrapped at the column width. A blank line separates each block
+ * for the same reason the about page uses one: a paragraph is a block, and
+ * letting its lines run together turns prose into a list.
+ */
+export function updateLines(view: UpdateView, width: number, notice?: string): UpdateLine[] {
+  const rows: UpdateLine[] = [
+    {text: view.title, role: 'title', bold: true},
+    {text: '', role: 'text'},
+    {text: view.current, role: 'muted'},
+    {text: '', role: 'text'},
+    {text: view.message, role: view.tone},
+  ]
+
+  const push = (text: string, role: UpdateRole) => {
+    rows.push({text: '', role: 'text'})
+    for (const line of wrapHard(text, width)) rows.push({text: line, role})
+  }
+
+  if (view.method) push(view.method, 'muted')
+  if (view.command) push(view.command, 'accent')
+  if (view.release) push(view.release, 'muted')
+  if (view.note) push(view.note, 'muted')
+  if (notice) push(`✗ ${notice}`, 'error')
+  return rows
+}

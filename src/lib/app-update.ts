@@ -158,6 +158,12 @@ export type CheckOptions = {
   cachePath?: string
   fetchImpl?: FetchLike
   nowMs?: () => number
+  /**
+   * Bypass the fresh cache and ask GitHub again. Used by the explicit `/update`
+   * screen and `herlink update`, where the user asked for an answer now and a
+   * 24-hour-old result is not one.
+   */
+  force?: boolean
   /** Injected network facts: a run that already checked does not check again. */
   connection?: ConnectionKind
   online?: boolean
@@ -177,7 +183,9 @@ export async function checkAppUpdate(options: CheckOptions): Promise<CheckResult
   const now = (options.nowMs ?? Date.now)()
   const load = options.loadCache ?? loadUpdateCache
   const save = options.saveCache ?? saveUpdateCache
-  const cached = await load(file)
+  // A forced check reads nothing: the answer on disk is exactly what the user
+  // is asking to replace.
+  const cached = options.force ? undefined : await load(file)
   if (cached && Number.isFinite(now - Date.parse(cached.checkedAt)) && now - Date.parse(cached.checkedAt) < APP_UPDATE_TTL_MS) {
     if (cached.kind === 'release') {
       return isNewerVersion(cached.release.version, options.currentVersion)

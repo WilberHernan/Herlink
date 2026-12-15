@@ -1,6 +1,6 @@
 import {getActiveLocale, t, type Locale} from './i18n.js'
 
-export type CommandScreen = 'history' | 'files' | 'background' | 'about'
+export type CommandScreen = 'history' | 'files' | 'background' | 'update' | 'about'
 
 export type Command = {
   name: string
@@ -14,12 +14,6 @@ export type Command = {
    * user already typed.
    */
   menu?: 'theme' | 'language'
-  /**
-   * An action runs in place instead of opening a screen or a chooser. `/update`
-   * prints the exact, install-method-aware command instead of changing code
-   * behind the user's back.
-   */
-  action?: 'update'
   /**
    * Tokens other than the visible label that still match. `/historial` keeps
    * working after switching to English (and `/history` before switching), so a
@@ -74,7 +68,7 @@ export function commands(locale: Locale = getActiveLocale()): readonly Command[]
     name: '/update',
     label: label('cmd.update'),
     description: label('cmd.updateDescription'),
-    action: 'update',
+    screen: 'update',
     aliases: ['/actualizar'],
   }
   const about: Command = {

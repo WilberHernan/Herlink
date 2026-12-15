@@ -26,10 +26,13 @@ export function CommandMenu({
   commands,
   selectedIndex,
   width,
+  updateAvailable = false,
 }: {
   commands: Command[]
   selectedIndex: number
   width: number
+  /** a newer release exists: the /update row earns a warning dot */
+  updateAvailable?: boolean
 }) {
   const theme = useTheme()
 
@@ -41,11 +44,13 @@ export function CommandMenu({
     )
   }
 
-  const descriptionWidth = Math.max(0, width - MARKER_WIDTH - NAME_COLUMN)
+  const baseDescriptionWidth = Math.max(0, width - MARKER_WIDTH - NAME_COLUMN)
   return (
     <Box flexDirection="column" width={width}>
       {commands.slice(0, COMMAND_ROWS).map((command, index) => {
         const isSelected = index === selectedIndex
+        const badge = updateAvailable && command.screen === 'update'
+        const descriptionWidth = Math.max(0, baseDescriptionWidth - (badge ? 2 : 0))
         const description = descriptionWidth > 0 ? truncate(command.description, descriptionWidth) : ''
         return (
           <Box key={command.name} width={width} height={1} overflow="hidden">
@@ -57,6 +62,11 @@ export function CommandMenu({
             >
               {command.name.padEnd(NAME_COLUMN)}
             </Text>
+            {badge ? (
+              <Text color={theme.warning} backgroundColor={isSelected ? theme.selection : undefined}>
+                {'● '}
+              </Text>
+            ) : null}
             {description ? (
               <Text color={theme.muted} backgroundColor={isSelected ? theme.selection : undefined}>
                 {description}

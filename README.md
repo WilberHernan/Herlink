@@ -488,8 +488,9 @@ Herlink checks GitHub Releases for its own newer version without blocking startu
 is cached for a day in `~/.local/state/herlink/update-check.json`
 (`%LOCALAPPDATA%\herlink\state\update-check.json` on Windows), and the check is skipped when
 `--no-update` is set, when the connection is offline, or when `wifiOnly` is active and the
-link is cellular. A newer normal release (`vX.Y.Z`, never a prerelease) adds one short notice
-on the home screen. Nothing is installed automatically.
+link is cellular. A newer normal release (`vX.Y.Z`, never a prerelease) adds a yellow dot
+next to the product name and one short notice on the home screen. Nothing is installed
+automatically.
 
 The check is unauthenticated, so the repository must be publicly visible for GitHub to answer
 `releases/latest`. A private repository (or a fork that was made private) gets a 404, which
@@ -497,8 +498,11 @@ herlink treats as "no public release" rather than an error: the notice stays sil
 `herlink update` reports the running copy as current. Herlink's own repository is public, so the
 notice works out of the box.
 
-`/update` in the palette, or `herlink update` from the shell, shows the exact command for how
-this copy was installed:
+`/update` in the palette opens a screen that checks GitHub again (bypassing the day-old
+cache), then shows the running version, the detected install method, the exact command, and a
+link to the release notes. `r` re-checks, `o` opens the notes when a release exists, and `esc`
+goes back. `herlink update` from the shell shows the same command for how this copy was
+installed:
 
 | Install method | Command |
 | --- | --- |
