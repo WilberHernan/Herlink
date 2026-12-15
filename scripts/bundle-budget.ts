@@ -9,10 +9,11 @@ const LARGEST_BUDGET = 160 * 1024
 // the export/restore validator and its CLI as a lazy `herlink backup` chunk, so
 // startup does not pay for it. 5.1 diagnostics adds lazy doctor/log/redaction
 // modules. 5.5 app updates adds the version compare, release cache and
-// install-method plan to the app chunk. Each change ate the previous cap's
-// headroom, so the cap follows the baseline in steps. 234 KB keeps the guard
+// install-method plan to the app chunk; the update screen (view model +
+// scrollable screen) adds ~2 KB more. Each change ate the previous cap's
+// headroom, so the cap follows the baseline in steps. 238 KB keeps the guard
 // meaningful with room for the next real feature.
-const TOTAL_BUDGET = 234 * 1024
+const TOTAL_BUDGET = 238 * 1024
 
 function kb(bytes: number): string {
   return `${Math.ceil(bytes / 1024)} KB`
