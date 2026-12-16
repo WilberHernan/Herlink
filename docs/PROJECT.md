@@ -43,19 +43,20 @@ the user asks for them.
 
 | Measure | Value |
 | --- | --- |
-| Version | `0.3.1` (beta) |
-| Active phase | 5 — Hardening (outline) |
-| Last completed subphase | 5.1 — Diagnostics (implemented, pending maintainer phase close) |
-| Next subphase | 5.2 — Security review (after maintainer closes 5.1) |
-| CI matrix | Node 22, 24 and 26 (`npm run verify` gates) |
-| Build budget | 220 KB total; current build ~217 KB |
+| Version | `0.4.0` (beta) |
+| Active phase | none (Phases 1–5 are closed) |
+| Last completed subphase | 5.5 — App update check and `/update` (closed 2026-12-16) |
+| Next subphase | none planned; the maintainer opens the next phase |
+| CI matrix | Node 22, 24 and 26 on Ubuntu and Windows (`npm run verify` gates) |
+| Build budget | 238 KB total; current build ~236 KB |
 | Runtime | Node.js >= 22 |
 
 Phase 1 (Foundations) closed on 2026-11-12. Phase 2 (Speed and engine) closed on 2026-11-24.
 Phase 3 (Capabilities) closed the same day (3.5 skipped: no tag-editing surface). Phase 4
 (Product) delivered 4.1–4.5 and was closed by the maintainer; the work is on `main` (#16–#21,
-including backup/export, first-run, and settings search). Phase 5 started with 5.1 diagnostics
-(`herlink doctor`, capped/rotated redacted local log) merged as #22.
+including backup/export, first-run, and settings search). Phase 5 (Hardening) delivered 5.1–5.5
+(diagnostics, security review, cross-platform, performance budget, app update check and
+`/update` screen) and was closed on 2026-12-16.
 
 A phase is never closed by an agent. When every subphase and exit criterion passes, the agent
 reports `Phase N ready to close` with evidence and stops. Only the maintainer closes it.
