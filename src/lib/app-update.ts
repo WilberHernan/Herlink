@@ -231,37 +231,82 @@ export async function checkAppUpdate(options: CheckOptions): Promise<CheckResult
 
 export type InstallMethod = 'git' | 'npm-global' | 'unknown'
 
+function isHerlinkCheckout(dir: string): boolean {
+  try {
+    if (!fsSync.existsSync(path.join(dir, '.git'))) return false
+    const pkg = JSON.parse(fsSync.readFileSync(path.join(dir, 'package.json'), 'utf8')) as {name?: unknown}
+    return pkg.name === 'herlink'
+  } catch {
+    // not a checkout, or an unreadable one: never guess
+    return false
+  }
+}
+
+function realPathOrSelf(file: string): string {
+  if (file === '') return ''
+  try {
+    return fsSync.realpathSync(file)
+  } catch {
+    return file
+  }
+}
+
 /**
  * Where this herlink came from. A git checkout owns its sources and can update
  * them in place; a global npm install owns its package; anything else is left
- * alone and only gets a command the user can inspect first.
+ * alone and only gets instructions the user can follow.
+ *
+ * The bin shim hides where the code lives: `npm link` puts a symlink in the
+ * global bin that resolves into the checkout, and a global install resolves
+ * into `node_modules/herlink`. Resolve the script first and walk up to its
+ * package root, so running `herlink update` from the home directory still
+ * recognises the documented `git clone` + `npm link` install.
  */
 export function detectInstallMethod(
   cwd: string = process.cwd(),
   cliPath: string = process.argv[1] ?? '',
 ): InstallMethod {
-  if (/(^|[\\/])node_modules[\\/]herlink[\\/]/.test(cliPath)) return 'npm-global'
-  try {
-    if (fsSync.existsSync(path.join(cwd, '.git'))) {
-      const pkg = JSON.parse(fsSync.readFileSync(path.join(cwd, 'package.json'), 'utf8')) as {name?: unknown}
-      if (pkg.name === 'herlink') return 'git'
+  const candidates = cliPath ? [realPathOrSelf(cliPath), cliPath] : []
+  for (const candidate of candidates) {
+    let dir = path.dirname(path.resolve(candidate))
+    for (;;) {
+      if (isHerlinkCheckout(dir)) return 'git'
+      const parent = path.dirname(dir)
+      if (parent === dir) break
+      dir = parent
     }
-  } catch {
-    // not a checkout, or an unreadable one: never guess
   }
-  return 'unknown'
+  if (
+    candidates.some(candidate =>
+      /(^|[\\/])node_modules[\\/]herlink[\\/]/.test(path.normalize(candidate)),
+    )
+  ) {
+    return 'npm-global'
+  }
+  return isHerlinkCheckout(cwd) ? 'git' : 'unknown'
 }
 
-export const GIT_UPDATE_COMMAND = 'git pull --ff-only && npm install && npm run build'
 export const npmUpdateCommand = (version: string): string => `npm i -g herlink@${version}`
 
-export function updateCommand(method: InstallMethod, version: string): string {
-  return method === 'git' ? GIT_UPDATE_COMMAND : npmUpdateCommand(version)
+/**
+ * No guessed command for an unknown install: it is told how to update by hand.
+ *
+ * Windows PowerShell 5.1 (the default on Windows 10/11) has no `&&`, so there
+ * the steps print one per line; every shell accepts separate commands.
+ */
+export function updateCommand(
+  method: InstallMethod,
+  version: string,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  if (method === 'unknown') return undefined
+  const lines = updateSteps(method, version).map(step => [step.command, ...step.args].join(' '))
+  return platform === 'win32' ? lines.join('\n') : lines.join(' && ')
 }
 
-/** Explicit steps for `herlink update --apply`. No shell, no implicit trust. */
+/** Explicit steps for `herlink update --apply`. No shell on POSIX, no implicit trust. */
 export function updateSteps(
-  method: InstallMethod,
+  method: 'git' | 'npm-global',
   version: string,
 ): Array<{command: string; args: string[]}> {
   return method === 'git'
@@ -273,6 +318,6 @@ export function updateSteps(
     : [{command: 'npm', args: ['i', '-g', `herlink@${version}`]}]
 }
 
-export function canAutoUpdate(method: InstallMethod): boolean {
+export function canAutoUpdate(method: InstallMethod): method is 'git' | 'npm-global' {
   return method === 'git' || method === 'npm-global'
 }

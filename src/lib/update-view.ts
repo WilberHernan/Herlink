@@ -73,16 +73,20 @@ export function updateView(
   }
 
   const planned = updateCommand(method, state.release.version)
+  const command =
+    planned === undefined
+      ? t('update.commandUnknown', undefined, locale)
+      : planned
+          .split('\n')
+          .map((line, index) => (index === 0 ? t('update.command', {command: line}, locale) : line))
+          .join('\n')
   return {
     title,
     current,
     message: t('update.available', {version: state.release.version}, locale),
     tone,
     method: t('update.method', {method: methodLabel(method, locale)}, locale),
-    command:
-      method === 'unknown'
-        ? t('update.commandUnknown', {command: planned}, locale)
-        : t('update.command', {command: planned}, locale),
+    command,
     release: t('update.releaseLink', {url: state.release.url}, locale),
     note: t('update.restart', undefined, locale),
   }
@@ -118,7 +122,12 @@ export function updateLines(view: UpdateView, width: number, notice?: string): U
   }
 
   if (view.method) push(view.method, 'muted')
-  if (view.command) push(view.command, 'accent')
+  if (view.command) {
+    rows.push({text: '', role: 'text'})
+    for (const raw of view.command.split('\n')) {
+      for (const line of wrapHard(raw, width)) rows.push({text: line, role: 'accent'})
+    }
+  }
   if (view.release) push(view.release, 'muted')
   if (view.note) push(view.note, 'muted')
   if (notice) push(`✗ ${notice}`, 'error')

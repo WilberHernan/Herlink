@@ -1019,8 +1019,9 @@ separately and used CI for the full command.
   version, status, detected install method, exact command, release-notes link and a restart
   note; `r` re-checks, `o` opens the notes when a release exists, and `esc` goes back. Nothing
   is applied from inside the running TUI. `herlink update` prints the same install-method-aware
-  command and `--apply` runs the safe steps with `spawn`, never a shell; an unrecognised install
-  is only described. Help and README updated; the palette slot grew from 6 to 7 rows and the
+  command and `--apply` runs the safe steps with `spawn` (no shell on Linux, Termux and macOS;
+  Windows runs npm's `.cmd` shim through `cmd.exe` with whitelisted tokens); an unrecognised
+  install is only described. Help and README updated; the palette slot grew from 6 to 7 rows and the
   home screen was verified at 40x24 and 60x24 in tmux. Route: inline/small PR.
   PR #41 treats a 404 from `releases/latest` as "no public release" rather than a failed check,
   because GitHub answers 404 to an unauthenticated request when the repository is private. The
@@ -1047,3 +1048,5 @@ separately and used CI for the full command.
 | 2026-12-14 | The version bump, tag and publish stay with the maintainer | A release is a product statement; the maintainer decides the version, the moment and the tag |
 | 2026-12-14 | `/update` opens a screen and never applies an update from inside the running TUI | `git pull`, `npm install` and `npm run build` would mutate the checkout the process is reading; the screen prints the exact command and asks for a restart |
 | 2026-12-14 | The explicit update check bypasses the 24 h cache but still honours offline and `wifiOnly` | The user asked now, so a day-old answer is not one; a held connection is still a real reason to skip |
+| 2026-12-16 | Resolve the running script's real path to its package root when detecting the install method, and give an unrecognised install manual instructions instead of a guessed npm command | The documented `git clone` + `npm link` installs a bin symlink, so `argv[1]` and the working directory do not name the checkout; guessing `npm i -g` sends the user to a 404 when the package is not published |
+| 2026-12-16 | On Windows print the git update steps one per line and run `--apply` tokens through `cmd.exe` | PowerShell 5.1 has no `&&`, and Node refuses to spawn npm's `.cmd` shim without a shell; whitelisting the fixed tokens keeps shell syntax out |

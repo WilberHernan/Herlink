@@ -30,7 +30,8 @@ test('available: release, method, exact command, notes and restart', () => {
 test('an unknown install method says so instead of pretending', () => {
   const view = updateView({kind: 'available', release}, '0.4.0', 'unknown', 'en')
   assert.equal(view.method, 'Install method: unknown')
-  assert.equal(view.command, `Install method unknown — check the command first: npm i -g herlink@0.5.0`)
+  assert.match(view.command ?? '', /by hand/)
+  assert.doesNotMatch(view.command ?? '', /npm i -g/)
 })
 
 test('current and skipped answers carry no command and use the right tone', () => {
@@ -72,6 +73,17 @@ test('updateLines wraps every row inside the column, at the narrowest supported 
   assert.equal(lines[0].role, 'title')
   assert.equal(lines[0].bold, true)
   assert.ok(lines.some(line => line.role === 'accent'), 'the command earns the accent')
+})
+
+test('a multi-line command keeps one wrapped row per step', () => {
+  const view = updateView({kind: 'available', release}, '0.4.0', 'git', 'en')
+  const lines = updateLines({...view, command: 'Update with: git pull --ff-only\nnpm install\nnpm run build'}, 36)
+  const commandLines = lines.filter(line => line.role === 'accent')
+  assert.match(commandLines.map(line => line.text).join(' '), /npm install npm run build/)
+  for (const line of commandLines) {
+    assert.ok(line.text.length <= 36, `"${line.text}" exceeds 36 cells`)
+  }
+  assert.equal(lines.filter(line => line.role === 'accent' && line.text === '').length, 0)
 })
 
 test('a notice is appended as an error row and never pushed by an empty one', () => {

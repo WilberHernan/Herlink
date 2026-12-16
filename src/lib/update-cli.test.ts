@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import {setActiveLocale} from './i18n.js'
-import {runUpdateCommand, type ExecStep} from './update-cli.js'
+import {execInvocation, runUpdateCommand, type ExecStep} from './update-cli.js'
 import type {FetchLike} from './app-update.js'
 
 const NOW = Date.parse('2026-12-13T12:00:00.000Z')
@@ -92,13 +92,32 @@ test('update: a newer release prints the git plan and asks for --apply', async (
   })
 })
 
-test('update: an unknown install only describes the command', async () => {
+test('update: an unknown install explains how to update by hand instead of guessing npm', async () => {
   await withScratch(async dir => {
     let execCalls = 0
     const exec: ExecStep = async () => {
       execCalls++
     }
-    const captured = await capture(() =>
+    const described = await capture(() =>
+      runUpdateCommand(
+        [],
+        'es',
+        {
+          ...baseOptions(dir, async () => response({tag_name: 'v0.5.0', prerelease: false})),
+          installMethod: 'unknown',
+          exec,
+        },
+      ),
+    )
+    assert.equal(described.code, 0)
+    const out = described.out.join('\n')
+    assert.match(out, /0\.5\.0 está disponible/)
+    assert.match(out, /no reconocido/)
+    assert.match(out, /a mano/)
+    assert.doesNotMatch(out, /npm i -g/)
+    assert.doesNotMatch(out, /herlink update --apply/)
+
+    const apply = await capture(() =>
       runUpdateCommand(
         ['--apply'],
         'es',
@@ -109,10 +128,11 @@ test('update: an unknown install only describes the command', async () => {
         },
       ),
     )
-    assert.equal(captured.code, 1)
+    assert.equal(apply.code, 1)
     assert.equal(execCalls, 0, 'an unrecognised install is never touched')
-    assert.match(captured.out.join('\n'), /npm i -g herlink@0\.5\.0/)
-    assert.match(captured.err.join('\n'), /No se reconoció el método de instalación/)
+    assert.match(apply.out.join('\n'), /a mano/)
+    assert.doesNotMatch(apply.out.join('\n'), /npm i -g/)
+    assert.match(apply.err.join('\n'), /No se reconoció el método de instalación/)
   })
 })
 
@@ -200,5 +220,46 @@ test('update: help and unknown arguments', async () => {
     const unknown = await capture(() => runUpdateCommand(['now'], 'es', baseOptions(dir, async () => response({}))))
     assert.equal(unknown.code, 1)
     assert.match(unknown.err.join('\n'), /herlink update/)
+  })
+})
+
+test('update --apply invocation: direct on POSIX, cmd.exe for Windows npm shims', () => {
+  assert.deepEqual(execInvocation('npm', ['install'], 'linux'), {command: 'npm', args: ['install']})
+  assert.deepEqual(execInvocation('git', ['pull', '--ff-only'], 'darwin'), {
+    command: 'git',
+    args: ['pull', '--ff-only'],
+  })
+  assert.deepEqual(
+    execInvocation('npm', ['i', '-g', 'herlink@0.5.0'], 'win32', 'C:\\Windows\\System32\\cmd.exe'),
+    {
+      command: 'C:\\Windows\\System32\\cmd.exe',
+      args: ['/d', '/s', '/c', 'npm i -g herlink@0.5.0'],
+    },
+  )
+  assert.throws(
+    () => execInvocation('npm', ['install', '&&', 'calc.exe'], 'win32'),
+    /unsafe update step/,
+    'shell syntax never reaches cmd.exe',
+  )
+})
+
+test('update: Windows prints the checkout steps one per line', async () => {
+  await withScratch(async dir => {
+    const captured = await capture(() =>
+      runUpdateCommand(
+        [],
+        'en',
+        {
+          ...baseOptions(dir, async () => response({tag_name: 'v0.5.0', prerelease: false})),
+          installMethod: 'git',
+          platform: 'win32',
+        },
+      ),
+    )
+    assert.equal(captured.code, 0)
+    const out = captured.out.join('\n')
+    assert.match(out, /Update with: git pull --ff-only\nnpm install\nnpm run build/)
+    assert.match(out, /herlink update --apply/)
+    assert.doesNotMatch(out, /&&/)
   })
 })

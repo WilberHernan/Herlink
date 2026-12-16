@@ -17,23 +17,48 @@ import {methodLabel} from './update-view.js'
  * `herlink update` — the CLI twin of `/update` (Phase 5.5).
  *
  * It checks releases/latest, then shows the install-method-aware command. With
- * `--apply` it runs the same safe steps explicitly, never through a shell:
- * `git pull --ff-only`, `npm install`, `npm run build` for a checkout, or
- * `npm i -g herlink@<version>` for a global install. An install it cannot
- * recognise is only ever described, never changed.
+ * `--apply` it runs the same safe steps explicitly, without a shell on Linux,
+ * Termux and macOS: `git pull --ff-only`, `npm install`, `npm run build` for a
+ * checkout, or `npm i -g herlink@<version>` for a global install. An install it
+ * cannot recognise is only ever described, never changed.
  */
 
 export type ExecStep = (command: string, args: string[]) => Promise<void>
 
-const defaultExec: ExecStep = (command, args) =>
-  new Promise((resolve, reject) => {
-    const child = spawn(command, args, {stdio: 'inherit', windowsHide: true})
+// Every update step is a fixed command plus a parsed X.Y.Z version, so a token
+// with whitespace or shell syntax is a programming error, never user input.
+const SAFE_TOKEN = /^[A-Za-z0-9@._-]+$/
+
+/**
+ * How one step is spawned. Linux, Termux and macOS run the command directly
+ * with no shell. Windows npm is a `.cmd` shim and Node refuses to spawn
+ * `.cmd`/`.bat` without a shell, so there the whitelisted tokens go through
+ * cmd.exe as one line — nothing a shell could interpret reaches it.
+ */
+export function execInvocation(
+  command: string,
+  args: string[],
+  platform: NodeJS.Platform = process.platform,
+  comspec: string = process.env.ComSpec ?? 'cmd.exe',
+): {command: string; args: string[]} {
+  if (!SAFE_TOKEN.test(command) || !args.every(arg => SAFE_TOKEN.test(arg))) {
+    throw new Error(`unsafe update step: ${[command, ...args].join(' ')}`)
+  }
+  if (platform !== 'win32') return {command, args}
+  return {command: comspec, args: ['/d', '/s', '/c', [command, ...args].join(' ')]}
+}
+
+const defaultExec: ExecStep = (command, args) => {
+  const spec = execInvocation(command, args)
+  return new Promise((resolve, reject) => {
+    const child = spawn(spec.command, spec.args, {stdio: 'inherit', windowsHide: true})
     child.once('error', reject)
     child.once('exit', code => {
       if (code === 0) resolve()
       else reject(new Error(`${command} exited ${code ?? 1}`))
     })
   })
+}
 
 export type UpdateCliOptions = {
   currentVersion: string
@@ -44,6 +69,7 @@ export type UpdateCliOptions = {
   online?: boolean
   installMethod?: InstallMethod
   exec?: ExecStep
+  platform?: NodeJS.Platform
 }
 
 function usage(): string {
@@ -100,17 +126,19 @@ export async function runUpdateCommand(
   }
 
   const method = options.installMethod ?? detectInstallMethod()
-  const planned = updateCommand(method, result.release.version)
+  const planned = updateCommand(method, result.release.version, options.platform)
   console.log(t('update.available', {version: result.release.version}))
   console.log(t('update.method', {method: methodLabel(method)}))
-  console.log(
-    method === 'unknown'
-      ? t('update.commandUnknown', {command: planned})
-      : t('update.command', {command: planned}),
-  )
+  if (planned === undefined) {
+    console.log(t('update.commandUnknown'))
+  } else {
+    const [first, ...rest] = planned.split('\n')
+    console.log(t('update.command', {command: first}))
+    for (const line of rest) console.log(line)
+  }
 
   if (!apply) {
-    console.log(t('update.applyHint'))
+    if (planned !== undefined) console.log(t('update.applyHint'))
     return 0
   }
   if (!canAutoUpdate(method)) {

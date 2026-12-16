@@ -267,10 +267,35 @@ test('install method is detected from the checkout or the global npm path', asyn
   })
 })
 
+test('a linked checkout is recognized from any directory and through a bin symlink', async () => {
+  await withTempDir(async dir => {
+    const checkout = path.join(dir, 'Herlink')
+    await fs.mkdir(path.join(checkout, '.git'), {recursive: true})
+    await fs.mkdir(path.join(checkout, 'dist'), {recursive: true})
+    await fs.writeFile(path.join(checkout, 'package.json'), JSON.stringify({name: 'herlink'}))
+    await fs.writeFile(path.join(checkout, 'dist', 'cli.js'), '// built cli\n')
+    await fs.mkdir(path.join(dir, 'bin'))
+    const link = path.join(dir, 'bin', 'herlink')
+    await fs.symlink(path.join(checkout, 'dist', 'cli.js'), link, 'file')
+
+    // `npm link` produces exactly this shape: argv[1] is the bin symlink while
+    // the user runs the command from their home directory.
+    assert.equal(detectInstallMethod(dir, link), 'git')
+    assert.equal(detectInstallMethod(dir, path.join(checkout, 'dist', 'cli.js')), 'git')
+    assert.equal(detectInstallMethod(dir, path.join(dir, 'bin', 'elsewhere')), 'unknown')
+  })
+})
+
 test('the update plan is explicit and never uses a shell in --apply', () => {
-  assert.equal(updateCommand('git', '0.5.0'), 'git pull --ff-only && npm install && npm run build')
-  assert.equal(updateCommand('npm-global', '0.5.0'), 'npm i -g herlink@0.5.0')
-  assert.equal(updateCommand('unknown', '0.5.0'), 'npm i -g herlink@0.5.0')
+  assert.equal(updateCommand('git', '0.5.0', 'linux'), 'git pull --ff-only && npm install && npm run build')
+  assert.equal(
+    updateCommand('git', '0.5.0', 'win32'),
+    'git pull --ff-only\nnpm install\nnpm run build',
+    'Windows lists one step per line so PowerShell 5.1 accepts it',
+  )
+  assert.equal(updateCommand('npm-global', '0.5.0', 'linux'), 'npm i -g herlink@0.5.0')
+  assert.equal(updateCommand('npm-global', '0.5.0', 'win32'), 'npm i -g herlink@0.5.0')
+  assert.equal(updateCommand('unknown', '0.5.0'), undefined, 'an unknown install never gets a guessed npm command')
   assert.deepEqual(updateSteps('git', '0.5.0'), [
     {command: 'git', args: ['pull', '--ff-only']},
     {command: 'npm', args: ['install']},

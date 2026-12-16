@@ -508,11 +508,15 @@ installed:
 | --- | --- |
 | git checkout | `git pull --ff-only && npm install && npm run build` |
 | global npm | `npm i -g herlink@<version>` |
-| unrecognised | the npm command, with a warning to check it first |
+| unrecognised | no command is guessed: herlink says to update by hand from the repository |
 
-The command is printed for you to run; `herlink update --apply` runs the same steps in the
-foreground for a recognised install. It never uses a shell and never runs an unrecognised
-install. Restart herlink afterwards.
+Herlink follows the running script's real path, so the documented `git clone` + `npm link`
+install is recognised even when you run it from your home directory. On Windows the git
+checkout steps are listed one per line, because PowerShell 5.1 does not accept `&&`. The
+command is printed for you to run; `herlink update --apply` runs the same steps in the
+foreground for a recognised install. On Linux, Termux and macOS it spawns the commands
+directly with no shell; on Windows npm is a `.cmd` shim, so the fixed, validated step tokens
+run through `cmd.exe`. It never runs an unrecognised install. Restart herlink afterwards.
 
 ### Downloader
 
