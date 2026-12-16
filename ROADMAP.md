@@ -38,9 +38,9 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 | **2** | **Speed and engine** | Cut latency and make the yt-dlp binary a managed dependency | **closed** |
 | **3** | **Capabilities** | Search, storage safety, cookie identity, cut, metadata | **closed** |
 | **4** | **Product** | Docs, layout matrix, backup, first run | **closed** (4.1–4.5 closed by maintainer decisions) |
-| 5 | Hardening | Diagnostics, security review, cross-platform, performance | active (5.1–5.4 closed; 5.5 delivered, ready to close) |
+| 5 | Hardening | Diagnostics, security review, cross-platform, performance | **closed** (5.1–5.5 closed by maintainer decisions) |
 
-**Current status (2026-12-14):** Phases 1–4 and 5.1–5.4 are done/closed with merged evidence on `main`. v0.4.0 is released (GitHub Release `v0.4.0`, source of truth = GitHub releases/tags). **5.5 App update check + `/update`** is delivered in PR #39 and PR #41 and ready for the maintainer to close; the repository is public, so the check reads `releases/latest` without a token (see 5.5).
+**Current status (2026-12-16):** Phases 1–5 are done/closed with merged evidence on `main`. v0.4.0 is released (GitHub Release `v0.4.0`, source of truth = GitHub releases/tags). **5.5 App update check + `/update`** is closed: the background check (PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the repository is public, so the check reads `releases/latest` without a token (see 5.5). No phase is active.
 
 The order is deliberate. Phase 1 makes every later phase cheaper: a red test blocks the
 branch, a hardcoded string cannot ship, and a killed process no longer loses the queue. It
@@ -969,6 +969,8 @@ separately and used CI for the full command.
 
 ## Phase 5 — Hardening
 
+**Status:** closed by maintainer decisions (5.1–5.5, 2026-12-09 to 2026-12-16).
+
 - **5.1 Diagnostics.** `herlink doctor`, a capped and rotated log, redacted error reports.
   **Status:** closed by maintainer decision (2026-12-09). Implemented on `feat/5.1-diagnostics`
   (PR #22) and merged to `main` as `bb83c4a`. Adds `herlink doctor` (versions, yt-dlp/ffmpeg
@@ -1005,21 +1007,27 @@ separately and used CI for the full command.
   `npm run build` (bundle budget pass), `npm run docs:check` pass. Full local `npm run verify` remains
   environment-flaky; CI is authoritative. Route: inline/small PR.
 - **5.5 App update check and `/update`.** When a new herlink version is released, detect it without blocking startup (respect offline/Wi-Fi-only/no-update policy and cache the check), show a clear non-intrusive notice, and offer a `/update` slash command (and a CLI equivalent) that updates in place when the install method allows it. Never require visiting the repository manually; when auto-update is not possible (package-manager-owned install), show the exact safe command instead. **Unblocked / planned (2026-12-12):** v0.4.0 is the first normal GitHub Release (`v0.4.0`, release workflow + changelog notes) and the version source of truth is GitHub Releases/tags `vX.Y.Z` (npm remains an optional distribution channel). 5.5 should check GitHub `releases/latest` (cached, non-blocking), compare against the running version, and use an install-method-aware update path (source/git checkout: `git pull --ff-only && npm install && npm run build`; npm global, if/when published: `npm i -g herlink@<version>`); never run destructive auto-updates.
-  **Status:** delivered in PR #39 (`ba0c63d`, CI run 49174880256 green: Ubuntu+Windows, Node 22/24/26);
-  ready to close, pending the maintainer's decision. `src/lib/app-update.ts` checks GitHub
-  `releases/latest` in the background (5 s timeout, 24 h cache at `~/.local/state/herlink/update-check.json`,
-  `%LOCALAPPDATA%\herlink\state\update-check.json` on Windows), skips on `--no-update`, saved `wifiOnly`
-  and offline, ignores prereleases, and shows one non-intrusive line when a newer `vX.Y.Z` exists.
-  `/update` and `herlink update` print the install-method-aware command (git checkout or npm global);
-  `herlink update --apply` runs those explicit steps with `spawn`, never a shell, and an unrecognised
-  install is only described. Help and README updated; the palette slot grew from 6 to 7 rows and the
+  **Status:** closed by maintainer decision (2026-12-16). Delivered across PR #39 (`ba0c63d`,
+  CI run 49174880256 green), PR #41 (`c70aa61`) and PR #45 (`4a1e67e`, CI run 49525215254 green:
+  Ubuntu+Windows, Node 22/24/26). `src/lib/app-update.ts` checks GitHub `releases/latest` in the
+  background (5 s timeout, 24 h cache at `~/.local/state/herlink/update-check.json`,
+  `%LOCALAPPDATA%\herlink\state\update-check.json` on Windows), skips on `--no-update`, saved
+  `wifiOnly` and offline, and ignores prereleases. A newer normal release adds a warning dot on
+  the product name and the `/update` palette row plus one derived home-screen line that clears
+  when no release is known. `/update` opens a dedicated, scrollable screen that forces a fresh
+  check (bypassing the cache but still honouring offline/`wifiOnly`) and shows the running
+  version, status, detected install method, exact command, release-notes link and a restart
+  note; `r` re-checks, `o` opens the notes when a release exists, and `esc` goes back. Nothing
+  is applied from inside the running TUI. `herlink update` prints the same install-method-aware
+  command and `--apply` runs the safe steps with `spawn`, never a shell; an unrecognised install
+  is only described. Help and README updated; the palette slot grew from 6 to 7 rows and the
   home screen was verified at 40x24 and 60x24 in tmux. Route: inline/small PR.
-  PR #41 (`c70aa61`) treats a 404 from `releases/latest` as "no public release" rather than a
-  failed check, because GitHub answers 404 to an unauthenticated request when the repository is
-  private. The repository became public on 2026-12-14 (the empty `AndroidStudioLab` branch was
-  deleted first), and the check now gets a 200 with `v0.4.0`; `herlink update` reports the running
-  copy as current until a newer release is published. The 404 handling stays as the correct answer
-  for a private fork.
+  PR #41 treats a 404 from `releases/latest` as "no public release" rather than a failed check,
+  because GitHub answers 404 to an unauthenticated request when the repository is private. The
+  repository became public on 2026-12-14 (the empty `AndroidStudioLab` branch was deleted first),
+  and the check gets a 200 with `v0.4.0`; `herlink update` reports the running copy as current
+  until a newer release is published. The 404 handling stays as the correct answer for a private
+  fork.
 
 ---
 
@@ -1037,3 +1045,5 @@ separately and used CI for the full command.
 | 2026-12-14 | Releases are batched and cut only for user-visible work, never per merge | A tag on every pull request teaches users to ignore the update notice; the notice is only as useful as the notes are honest |
 | 2026-12-14 | The changelog entry is the GitHub Release body, written in the first person | One text to maintain, and the `Release` workflow extracts it, so the notes and the changelog cannot drift |
 | 2026-12-14 | The version bump, tag and publish stay with the maintainer | A release is a product statement; the maintainer decides the version, the moment and the tag |
+| 2026-12-14 | `/update` opens a screen and never applies an update from inside the running TUI | `git pull`, `npm install` and `npm run build` would mutate the checkout the process is reading; the screen prints the exact command and asks for a restart |
+| 2026-12-14 | The explicit update check bypasses the 24 h cache but still honours offline and `wifiOnly` | The user asked now, so a day-old answer is not one; a held connection is still a real reason to skip |

@@ -318,14 +318,18 @@ skipped: it was gated on the product exposing tag editing, which it does not.
 Docs/guide/FAQ/config reference, real-terminal layout matrix, backup/export, first-run welcome,
 and settings search are on `main`.
 
-### Phase 5 — Hardening (active)
+### Phase 5 — Hardening (closed 2026-12-16)
 
-5.1 diagnostics (`herlink doctor` + capped/rotated redacted local log) is implemented on `main`
-(#22), pending maintainer phase-close decision. Next: 5.2 security review, 5.3 cross-platform
-statement, 5.4 performance budget.
+| Subphase | State | What it did |
+| --- | --- | --- |
+| 5.1 Diagnostics | done | `herlink doctor`, capped/rotated redacted log, redacted error reports |
+| 5.2 Security review | done | argv safety, credential redaction, owner-only state files |
+| 5.3 Cross-platform | done | Windows support (best-effort), Linux/Termux first-class, CI on both |
+| 5.4 Performance budget | done | Measurable startup, memory and hot-path budgets enforced in CI |
+| 5.5 App update check | done | Background release check, `/update` screen, release indicator, `herlink update` |
 
-The full scope and acceptance criteria are in `ROADMAP.md`. Do not start a later phase because
-the current one "looks done".
+All planned phases (1–5) are closed. No phase is active; the next one starts only when the
+maintainer opens it. The full scope and acceptance criteria are in `ROADMAP.md`.
 
 ---
 
@@ -350,6 +354,5 @@ the current one "looks done".
 5. Run `npm run verify` before and after your change.
 6. For layout claims, use a real terminal, not the test renderer.
 
-If you are taking over mid-phase, check `ROADMAP.md` and `git log` first. The next planned unit
-is 2.6. The current branch and any unmerged work are in `git status`; do not assume a clean
-tree means the phase is closed.
+If you are taking over mid-phase, check `ROADMAP.md` and `git log` first. The current branch and
+any unmerged work are in `git status`; do not assume a clean tree means the phase is closed.
