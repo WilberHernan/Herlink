@@ -43,7 +43,7 @@ the user asks for them.
 
 | Measure | Value |
 | --- | --- |
-| Version | `0.5.0` (beta) |
+| Version | `0.5.1` (beta) |
 | Active phase | none (Phases 1–5 are closed) |
 | Last completed subphase | 5.5 — App update check and `/update` (closed 2026-12-16) |
 | Next subphase | none planned; the maintainer opens the next phase |

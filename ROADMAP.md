@@ -40,7 +40,7 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 | **4** | **Product** | Docs, layout matrix, backup, first run | **closed** (4.1–4.5 closed by maintainer decisions) |
 | 5 | Hardening | Diagnostics, security review, cross-platform, performance | **closed** (5.1–5.5 closed by maintainer decisions) |
 
-**Current status (2026-12-16):** Phases 1–5 are done/closed with merged evidence on `main`. v0.5.0 is released (GitHub Release `v0.5.0`, 2026-12-16, source of truth = GitHub releases/tags) and is the first release that carries the in-app update check. **5.5 App update check + `/update`** is closed: the background check (PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the repository is public, so the check reads `releases/latest` without a token (see 5.5). No phase is active.
+**Current status (2026-12-16):** Phases 1–5 are done/closed with merged evidence on `main`. v0.5.1 is the latest release (GitHub Release `v0.5.1`, 2026-12-16, source of truth = GitHub releases/tags): the first release that fixes install-method detection for the documented `git clone` + `npm link` install and the Windows update path; v0.5.0 was the first release carrying the in-app update check. **5.5 App update check + `/update`** is closed: the background check (PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the repository is public, so the check reads `releases/latest` without a token (see 5.5). No phase is active.
 
 The order is deliberate. Phase 1 makes every later phase cheaper: a red test blocks the
 branch, a hardcoded string cannot ship, and a killed process no longer loses the queue. It
