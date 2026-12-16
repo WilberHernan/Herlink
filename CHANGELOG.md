@@ -4,6 +4,21 @@ All notable changes to herlink are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.1] - 2026-12-16
+
+I fixed how herlink recognises how it was installed, so the update command it gives you is
+one that works.
+
+### Fixed
+
+- `herlink update` and the `/update` screen now recognise the documented `git clone` +
+  `npm link` install from any directory, instead of reporting the install method as unknown.
+  An install herlink cannot recognise is told to update by hand from the repository, never
+  handed an npm command it cannot run.
+- On Windows, the git checkout update steps are listed one per line (PowerShell 5.1 has no
+  `&&`), and `herlink update --apply` runs the steps through `cmd.exe` so npm's `.cmd` shim
+  actually starts.
+
 ## [0.5.0] - 2026-12-16
 
 I added an in-app update check so herlink tells you when a newer release exists and how to
