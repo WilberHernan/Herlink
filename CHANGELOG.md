@@ -4,6 +4,24 @@ All notable changes to herlink are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-16
+
+I added an in-app update check so herlink tells you when a newer release exists and how to
+move to it without leaving the terminal.
+
+### Added
+
+- A background check of GitHub Releases adds a yellow dot next to the product name and one
+  short notice on the home screen when a newer normal release (`vX.Y.Z`) exists. It reads a
+  day-long cache, skips when `--no-update`, `wifiOnly` or offline applies, and never installs
+  anything on its own.
+- `/update` opens a screen that checks GitHub again, bypassing the day-old cache, and shows
+  the running version, the detected install method, the exact command for it, and a link to
+  the release notes. `r` re-checks, `o` opens the notes, and `esc` goes back.
+- `herlink update` prints the same install-aware command from the shell, and `--apply` runs
+  those steps for a recognised git checkout or global npm install without using a shell.
+  Restart herlink afterwards.
+
 ## [0.4.0] - 2026-12-12
 
 ### Added
