@@ -50,6 +50,13 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: npm run verify
 
+      # Windows runs the same suite as Linux, not only typecheck/build/docs.
+      # Tests that need a POSIX shell or POSIX permission bits skip themselves
+      # with a reason; everything else must pass here too.
+      - name: Test (Windows)
+        if: matrix.os == 'windows-latest'
+        run: npm test
+
       - name: Typecheck, build and check docs (Windows)
         if: matrix.os == 'windows-latest'
         run: npm run typecheck && npm run build && npm run docs:check
