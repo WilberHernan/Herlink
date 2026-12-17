@@ -109,6 +109,34 @@ confirm it.
 - Record the sources and what changed your decision in Engram (`mem_save`) before
   writing code.
 
+### Stay at the frontier
+
+Herlink aims to be the best terminal downloader it can be: not the first one,
+the one whose decisions hold up years later. That is a discipline, not a slogan.
+
+- Be self-taught. When the answer is in the docs, source, or a reproduced
+  command, find it instead of asking. Treat "I think" as a prompt to go read.
+- Re-check the latest stable release and changelog of every dependency the
+  change touches (Node, yt-dlp, ffmpeg, Ink, tsup, TypeScript) before relying
+  on remembered behaviour. Prefer what is current and supported; record the
+  version a claim applies to.
+- Study mature projects in the same space — downloaders, terminal UIs, media
+  tools — for product and engineering decisions: CLI shape, failure handling,
+  concurrency, packaging, tests. Take the decision and reimplement it cleanly;
+  never copy code across licenses (see `docs/ideas.md`).
+- Evaluate alternatives before committing to one. When a capability suggests a
+  second language, a native helper, or another runtime/tool, weigh what it buys
+  (startup, throughput, binary size, platform reach) against what it costs
+  (install, cross-platform CI, Termux, Windows, maintenance). Adopt it only
+  when the measured benefit beats the added moving parts; a new language is a
+  deliberate architectural decision, never novelty.
+- Prototype and measure the risky option when the tradeoff is close, then keep
+  the simpler design that meets the goal. Record what was rejected and why in
+  Engram and, for durable decisions, in `ROADMAP.md`.
+- Prefer the strongest solution with the fewest moving parts. Everything in
+  `main` should be defensible line by line; "it works" is the floor, not the
+  bar.
+
 ## Product direction (non-negotiable)
 
 - **One download, one file.** A finished download is a single merged container
