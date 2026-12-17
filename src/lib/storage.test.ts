@@ -55,7 +55,7 @@ test('realPathOf canonicalises a symlink and falls back to the input on failure'
     const link = path.join(root, 'link')
     fs.mkdirSync(target)
     fs.symlinkSync(target, link, 'dir')
-    assert.equal(await realPathOf(link), fs.realpathSync(target))
+    assert.equal(await realPathOf(link), fs.realpathSync.native(target))
     const gone = path.join(root, 'gone')
     assert.equal(await realPathOf(gone, {realpath: async () => { throw new Error('ENOENT') }}), gone)
   } finally {
@@ -74,71 +74,76 @@ test('fallbackDirs stays inside the home directory', () => {
   assert.deepEqual(fallbackDirs('/home/u'), expected)
 })
 
+// Fake paths go through path.join so the injected dirname() matches on Windows
+// too; the last fallback comes from fallbackDirs() because on Windows it is
+// derived from LOCALAPPDATA.
+const fakeHome = path.join(os.tmpdir(), 'herlink-storage-home-u')
+const fakePreferred = path.join(os.tmpdir(), 'herlink-storage-preferred')
+const fakeDownloads = path.join(fakeHome, 'Downloads')
+const fakeLastFallback = fallbackDirs(fakeHome)[1]!
+
 test('prepareStorageDir keeps a usable preferred directory unchanged', async () => {
-  const result = await prepareStorageDir('/preferred', {
+  const result = await prepareStorageDir(fakePreferred, {
     requiredBytes: 100,
-    home: '/home/u',
-    deps: fakeStorage({'/preferred': {writable: true, bytes: 500}}),
+    home: fakeHome,
+    deps: fakeStorage({[fakePreferred]: {writable: true, bytes: 500}}),
   })
-  assert.equal(result.dir, '/preferred')
+  assert.equal(result.dir, fakePreferred)
   assert.equal(result.usedFallback, false)
   assert.equal(result.issue, undefined)
   assert.equal(result.availableBytes, 500)
 })
 
 test('prepareStorageDir falls back when the preferred directory is not writable', async () => {
-  const result = await prepareStorageDir('/preferred', {
+  const result = await prepareStorageDir(fakePreferred, {
     requiredBytes: 100,
-    home: '/home/u',
+    home: fakeHome,
     deps: fakeStorage({
-      '/preferred': {writable: false, bytes: 900},
-      '/home/u/Downloads': {writable: true, bytes: 500},
+      [fakePreferred]: {writable: false, bytes: 900},
+      [fakeDownloads]: {writable: true, bytes: 500},
     }),
   })
-  assert.equal(result.dir, path.join('/home/u', 'Downloads'))
+  assert.equal(result.dir, fakeDownloads)
   assert.equal(result.usedFallback, true)
   assert.equal(result.issue, undefined)
 })
 
 test('prepareStorageDir treats low space as a reason to fall back', async () => {
-  const result = await prepareStorageDir('/preferred', {
+  const result = await prepareStorageDir(fakePreferred, {
     requiredBytes: 100,
-    home: '/home/u',
+    home: fakeHome,
     deps: fakeStorage({
-      '/preferred': {writable: true, bytes: 10},
-      '/home/u/Downloads': {writable: true, bytes: 500},
+      [fakePreferred]: {writable: true, bytes: 10},
+      [fakeDownloads]: {writable: true, bytes: 500},
     }),
   })
-  assert.equal(result.dir, path.join('/home/u', 'Downloads'))
+  assert.equal(result.dir, fakeDownloads)
   assert.equal(result.usedFallback, true)
 })
 
 test('prepareStorageDir never silently falls back for an explicit directory', async () => {
-  const result = await prepareStorageDir('/preferred', {
+  const result = await prepareStorageDir(fakePreferred, {
     requiredBytes: 100,
     allowFallback: false,
-    home: '/home/u',
+    home: fakeHome,
     deps: fakeStorage({
-      '/preferred': {writable: false, bytes: 0},
-      '/home/u/Downloads': {writable: true, bytes: 500},
+      [fakePreferred]: {writable: false, bytes: 0},
+      [fakeDownloads]: {writable: true, bytes: 500},
     }),
   })
-  assert.equal(result.dir, '/preferred')
+  assert.equal(result.dir, fakePreferred)
   assert.equal(result.usedFallback, false)
   assert.equal(result.issue, 'notWritable')
 })
 
 test('prepareStorageDir reports the problem when every candidate fails', async () => {
-  const lastFallback = process.platform === 'win32'
-    ? '/home/u/AppData/Local/herlink/downloads'
-    : '/home/u/.cache/herlink/downloads'
-  const result = await prepareStorageDir('/preferred', {
+  const result = await prepareStorageDir(fakePreferred, {
     requiredBytes: 100,
-    home: '/home/u',
+    home: fakeHome,
     deps: fakeStorage({
-      '/preferred': {writable: true, bytes: 1},
-      '/home/u/Downloads': {writable: false, bytes: 0},
-      [lastFallback]: {writable: true, bytes: 2},
+      [fakePreferred]: {writable: true, bytes: 1},
+      [fakeDownloads]: {writable: false, bytes: 0},
+      [fakeLastFallback]: {writable: true, bytes: 2},
     }),
   })
   assert.equal(result.issue, 'lowSpace')

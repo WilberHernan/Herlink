@@ -52,6 +52,9 @@ process.on('exit', () => {
 
 const PREFIX = '/data/data/com.termux/files/usr'
 const noop = () => {}
+// A fake yt-dlp written as a shell script (or a shebang script) and spawned
+// directly cannot run on Windows; those harnesses skip there with a reason.
+const posixShell = process.platform === 'win32' ? 'POSIX shell-script fake binary' : false
 
 // Switches the two env vars Termux detection reads, returning a restore fn
 // (panel.test.ts style: always restore in finally).
@@ -113,7 +116,7 @@ test('ensureYtDlp() on Termux without yt-dlp errors and never downloads', async 
   }
 })
 
-test('ensureYtDlp() resolves a yt-dlp binary on PATH', async () => {
+test('ensureYtDlp() resolves a yt-dlp binary on PATH', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   try {
     fs.writeFileSync(path.join(bin, 'yt-dlp'), '#!/bin/sh\necho "2026.01.01"\nexit 0\n', {mode: 0o755})
@@ -130,13 +133,15 @@ test('ensureYtDlp() resolves a yt-dlp binary on PATH', async () => {
   }
 })
 
-test('ensureYtDlp(): concurrent first-runs publish one intact binary through the engine lock', async () => {
+test('ensureYtDlp(): concurrent first-runs publish one intact binary through the engine lock', {skip: posixShell}, async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-home-'))
   const prevHome = process.env.HOME
+  const prevUser = process.env.USERPROFILE
   const payload = '#!/bin/sh\necho 2026.10.26\nexit 0\n'
   const tag = '2026.10.26'
   try {
     process.env.HOME = home
+    if (process.platform === 'win32') process.env.USERPROFILE = home
     const restoreTermux = termuxEnv(false)
     const restorePath = withPath('/nonexistent')
     try {
@@ -158,6 +163,8 @@ test('ensureYtDlp(): concurrent first-runs publish one intact binary through the
   } finally {
     if (prevHome === undefined) delete process.env.HOME
     else process.env.HOME = prevHome
+    if (prevUser === undefined) delete process.env.USERPROFILE
+    else process.env.USERPROFILE = prevUser
     fs.rmSync(home, {recursive: true, force: true})
   }
 })
@@ -186,7 +193,7 @@ test('isBotCheckError() flags a YouTube bot-check and leaves ordinary failures a
   assert.equal(isBotCheckError("Private video. Sign in if you've been granted access to this video"), false)
 })
 
-test('one access object carries cookies and the user agent to BOTH probe() and download() (REQ-028)', async () => {
+test('one access object carries cookies and the user agent to BOTH probe() and download() (REQ-028)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-dl-'))
   const real = path.join(outDir, 'v.mp4')
@@ -249,7 +256,7 @@ test('one access object carries cookies and the user agent to BOTH probe() and d
   }
 })
 
-test('a bot check tells the user what to run, and says more when cookies are already set (REQ-028)', async () => {
+test('a bot check tells the user what to run, and says more when cookies are already set (REQ-028)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const message =
     "ERROR: [youtube] sec162JMp7s: Sign in to confirm you're not a bot. Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies."
@@ -465,7 +472,7 @@ test('P3: dropping SponsorBlock says the real reason, not a missing ffmpeg (REQ-
   }
 })
 
-test('P4: the bot-check hint names the working client, not only the cookies (REQ-028)', async () => {
+test('P4: the bot-check hint names the working client, not only the cookies (REQ-028)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   try {
     fs.writeFileSync(
@@ -583,7 +590,7 @@ test('REQ-032: on Termux the missing-aria2c hint names pkg, not apt', () => {
   }
 })
 
-test('findAria2c() reports availability by probing the binary with the flag yt-dlp uses', async () => {
+test('findAria2c() reports availability by probing the binary with the flag yt-dlp uses', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   try {
     const restoreTermux = termuxEnv(false)
@@ -1087,7 +1094,7 @@ test('findFfmpeg() on Termux without ffmpeg reports unavailable and stays silent
   }
 })
 
-test('findFfmpeg() on Termux with ffmpeg on PATH reports available with no location and no hint (D4)', async () => {
+test('findFfmpeg() on Termux with ffmpeg on PATH reports available with no location and no hint (D4)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   try {
     fs.writeFileSync(path.join(bin, 'ffmpeg'), '#!/bin/sh\nexit 0\n', {mode: 0o755})
@@ -1309,7 +1316,7 @@ test('buildChoices() labels the merge target, not the source container', () => {
   assert.equal(mergeTarget(vp9!.args), 'mkv')
 })
 
-test('a selector failure without ffmpeg names the missing muxer and the command', async () => {
+test('a selector failure without ffmpeg names the missing muxer and the command', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-dl-'))
   const message =
@@ -1546,7 +1553,7 @@ test('buildDownloadArgs() keeps a cookies path starting with "-" as its own argv
   }
 })
 
-test('probe() passes --cookies <file> to the yt-dlp argv (REQ-007)', async () => {
+test('probe() passes --cookies <file> to the yt-dlp argv (REQ-007)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const argsOut = path.join(bin, 'args.txt')
   try {
@@ -1578,7 +1585,7 @@ test('probe() passes --cookies <file> to the yt-dlp argv (REQ-007)', async () =>
   }
 })
 
-test('probe() omits --cookies when none are given', async () => {
+test('probe() omits --cookies when none are given', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const argsOut = path.join(bin, 'args.txt')
   try {
@@ -1605,7 +1612,7 @@ test('probe() omits --cookies when none are given', async () => {
 })
 
 
-test('probe() reuses the read cache and skips a second extraction', async () => {
+test('probe() reuses the read cache and skips a second extraction', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const calls = path.join(bin, 'calls.txt')
   try {
@@ -1633,7 +1640,7 @@ test('probe() reuses the read cache and skips a second extraction', async () => 
   }
 })
 
-test('probe() re-extracts when extra args change the extraction surface', async () => {
+test('probe() re-extracts when extra args change the extraction surface', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const calls = path.join(bin, 'calls.txt')
   const argsOut = path.join(bin, 'args.txt')
@@ -1668,7 +1675,7 @@ test('probe() re-extracts when extra args change the extraction surface', async 
   }
 })
 
-test('probe() re-extracts after the read-cache TTL expires', async () => {
+test('probe() re-extracts after the read-cache TTL expires', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const calls = path.join(bin, 'calls.txt')
   try {
@@ -2213,7 +2220,9 @@ function withFakeBundledBinary(script: string): {binary: string; restore: () => 
   const binary = path.join(binDir, 'yt-dlp')
   fs.writeFileSync(binary, script, {mode: 0o755})
   const prevHome = process.env.HOME
+  const prevUser = process.env.USERPROFILE
   process.env.HOME = home
+  if (process.platform === 'win32') process.env.USERPROFILE = home
   const restoreTermux = termuxEnv(false)
   return {
     binary,
@@ -2221,6 +2230,8 @@ function withFakeBundledBinary(script: string): {binary: string; restore: () => 
       restoreTermux()
       if (prevHome === undefined) delete process.env.HOME
       else process.env.HOME = prevHome
+      if (prevUser === undefined) delete process.env.USERPROFILE
+      else process.env.USERPROFILE = prevUser
       fs.rmSync(home, {recursive: true, force: true})
     },
   }
@@ -2282,7 +2293,7 @@ test('maybeSelfUpdate() skips a Termux pkg install (REQ-020)', async () => {
   }
 })
 
-test('maybeSelfUpdate() reports checked when the bundled binary is current, silently', async () => {
+test('maybeSelfUpdate() reports checked when the bundled binary is current, silently', {skip: posixShell}, async () => {
   const tag = '2026.01.01'
   const fake = withFakeBundledBinary(`#!/bin/sh\necho '${tag}'\nexit 0\n`)
   const statuses: string[] = []
@@ -2299,7 +2310,7 @@ test('maybeSelfUpdate() reports checked when the bundled binary is current, sile
   }
 })
 
-test('maybeSelfUpdate() reports the new version and emits status when updated', async () => {
+test('maybeSelfUpdate() reports the new version and emits status when updated', {skip: posixShell}, async () => {
   const tag = '2026.08.10'
   const payload = `#!/bin/sh\necho '${tag}'\nexit 0\n`
   const fake = withFakeBundledBinary("#!/bin/sh\necho '2026.01.01'\nexit 0\n")
@@ -2318,7 +2329,7 @@ test('maybeSelfUpdate() reports the new version and emits status when updated', 
   }
 })
 
-test('maybeSelfUpdate() reports a failed network check without throwing', async () => {
+test('maybeSelfUpdate() reports a failed network check without throwing', {skip: posixShell}, async () => {
   const fake = withFakeBundledBinary("#!/bin/sh\necho '2026.01.01'\nexit 0\n")
   const statuses: string[] = []
   try {
@@ -2379,7 +2390,7 @@ test('buildDownloadArgs() adds --no-update after the choice args when requested 
   }
 })
 
-test('probe() passes --no-update to the yt-dlp argv (REQ-022)', async () => {
+test('probe() passes --no-update to the yt-dlp argv (REQ-022)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const argsOut = path.join(bin, 'args.txt')
   try {
@@ -2411,7 +2422,7 @@ test('probe() passes --no-update to the yt-dlp argv (REQ-022)', async () => {
   }
 })
 
-test('probe() resolves with usable stdout when yt-dlp exits non-zero due to a removed playlist entry', async () => {
+test('probe() resolves with usable stdout when yt-dlp exits non-zero due to a removed playlist entry', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   try {
     const playlistJson = JSON.stringify({title: 'playlist', _type: 'playlist', playlist_count: 8, entries: []})
@@ -2434,7 +2445,7 @@ test('probe() resolves with usable stdout when yt-dlp exits non-zero due to a re
   }
 })
 
-test('probe() still rejects on non-zero exit when stdout is not usable JSON', async () => {
+test('probe() still rejects on non-zero exit when stdout is not usable JSON', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   try {
     fs.writeFileSync(
@@ -2455,7 +2466,7 @@ test('probe() still rejects on non-zero exit when stdout is not usable JSON', as
   }
 })
 
-test('process exit kills every live child and skips completed ones (REQ-par-018)', async () => {
+test('process exit kills every live child and skips completed ones (REQ-par-018)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const startedFile = path.join(bin, 'started.log')
   const termFile = path.join(bin, 'term.log')
@@ -2531,7 +2542,7 @@ test('process exit kills every live child and skips completed ones (REQ-par-018)
   }
 })
 
-test('download() fires onFile per printed filepath and onSkip per ERROR: line on a successful playlist run (D13)', async () => {
+test('download() fires onFile per printed filepath and onSkip per ERROR: line on a successful playlist run (D13)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   // A real per-test download dir. This test asserts on files that must EXIST,
   // so it cannot hardcode an ambient absolute path: /tmp is absent and / is
@@ -2595,7 +2606,7 @@ test('download() fires onFile per printed filepath and onSkip per ERROR: line on
   }
 })
 
-test('probe() gives two same-ms probes distinct cache files (REQ-par-002 s2)', async () => {
+test('probe() gives two same-ms probes distinct cache files (REQ-par-002 s2)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const nowMock = mock.method(Date, 'now', () => 1_700_000_000_000)
   try {
@@ -2709,7 +2720,7 @@ test('buildDownloadArgs() omits --download-archive and --break-on-existing by de
   }
 })
 
-test('probe() passes hardened retry flags and optional archive/break (P0-1/P0-2)', async () => {
+test('probe() passes hardened retry flags and optional archive/break (P0-1/P0-2)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const argsOut = path.join(bin, 'args.txt')
   try {
@@ -2781,7 +2792,7 @@ test('download() spawn errors surface the real cause, never the synthesized mess
   )
 })
 
-test('download() resolves "" and surfaces skips when yt-dlp exits 0 without printing a filepath (C3)', async () => {
+test('download() resolves "" and surfaces skips when yt-dlp exits 0 without printing a filepath (C3)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   try {
     fs.writeFileSync(
@@ -2811,7 +2822,7 @@ test('download() resolves "" and surfaces skips when yt-dlp exits 0 without prin
   }
 })
 
-test('download() rejects with the config message on exit code 2 — never partial success (C11)', async () => {
+test('download() rejects with the config message on exit code 2 — never partial success (C11)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   try {
     fs.writeFileSync(path.join(bin, 'fake-ytdlp'), '#!/bin/sh\nexit 2\n', {mode: 0o755})
@@ -2835,7 +2846,7 @@ test('download() rejects with the config message on exit code 2 — never partia
   }
 })
 
-test('download() rejects a lone video with a clean sentence naming the url (F6)', async () => {
+test('download() rejects a lone video with a clean sentence naming the url (F6)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const url = 'https://youtu.be/dQw4w9WgXcQ'
   try {
@@ -2876,7 +2887,7 @@ test('download() rejects a lone video with a clean sentence naming the url (F6)'
   }
 })
 
-test('download() keeps the extractor id on playlist skips — only the lone path is cleaned (F6/C10)', async () => {
+test('download() keeps the extractor id on playlist skips — only the lone path is cleaned (F6/C10)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-dl-'))
   const url = 'https://example.com/pl'
@@ -2912,7 +2923,7 @@ test('download() keeps the extractor id on playlist skips — only the lone path
   }
 })
 
-test('download() turns a full disk into an instruction, not an errno (F12)', async () => {
+test('download() turns a full disk into an instruction, not an errno (F12)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   try {
     fs.writeFileSync(
@@ -2940,7 +2951,7 @@ test('download() turns a full disk into an instruction, not an errno (F12)', asy
   }
 })
 
-test('download() resolves a still-existing destination when the printed path was merged away (B2)', async () => {
+test('download() resolves a still-existing destination when the printed path was merged away (B2)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-out-'))
   const vanished = path.join(outDir, 'video.mp4') // printed, never created
@@ -2969,7 +2980,7 @@ test('download() resolves a still-existing destination when the printed path was
   }
 })
 
-test('download() leaves no subtitle, thumbnail or intermediate sidecar after a successful merge (2.2)', async () => {
+test('download() leaves no subtitle, thumbnail or intermediate sidecar after a successful merge (2.2)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-out-'))
   const final = path.join(outDir, 'video.mp4')
@@ -3017,7 +3028,7 @@ test('download() leaves no subtitle, thumbnail or intermediate sidecar after a s
   }
 })
 
-test('download() captures "[download] ... has already been downloaded" archive hits (MED-1)', async () => {
+test('download() captures "[download] ... has already been downloaded" archive hits (MED-1)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-out-'))
   const abs = path.join(outDir, 'video.mp4')
@@ -3056,7 +3067,7 @@ test('download() captures "[download] ... has already been downloaded" archive h
   }
 })
 
-test('download() captures a bare relative filepath line when the file exists (MED-1)', async () => {
+test('download() captures a bare relative filepath line when the file exists (MED-1)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-out-'))
   const abs = path.join(outDir, 'rel.mp4')
@@ -3092,7 +3103,7 @@ test('download() captures a bare relative filepath line when the file exists (ME
   }
 })
 
-test('download() ignores a bare relative line that is not a real file (MED-1 guard)', async () => {
+test('download() ignores a bare relative line that is not a real file (MED-1 guard)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   try {
     fs.writeFileSync(
@@ -3118,7 +3129,7 @@ test('download() ignores a bare relative line that is not a real file (MED-1 gua
   }
 })
 
-test('download() resolves "" when the printed path and every destination no longer exist (LOW-2)', async () => {
+test('download() resolves "" when the printed path and every destination no longer exist (LOW-2)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const vanished = path.join(os.tmpdir(), `herlink-gone-${process.pid}-${Date.now()}.mp4`)
   try {
@@ -3143,7 +3154,7 @@ test('download() resolves "" when the printed path and every destination no long
   }
 })
 
-test('probe() surfaces the config message on exit code 2 without stderr (LOW-1)', async () => {
+test('probe() surfaces the config message on exit code 2 without stderr (LOW-1)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   try {
     fs.writeFileSync(path.join(bin, 'fake-ytdlp'), '#!/bin/sh\nexit 2\n', {mode: 0o755})
@@ -3157,7 +3168,7 @@ test('probe() surfaces the config message on exit code 2 without stderr (LOW-1)'
   }
 })
 
-test('probe() falls back to ~/.cache/herlink when cache and tmpdir are unwritable (B1)', async () => {
+test('probe() falls back to ~/.cache/herlink when cache and tmpdir are unwritable (B1)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const tmpdirMock = mock.method(os, 'tmpdir', () => '/nonexistent-herlink-tmp')
   const prevCache = process.env.HERLINK_READ_CACHE_DIR
@@ -3184,7 +3195,7 @@ test('probe() falls back to ~/.cache/herlink when cache and tmpdir are unwritabl
 })
 
 
-test('REQ-053: a progress value reported as NA on a later tick is not dropped (REQ-053)', async () => {
+test('REQ-053: a progress value reported as NA on a later tick is not dropped (REQ-053)', {skip: posixShell}, async () => {
   // yt-dlp emits %(progress.speed)s and %(progress.eta)s as NA on the ticks
   // where it cannot compute them. Passing that through verbatim made the field
   // undefined for that tick only, and since the line is centred, a segment
@@ -3324,7 +3335,7 @@ test('parseProgressLine carries the previous bytes forward when a formatId-less 
   assert.equal(state.downloadedBytes, 100, 'the aggregate never regresses to zero')
 })
 
-test('download() surfaces post-processing stages to onProcessing (2.5)', async () => {
+test('download() surfaces post-processing stages to onProcessing (2.5)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-stage-bin-'))
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-stage-out-'))
   const real = path.join(outDir, 'v.mp4')
@@ -3394,7 +3405,7 @@ function fakeSearchBin(json: string, exitCode = 0): {bin: string; args: string; 
   }
 }
 
-test('searchVideos() uses ytsearchN: with --flat-playlist and parses entries (3.1)', async () => {
+test('searchVideos() uses ytsearchN: with --flat-playlist and parses entries (3.1)', {skip: posixShell}, async () => {
   const fake = fakeSearchBin(
     JSON.stringify({
       _type: 'playlist',
@@ -3436,7 +3447,7 @@ test('searchVideos() rejects an empty query before spawning (3.1)', async () => 
   }
 })
 
-test('searchVideos() honours a custom limit and skips unusable entries (3.1)', async () => {
+test('searchVideos() honours a custom limit and skips unusable entries (3.1)', {skip: posixShell}, async () => {
   const fake = fakeSearchBin(
     JSON.stringify({entries: [{title: 'no id'}, {id: 'ok', title: 'Ok'}]}),
   )
@@ -3452,7 +3463,7 @@ test('searchVideos() honours a custom limit and skips unusable entries (3.1)', a
   }
 })
 
-test('searchVideos() reports a failed extraction with the query in context (3.1)', async () => {
+test('searchVideos() reports a failed extraction with the query in context (3.1)', {skip: posixShell}, async () => {
   const fake = fakeSearchBin('', 1)
   try {
     await assert.rejects(() => searchVideos(fake.bin, 'piano'))

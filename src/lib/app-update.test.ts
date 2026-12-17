@@ -61,7 +61,10 @@ test('a fresh cache answers without network and a clean cache file is private', 
     await saveUpdateCache({schemaVersion: 1, checkedAt: new Date(NOW).toISOString(), kind: 'release', release}, file)
     const loaded = await loadUpdateCache(file)
     assert.deepEqual(loaded, {schemaVersion: 1, checkedAt: new Date(NOW).toISOString(), kind: 'release', release})
-    assert.equal((await fs.stat(file)).mode & 0o777, 0o600)
+    // POSIX permission bits: a Windows stat always reports 0o666.
+    if (process.platform !== 'win32') {
+      assert.equal((await fs.stat(file)).mode & 0o777, 0o600)
+    }
 
     const fetched = await checkAppUpdate({
       currentVersion: '0.4.0',

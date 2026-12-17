@@ -10,11 +10,13 @@ async function withTempHome(run: (dir: string) => Promise<void>): Promise<void> 
   const previous = process.env.HOME
   const prevApp = process.env.APPDATA
   const prevLocal = process.env.LOCALAPPDATA
+  const prevUser = process.env.USERPROFILE
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-config-'))
   process.env.HOME = dir
   if (process.platform === 'win32') {
     process.env.APPDATA = path.join(dir, 'AppData', 'Roaming')
     process.env.LOCALAPPDATA = path.join(dir, 'AppData', 'Local')
+    process.env.USERPROFILE = dir
   }
   try {
     await run(dir)
@@ -25,6 +27,8 @@ async function withTempHome(run: (dir: string) => Promise<void>): Promise<void> 
     else process.env.APPDATA = prevApp
     if (prevLocal === undefined) delete process.env.LOCALAPPDATA
     else process.env.LOCALAPPDATA = prevLocal
+    if (prevUser === undefined) delete process.env.USERPROFILE
+    else process.env.USERPROFILE = prevUser
     fs.rmSync(dir, {recursive: true, force: true})
   }
 }
@@ -129,8 +133,8 @@ test('saveConfig: wifiOnly merges without dropping the other keys (2.6)', async 
 })
 
 test('config: seenVersion round-trips and a non-string is a typed error', async () => {
-  await withTempHome(async dir => {
-    const file = path.join(dir, '.config', 'herlink', 'config.json')
+  await withTempHome(async () => {
+    const file = configFilePath()
     fs.mkdirSync(path.dirname(file), {recursive: true})
     fs.writeFileSync(file, JSON.stringify({seenVersion: '0.3.1', language: 'es'}) + '\n', 'utf8')
 
@@ -149,8 +153,8 @@ test('config: seenVersion round-trips and a non-string is a typed error', async 
 })
 
 test('loadConfig: rejects a non-string seenVersion', async () => {
-  await withTempHome(async dir => {
-    const file = path.join(dir, '.config', 'herlink', 'config.json')
+  await withTempHome(async () => {
+    const file = configFilePath()
     fs.mkdirSync(path.dirname(file), {recursive: true})
     fs.writeFileSync(file, JSON.stringify({seenVersion: 3}) + '\n', 'utf8')
 

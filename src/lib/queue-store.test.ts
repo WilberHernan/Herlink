@@ -121,7 +121,7 @@ test('a corrupt file is quarantined, reported once, and the queue starts empty',
   assert.equal(second.notice, undefined)
 })
 
-test('an unreadable queue file is never overwritten by a merge', async () => {
+test('an unreadable queue file is never overwritten by a merge', {skip: process.platform === 'win32' ? 'POSIX permission bits (chmod 0o000)' : false}, async () => {
   // A read failure is not corruption: the file may be intact and the process
   // may simply lack permission. Merging requires a read, so without one the
   // store must refuse instead of writing an empty queue over data it never saw.

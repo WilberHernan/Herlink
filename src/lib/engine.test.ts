@@ -22,20 +22,27 @@ import {
 } from './engine.js'
 
 const ORIGINAL_HOME = process.env.HOME
+const ORIGINAL_USERPROFILE = process.env.USERPROFILE
 const ORIGINAL_PREFIX = process.env.PREFIX
 const ORIGINAL_ANDROID_ROOT = process.env.ANDROID_ROOT
 const ORIGINAL_PATH = process.env.PATH
+// These harnesses fake the engine with a shell script and execute it as
+// `--version`; Windows cannot run a shell script that way.
+const posixShell = process.platform === 'win32' ? 'POSIX shell-script fake binary' : false
 let temp = ''
 
 beforeEach(async () => {
   temp = await fs.mkdtemp(path.join(os.tmpdir(), 'herlink-engine-'))
   process.env.HOME = temp
+  if (process.platform === 'win32') process.env.USERPROFILE = temp
   delete process.env.PREFIX
   delete process.env.ANDROID_ROOT
 })
 
 afterEach(async () => {
   process.env.HOME = ORIGINAL_HOME
+  if (ORIGINAL_USERPROFILE === undefined) delete process.env.USERPROFILE
+  else process.env.USERPROFILE = ORIGINAL_USERPROFILE
   if (ORIGINAL_PREFIX === undefined) delete process.env.PREFIX
   else process.env.PREFIX = ORIGINAL_PREFIX
   if (ORIGINAL_ANDROID_ROOT === undefined) delete process.env.ANDROID_ROOT
@@ -264,7 +271,7 @@ describe('fetchEngineRelease', () => {
 })
 
 describe('updateEngine', () => {
-  it('downloads, verifies, health-checks and atomically installs a release', async () => {
+  it('downloads, verifies, health-checks and atomically installs a release', {skip: posixShell}, async () => {
     const old = '2026.09.01'
     const next = '2026.10.26'
     await writeExecutable(engineBinaryPath(), old)
@@ -284,7 +291,7 @@ describe('updateEngine', () => {
     assert.equal(state.rejected.length, 0)
   })
 
-  it('does nothing when the installed version already matches', async () => {
+  it('does nothing when the installed version already matches', {skip: posixShell}, async () => {
     const tag = '2026.10.26'
     await writeExecutable(engineBinaryPath(), tag)
     const stats = {downloads: 0}
@@ -339,7 +346,7 @@ describe('updateEngine', () => {
     assert.equal(await fs.readFile(engineBinaryPath(), 'utf8'), script(old))
   })
 
-  it('removes the staging binary when the atomic swap fails', async () => {
+  it('removes the staging binary when the atomic swap fails', {skip: posixShell}, async () => {
     await writeExecutable(engineBinaryPath(), '2026.09.01')
     const realRename = fs.rename.bind(fs)
     const renameMock = mock.method(fs, 'rename', async (from: string, to: string) => {
@@ -395,7 +402,7 @@ describe('updateEngine', () => {
 })
 
 describe('readEngineStatus', () => {
-  it('prefers a PATH install over the bundled copy', async () => {
+  it('prefers a PATH install over the bundled copy', {skip: posixShell}, async () => {
     const pathBin = path.join(temp, 'path-bin')
     await writeExecutable(path.join(pathBin, 'yt-dlp'), '2026.08.01')
     process.env.PATH = pathBin
@@ -406,7 +413,7 @@ describe('readEngineStatus', () => {
     assert.equal(status.bundled.version, '2026.09.01')
   })
 
-  it('reports the bundled copy when there is no PATH install', async () => {
+  it('reports the bundled copy when there is no PATH install', {skip: posixShell}, async () => {
     process.env.PATH = path.join(temp, 'empty-bin')
     await writeExecutable(engineBinaryPath(), '2026.09.01')
     const status = await readEngineStatus()
