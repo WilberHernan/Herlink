@@ -2,7 +2,7 @@
 
 A terminal downloader for yt-dlp — paste a link, pick a format, get the file.
 
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue?style=flat-square)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.0-blue?style=flat-square)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 [![Status: beta](https://img.shields.io/badge/status-beta-orange?style=flat-square)](#project-status)
 [![CI](https://github.com/WilberHernan/Herlink/actions/workflows/ci.yml/badge.svg)](https://github.com/WilberHernan/Herlink/actions/workflows/ci.yml)
@@ -680,7 +680,9 @@ npm run dev       # watch mode
 ```
 
 No test framework and no runtime dependency beyond `ink` and `react` — the suite is
-`node:test` plus `node:assert`.
+`node:test` plus `node:assert`. Typecheck runs the native TypeScript 7 compiler; the text
+gate keeps the 5.x parser through the `typescript-legacy` alias until TypeScript 7 exposes a
+stable `parseSourceFile`.
 
 **On Termux**, `node_modules/.bin` shebangs do not resolve; invoke the entry points directly:
 

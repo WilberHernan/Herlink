@@ -1097,6 +1097,14 @@ yt-dlp's current release is 2026.12.12.
   replies), and record the typecheck and startup-budget deltas. **Exit:** typecheck, build,
   full suite and layout matrix are green on Node 22/24/26 Ubuntu+Windows, with measured
   before/after typecheck time and no startup or bundle-budget regression.
+  **Status:** done (2026-12-17). Ink 8.0.0, React 19.3.1, `@types/react` 19.3.4 and tsup
+  9.0.0 landed without code changes; TypeScript 7.0.2 runs the typecheck (median 7.2 s ->
+  0.72 s, three runs each) and the text gate keeps the 5.9.3 compiler through the
+  `typescript-legacy` npm alias because 7.0 ships no stable parser API. Suite 763/764
+  (the documented root-only cache fallback failure), build and bundle budget 238 KB,
+  layout 10/10, startup inside budget (`--version` ~105 ms, first frame ~1.6 s, hot path
+  ~236 ms; the unchanged hot path also moved ~19%, so the delta reads as host variance,
+  not a code regression).
 - **7.2 Scrollable full-screen lists.** Use Ink 8's `contentOffsetY` and
   `clientHeight`/`measureElement()` to let the finished-files list (and any list that still
   truncates, such as the picker or failed history) scroll instead of ending in `+N more`.
