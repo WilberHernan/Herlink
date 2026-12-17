@@ -914,10 +914,11 @@ separately and used CI for the full command.
   `git diff --check` clean. One ytdlp cache test fails on this container and on base `58fa532`
   because `/tmp` disappears mid-run; CI passed the full command on all three Node lines.
 
-- **3.5 Metadata editing — not implemented.** `--parse-metadata` with literal escaping was
-  gated on the product exposing tag editing. Herlink only embeds source metadata with
-  `--embed-metadata` and does not expose tag editing, so the gate was never met. The maintainer
-  closed Phase 3 on 2026-11-24 without this subphase.
+- **3.5 Metadata editing — deferred at Phase 3 closure, implemented in Phase 6.3.** The
+  `--parse-metadata` literal-escaping plan was gated on the product exposing tag editing;
+  Herlink only embedded source metadata with `--embed-metadata`, so the maintainer closed
+  Phase 3 on 2026-11-24 without this subphase. Phase 6.3 delivered it through `--title` and
+  `--author` (PR #55, 2026-12-17; see 6.3 below).
 
 ## Phase 4 — Product
 
