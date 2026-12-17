@@ -1,6 +1,9 @@
 import {readdirSync, readFileSync} from 'node:fs'
 import path from 'node:path'
-import * as ts from 'typescript'
+// TypeScript 7 ships a native compiler without the stable parser API this gate
+// needs, so the gate keeps the 5.x compiler through an npm alias. The product
+// typecheck still uses 7. Drop the alias once a stable parseSourceFile lands.
+import * as ts from 'typescript-legacy'
 
 /**
  * The text gate: interface copy has to live in `i18n.ts`.
