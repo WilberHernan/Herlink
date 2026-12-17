@@ -41,7 +41,7 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 | 5 | Hardening | Diagnostics, security review, cross-platform, performance | **closed** (5.1–5.5 closed by maintainer decisions) |
 | **6** | **Confidence** | Verify the suite on Windows, document Termux, finish metadata editing | **active** (6.1) |
 
-**Current status (2026-12-16):** Phases 1–5 are done/closed with merged evidence on `main`. Phase 6 (Confidence) is active at 6.1: the Windows CI job will run the same test suite as Linux, with only genuinely POSIX-only harnesses skipped and documented. v0.5.1 is the latest release (GitHub Release `v0.5.1`, 2026-12-16, source of truth = GitHub releases/tags): the first release that fixes install-method detection for the documented `git clone` + `npm link` install and the Windows update path; v0.5.0 was the first release carrying the in-app update check. **5.5 App update check + `/update`** is closed: the background check (PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the repository is public, so the check reads `releases/latest` without a token (see 5.5).
+**Current status (2026-12-17):** Phases 1–5 are done/closed with merged evidence on `main`. Phase 6 (Confidence) is active at 6.1: the Windows CI job runs the same test suite as Linux (PR #53), with only genuinely POSIX-only harnesses skipped and documented; 6.2 Termux checklist and 6.3 metadata editing are next. v0.5.1 is the latest release (GitHub Release `v0.5.1`, 2026-12-16, source of truth = GitHub releases/tags): the first release that fixes install-method detection for the documented `git clone` + `npm link` install and the Windows update path; v0.5.0 was the first release carrying the in-app update check. **5.5 App update check + `/update`** is closed: the background check (PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the repository is public, so the check reads `releases/latest` without a token (see 5.5).
 
 The order is deliberate. Phase 1 makes every later phase cheaper: a red test blocks the
 branch, a hardcoded string cannot ship, and a killed process no longer loses the queue. It
@@ -1043,6 +1043,12 @@ best-effort one, then close the last skipped capability.
   genuinely POSIX-only test harnesses (fake shell binaries, POSIX permission bits) with an
   explicit platform skip and a reason. **Exit:** the Windows matrix runs the same suite as
   Linux, minus documented skips, and is green on Node 22/24/26.
+  **Status:** done (PR #53, 2026-12-17). Windows CI now runs `npm test`. Node 22/24/26 Windows:
+  758 tests, 704 pass, 0 fail, 54 skipped (52 POSIX shell-script fake binaries, 1 POSIX
+  permission-bit test, 1 `/sdcard` absolute-path-alias test). Fixed test isolation bugs
+  (HOME vs `USERPROFILE`/`APPDATA`, `configFilePath()` instead of hardcoded paths), path
+  expectations (`path.join`, `fs.realpathSync.native`), platform-aware update command
+  expectations, and the win32 mode-bit assertion.
 - **6.2 Termux verification checklist.** A repeatable manual checklist in the docs (doctor,
   update detection and `--apply`, shared storage, wake lock, clipboard, build) because Termux
   cannot run in CI. **Exit:** the checklist is documented and the maintainer can follow it on
