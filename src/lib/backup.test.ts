@@ -22,13 +22,26 @@ import {addQueueItem, loadQueue} from './queue-store.js'
 
 async function withTempHome(run: (dir: string) => Promise<void>): Promise<void> {
   const previous = process.env.HOME
+  const prevApp = process.env.APPDATA
+  const prevLocal = process.env.LOCALAPPDATA
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-backup-'))
   process.env.HOME = dir
+  // On Windows history and config resolve under APPDATA, so isolating HOME
+  // alone leaves them writing the runner's real profile alongside other test
+  // files and makes the round-trip order flaky.
+  if (process.platform === 'win32') {
+    process.env.APPDATA = path.join(dir, 'AppData', 'Roaming')
+    process.env.LOCALAPPDATA = path.join(dir, 'AppData', 'Local')
+  }
   try {
     await run(dir)
   } finally {
     if (previous === undefined) delete process.env.HOME
     else process.env.HOME = previous
+    if (prevApp === undefined) delete process.env.APPDATA
+    else process.env.APPDATA = prevApp
+    if (prevLocal === undefined) delete process.env.LOCALAPPDATA
+    else process.env.LOCALAPPDATA = prevLocal
     fs.rmSync(dir, {recursive: true, force: true})
   }
 }
