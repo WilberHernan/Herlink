@@ -39,9 +39,9 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 | **3** | **Capabilities** | Search, storage safety, cookie identity, cut, metadata | **closed** |
 | **4** | **Product** | Docs, layout matrix, backup, first run | **closed** (4.1–4.5 closed by maintainer decisions) |
 | 5 | Hardening | Diagnostics, security review, cross-platform, performance | **closed** (5.1–5.5 closed by maintainer decisions) |
-| **6** | **Confidence** | Verify the suite on Windows, document Termux, finish metadata editing | **active** (6.1) |
+| **6** | **Confidence** | Verify the suite on Windows, document Termux, finish metadata editing | **active** (6.1–6.3) |
 
-**Current status (2026-12-17):** Phases 1–5 are done/closed with merged evidence on `main`. Phase 6 (Confidence) is active: 6.1 Windows CI suite is done (PR #53), 6.2 Termux verification checklist is documented in `docs/termux-checklist.md`, and 6.3 metadata editing is next. v0.5.1 is the latest release (GitHub Release `v0.5.1`, 2026-12-16, source of truth = GitHub releases/tags): the first release that fixes install-method detection for the documented `git clone` + `npm link` install and the Windows update path; v0.5.0 was the first release carrying the in-app update check. **5.5 App update check + `/update`** is closed: the background check (PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the repository is public, so the check reads `releases/latest` without a token (see 5.5).
+**Current status (2026-12-17):** Phases 1–5 are done/closed with merged evidence on `main`. Phase 6 (Confidence) is active: 6.1 Windows CI suite is done (PR #53), 6.2 Termux verification checklist is documented in `docs/termux-checklist.md` (pending the maintainer's on-device run), and 6.3 title/author metadata editing is done (`--title`/`--author`, PR #55). Phase closure is the maintainer's call. v0.5.1 is the latest release (GitHub Release `v0.5.1`, 2026-12-16, source of truth = GitHub releases/tags): the first release that fixes install-method detection for the documented `git clone` + `npm link` install and the Windows update path; v0.5.0 was the first release carrying the in-app update check. **5.5 App update check + `/update`** is closed: the background check (PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the repository is public, so the check reads `releases/latest` without a token (see 5.5).
 
 The order is deliberate. Phase 1 makes every later phase cheaper: a red test blocks the
 branch, a hardcoded string cannot ship, and a killed process no longer loses the queue. It
@@ -1056,7 +1056,11 @@ best-effort one, then close the last skipped capability.
   and FAQ (2026-12-17); pending the maintainer's on-device run.
 - **6.3 Metadata editing.** The last skipped capability: title and author editing through
   `--parse-metadata`, with safe escaping and tests. **Exit:** a user can set title/author and
-  the embedded metadata is correct.
+  the embedded metadata is correct. **Status:** done (PR #55, 2026-12-17). `--title` and
+  `--author` build `--parse-metadata` pairs with `%` -> `%%` and `:` -> `\:` escaping, reject
+  blank/control values, set `title` + `meta_title` and `meta_artist`; new module
+  `src/lib/metadata-edit.ts`, tests in `src/lib/metadata-edit.test.ts` and `args.test.ts`,
+  help/README/guide updated.
 
 **Phase exit criteria:** 6.1–6.3 are done and the maintainer closes the phase.
 
@@ -1081,3 +1085,4 @@ best-effort one, then close the last skipped capability.
 | 2026-12-16 | Resolve the running script's real path to its package root when detecting the install method, and give an unrecognised install manual instructions instead of a guessed npm command | The documented `git clone` + `npm link` installs a bin symlink, so `argv[1]` and the working directory do not name the checkout; guessing `npm i -g` sends the user to a 404 when the package is not published |
 | 2026-12-16 | On Windows print the git update steps one per line and run `--apply` tokens through `cmd.exe` | PowerShell 5.1 has no `&&`, and Node refuses to spawn npm's `.cmd` shim without a shell; whitelisting the fixed tokens keeps shell syntax out |
 | 2026-12-16 | Phase 6 runs the suite on Windows and skips only POSIX-only harnesses | "Works everywhere" needs the same tests on Windows; a shell-script fake or a POSIX permission bit is a harness limit, not a product exemption |
+| 2026-12-17 | Title/author editing uses leading-space literal `--parse-metadata` with `%` and `:` escaping, setting `title` + `meta_title` and `meta_artist` | yt-dlp treats any non-field FROM side as an output template; escaping `%` prevents template expansion and `:` prevents splitting, while meta_* guarantees the embedded tag wins over source fields without changing the filename for author |

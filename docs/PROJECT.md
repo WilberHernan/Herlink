@@ -312,7 +312,7 @@ discipline.
 ### Phase 3 — Capabilities (closed 2026-11-24)
 
 Search, storage safety, cookie identity and cut sections are done. Metadata editing (3.5) was
-skipped: it was gated on the product exposing tag editing, which it does not.
+skipped at the time; it is now implemented in Phase 6.3 through `--title`/`--author`.
 
 ### Phase 4 — Product (closed)
 
@@ -332,8 +332,8 @@ and settings search are on `main`.
 All planned phases (1–5) are closed. Phase 6 (Confidence) is active: 6.1 runs the full test
 suite on Windows CI (PR #53, green on Node 22/24/26 with 54 documented POSIX-only harness
 skips); 6.2 is the Termux verification checklist (`docs/termux-checklist.md`, pending the
-maintainer's on-device run); 6.3 finishes metadata editing. The full
-scope and acceptance criteria are in `ROADMAP.md`.
+maintainer's on-device run); 6.3 adds title/author metadata editing via `--title`/`--author`
+(PR #55). The full scope and acceptance criteria are in `ROADMAP.md`.
 
 ---
 

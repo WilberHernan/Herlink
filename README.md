@@ -352,6 +352,8 @@ YouTube only, and needs ffmpeg; without it the flags are dropped with a message 
 | Flag | Default | Description |
 | --- | --- | --- |
 | `--embed-metadata` / `--no-embed-metadata` | on | Title, artist, chapters — inside the file, for video and audio |
+| `--title <text>` | — | Override the title: used for the filename and the embedded title |
+| `--author <text>` | — | Override the embedded author tag (not the filename; needs ffmpeg and `--embed-metadata`) |
 | `--embed-thumbnail` / `--no-embed-thumbnail` | follows metadata | Cover art **inside** the file, never a loose `.jpg` |
 | `--embed-subs` / `--no-embed-subs` | follows `--subs` | Subtitles inside the file |
 | `--subs [langs]` | off | Download subtitles. Empty value = all languages |

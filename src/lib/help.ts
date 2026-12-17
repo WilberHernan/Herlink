@@ -64,6 +64,8 @@ function SpanishHelp(categories: string, paths: HelpPaths): string {
     --subs [idiomas]  descarga subtítulos (--subs=es,en; vacío = todos)
     --embed-metadata  incrusta título, miniatura y metadatos (requiere ffmpeg)
     --no-embed-metadata  no incrustar metadata ni carátula (activo por defecto)
+    --title <texto>   sobrescribe el título: nombre del archivo y metadatos incrustados
+    --author <texto>  sobrescribe el autor en los metadatos incrustados (requiere ffmpeg)
     --no-update       no auto-actualizar yt-dlp ni herlink en esta ejecución
     --retries <n>     reintentos de descarga (def. 10)
     --fragment-retries <n>  reintentos de fragmentos (def. 10)
@@ -168,6 +170,8 @@ function EnglishHelp(categories: string, paths: HelpPaths): string {
     --subs [languages]  download subtitles (--subs=es,en; empty = all)
     --embed-metadata  embed title, thumbnail and metadata (requires ffmpeg)
     --no-embed-metadata  do not embed metadata or cover art (on by default)
+    --title <text>    override the title: filename and embedded metadata
+    --author <text>   override the author in the embedded metadata (requires ffmpeg)
     --no-update       do not auto-update yt-dlp or herlink for this run
     --retries <n>     download retries (def. 10)
     --fragment-retries <n>  fragment retries (def. 10)

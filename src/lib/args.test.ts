@@ -829,3 +829,34 @@ test('search with no query fails before any work, and --limit stays unknown outs
   assert.match(empty.error ?? '', /búsqueda necesita un texto/)
   assert.match((await parseArgs(['https://a.example/v', '--limit', '5'])).error ?? '', /Opción desconocida/)
 })
+
+test('--title and --author become --parse-metadata args in the extra args (6.3)', async () => {
+  const parsed = await parseArgs([
+    '--title',
+    'My cut: 100% clean',
+    '--author=Studio A',
+    'https://a.example/v',
+  ])
+  assert.equal(parsed.error, undefined)
+  assert.deepEqual(parsed.extraArgs, [
+    '--parse-metadata',
+    ' My cut\\: 100%% clean: %(title)s',
+    '--parse-metadata',
+    ' My cut\\: 100%% clean: %(meta_title)s',
+    '--parse-metadata',
+    ' Studio A: %(meta_artist)s',
+  ])
+})
+
+test('metadata flags reject missing, flag-like, empty and newline values (6.3)', async () => {
+  assert.match((await parseArgs(['--title', '--best', 'https://a.example/v'])).error ?? '', /necesita un valor/)
+  assert.match((await parseArgs(['--title'])).error ?? '', /necesita un valor/)
+  assert.match((await parseArgs(['--title=', 'https://a.example/v'])).error ?? '', /necesita un valor/)
+  assert.match((await parseArgs(['--title', '   ', 'https://a.example/v'])).error ?? '', /necesita un valor/)
+  assert.match((await parseArgs(['--author', 'a\nb', 'https://a.example/v'])).error ?? '', /saltos de línea/)
+  assert.match((await parseArgs(['--author=a\0b', 'https://a.example/v'])).error ?? '', /saltos de línea/)
+  // Equals form allows a leading dash, unlike the spaced form.
+  const dashed = await parseArgs(['--title=-draft', 'https://a.example/v'])
+  assert.equal(dashed.error, undefined)
+  assert.deepEqual(dashed.extraArgs.slice(0, 2), ['--parse-metadata', ' -draft: %(title)s'])
+})
