@@ -9,15 +9,20 @@ import {engineBinaryPath, loadEngineState} from './engine.js'
 import {setActiveLocale} from './i18n.js'
 
 const ORIGINAL_HOME = process.env.HOME
+const ORIGINAL_USERPROFILE = process.env.USERPROFILE
 const ORIGINAL_PREFIX = process.env.PREFIX
 const ORIGINAL_ANDROID_ROOT = process.env.ANDROID_ROOT
 const ORIGINAL_PATH = process.env.PATH
 const ORIGINAL_FETCH = globalThis.fetch
+// These tests fake the bundled engine with a shell script and run it as
+// `--version`; Windows cannot execute a shell script that way.
+const posixShell = process.platform === 'win32' ? 'POSIX shell-script fake binary' : false
 let temp = ''
 
 beforeEach(async () => {
   temp = await fs.mkdtemp(path.join(os.tmpdir(), 'herlink-engine-cli-'))
   process.env.HOME = temp
+  if (process.platform === 'win32') process.env.USERPROFILE = temp
   process.env.PATH = path.join(temp, 'empty-bin')
   delete process.env.PREFIX
   delete process.env.ANDROID_ROOT
@@ -26,6 +31,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   process.env.HOME = ORIGINAL_HOME
+  if (ORIGINAL_USERPROFILE === undefined) delete process.env.USERPROFILE
+  else process.env.USERPROFILE = ORIGINAL_USERPROFILE
   process.env.PATH = ORIGINAL_PATH
   if (ORIGINAL_PREFIX === undefined) delete process.env.PREFIX
   else process.env.PREFIX = ORIGINAL_PREFIX
@@ -81,7 +88,7 @@ function releaseFetch(tag: string, payload: string): typeof fetch {
 }
 
 describe('runEngineCommand', () => {
-  it('prints the active engine, own copy and channel', async () => {
+  it('prints the active engine, own copy and channel', {skip: posixShell}, async () => {
     await writeBundled('2026.10.26')
     const out = capture()
     try {
@@ -96,7 +103,7 @@ describe('runEngineCommand', () => {
     assert.match(text, /herlink engine update/)
   })
 
-  it('uses --lang for the status output', async () => {
+  it('uses --lang for the status output', {skip: posixShell}, async () => {
     await writeBundled('2026.10.26')
     const out = capture()
     try {
@@ -107,7 +114,7 @@ describe('runEngineCommand', () => {
     assert.match(out.logs.join('\n'), /yt-dlp engine/)
   })
 
-  it('updates a channel and records the new version', async () => {
+  it('updates a channel and records the new version', {skip: posixShell}, async () => {
     const tag = '2026.10.26'
     const payload = `#!/bin/sh\necho '${tag}'\n`
     await writeBundled('2026.09.01')

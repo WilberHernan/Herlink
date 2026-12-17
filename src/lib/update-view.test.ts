@@ -22,7 +22,10 @@ test('available: release, method, exact command, notes and restart', () => {
   assert.equal(view.message, 'Herlink 0.5.0 está disponible.')
   assert.equal(view.tone, 'accent')
   assert.equal(view.method, 'Método de instalación: checkout de git')
-  assert.equal(view.command, 'Actualizá con: git pull --ff-only && npm install && npm run build')
+  const expectedCommand = process.platform === 'win32'
+    ? 'Actualizá con: git pull --ff-only\nnpm install\nnpm run build'
+    : 'Actualizá con: git pull --ff-only && npm install && npm run build'
+  assert.equal(view.command, expectedCommand)
   assert.match(view.release ?? '', /releases\/tag\/v0\.5\.0/)
   assert.equal(view.note, 'Después de actualizar, reiniciá herlink.')
 })

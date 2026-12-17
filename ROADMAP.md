@@ -39,8 +39,9 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 | **3** | **Capabilities** | Search, storage safety, cookie identity, cut, metadata | **closed** |
 | **4** | **Product** | Docs, layout matrix, backup, first run | **closed** (4.1–4.5 closed by maintainer decisions) |
 | 5 | Hardening | Diagnostics, security review, cross-platform, performance | **closed** (5.1–5.5 closed by maintainer decisions) |
+| **6** | **Confidence** | Verify the suite on Windows, document Termux, finish metadata editing | **active** (6.1) |
 
-**Current status (2026-12-16):** Phases 1–5 are done/closed with merged evidence on `main`. v0.5.1 is the latest release (GitHub Release `v0.5.1`, 2026-12-16, source of truth = GitHub releases/tags): the first release that fixes install-method detection for the documented `git clone` + `npm link` install and the Windows update path; v0.5.0 was the first release carrying the in-app update check. **5.5 App update check + `/update`** is closed: the background check (PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the repository is public, so the check reads `releases/latest` without a token (see 5.5). No phase is active.
+**Current status (2026-12-17):** Phases 1–5 are done/closed with merged evidence on `main`. Phase 6 (Confidence) is active at 6.1: the Windows CI job runs the same test suite as Linux (PR #53), with only genuinely POSIX-only harnesses skipped and documented; 6.2 Termux checklist and 6.3 metadata editing are next. v0.5.1 is the latest release (GitHub Release `v0.5.1`, 2026-12-16, source of truth = GitHub releases/tags): the first release that fixes install-method detection for the documented `git clone` + `npm link` install and the Windows update path; v0.5.0 was the first release carrying the in-app update check. **5.5 App update check + `/update`** is closed: the background check (PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the repository is public, so the check reads `releases/latest` without a token (see 5.5).
 
 The order is deliberate. Phase 1 makes every later phase cheaper: a red test blocks the
 branch, a hardcoded string cannot ship, and a killed process no longer loses the queue. It
@@ -1030,6 +1031,34 @@ separately and used CI for the full command.
   until a newer release is published. The 404 handling stays as the correct answer for a private
   fork.
 
+## Phase 6 — Confidence
+
+**Status:** active (opened 2026-12-16 by maintainer instruction).
+
+**Objective:** make "works on every environment we ship" a verified statement instead of a
+best-effort one, then close the last skipped capability.
+
+- **6.1 Windows suite in CI.** Run `npm test` in the Windows job of
+  `.github/workflows/ci.yml`, fix the real cross-platform defects it finds, and mark only
+  genuinely POSIX-only test harnesses (fake shell binaries, POSIX permission bits) with an
+  explicit platform skip and a reason. **Exit:** the Windows matrix runs the same suite as
+  Linux, minus documented skips, and is green on Node 22/24/26.
+  **Status:** done (PR #53, 2026-12-17). Windows CI now runs `npm test`. Node 22/24/26 Windows:
+  758 tests, 704 pass, 0 fail, 54 skipped (52 POSIX shell-script fake binaries, 1 POSIX
+  permission-bit test, 1 `/sdcard` absolute-path-alias test). Fixed test isolation bugs
+  (HOME vs `USERPROFILE`/`APPDATA`, `configFilePath()` instead of hardcoded paths), path
+  expectations (`path.join`, `fs.realpathSync.native`), platform-aware update command
+  expectations, and the win32 mode-bit assertion.
+- **6.2 Termux verification checklist.** A repeatable manual checklist in the docs (doctor,
+  update detection and `--apply`, shared storage, wake lock, clipboard, build) because Termux
+  cannot run in CI. **Exit:** the checklist is documented and the maintainer can follow it on
+  device.
+- **6.3 Metadata editing.** The last skipped capability: title and author editing through
+  `--parse-metadata`, with safe escaping and tests. **Exit:** a user can set title/author and
+  the embedded metadata is correct.
+
+**Phase exit criteria:** 6.1–6.3 are done and the maintainer closes the phase.
+
 ---
 
 ## Decision log
@@ -1050,3 +1079,4 @@ separately and used CI for the full command.
 | 2026-12-14 | The explicit update check bypasses the 24 h cache but still honours offline and `wifiOnly` | The user asked now, so a day-old answer is not one; a held connection is still a real reason to skip |
 | 2026-12-16 | Resolve the running script's real path to its package root when detecting the install method, and give an unrecognised install manual instructions instead of a guessed npm command | The documented `git clone` + `npm link` installs a bin symlink, so `argv[1]` and the working directory do not name the checkout; guessing `npm i -g` sends the user to a 404 when the package is not published |
 | 2026-12-16 | On Windows print the git update steps one per line and run `--apply` tokens through `cmd.exe` | PowerShell 5.1 has no `&&`, and Node refuses to spawn npm's `.cmd` shim without a shell; whitelisting the fixed tokens keeps shell syntax out |
+| 2026-12-16 | Phase 6 runs the suite on Windows and skips only POSIX-only harnesses | "Works everywhere" needs the same tests on Windows; a shell-script fake or a POSIX permission bit is a harness limit, not a product exemption |

@@ -124,7 +124,7 @@ test('isSharedStorageDir() only accepts ~/storage and its descendants', () => {
   assert.equal(isSharedStorageDir(`${storage}-other`), false)
 })
 
-test('isSharedStorageDir() accepts the absolute /sdcard and /storage/emulated/0 aliases', () => {
+test('isSharedStorageDir() accepts the absolute /sdcard and /storage/emulated/0 aliases', {skip: process.platform === 'win32' ? 'POSIX absolute path aliases (/sdcard)' : false}, () => {
   assert.equal(isSharedStorageDir('/sdcard'), true)
   assert.equal(isSharedStorageDir('/sdcard/Download/Downlink'), true)
   assert.equal(isSharedStorageDir('/storage/emulated/0'), true)
@@ -218,7 +218,7 @@ test('acquireWakeLock() never blocks or throws when the command is missing', () 
   }
 })
 
-test('acquireWakeLock()/releaseWakeLock() run the real binaries once, and release is idempotent', async () => {
+test('acquireWakeLock()/releaseWakeLock() run the real binaries once, and release is idempotent', {skip: process.platform === 'win32' ? 'POSIX shell-script fake binary' : false}, async () => {
   const restoreTermux = termuxEnv(true)
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-wl-'))
   const locked = path.join(dir, 'locked')

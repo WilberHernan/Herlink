@@ -87,7 +87,10 @@ test('update: a newer release prints the git plan and asks for --apply', async (
     assert.equal(captured.code, 0)
     const out = captured.out.join('\n')
     assert.match(out, /0\.5\.0 está disponible/)
-    assert.match(out, /git pull --ff-only && npm install && npm run build/)
+    const expectedPlan = process.platform === 'win32'
+      ? /Actualizá con: git pull --ff-only\nnpm install\nnpm run build/
+      : /Actualizá con: git pull --ff-only && npm install && npm run build/
+    assert.match(out, expectedPlan)
     assert.match(out, /herlink update --apply/)
   })
 })

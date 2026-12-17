@@ -44,9 +44,9 @@ the user asks for them.
 | Measure | Value |
 | --- | --- |
 | Version | `0.5.1` (beta) |
-| Active phase | none (Phases 1–5 are closed) |
+| Active phase | 6 — Confidence (6.1 active) |
 | Last completed subphase | 5.5 — App update check and `/update` (closed 2026-12-16) |
-| Next subphase | none planned; the maintainer opens the next phase |
+| Next subphase | 6.1 — Run the full test suite on Windows CI |
 | CI matrix | Node 22, 24 and 26 on Ubuntu and Windows (`npm run verify` gates) |
 | Build budget | 238 KB total; current build ~236 KB |
 | Runtime | Node.js >= 22 |
@@ -329,8 +329,10 @@ and settings search are on `main`.
 | 5.4 Performance budget | done | Measurable startup, memory and hot-path budgets enforced in CI |
 | 5.5 App update check | done | Background release check, `/update` screen, release indicator, `herlink update` |
 
-All planned phases (1–5) are closed. No phase is active; the next one starts only when the
-maintainer opens it. The full scope and acceptance criteria are in `ROADMAP.md`.
+All planned phases (1–5) are closed. Phase 6 (Confidence) is active: 6.1 runs the full test
+suite on Windows CI (PR #53, green on Node 22/24/26 with 54 documented POSIX-only harness
+skips); 6.2 is a Termux verification checklist and 6.3 finishes metadata editing. The full
+scope and acceptance criteria are in `ROADMAP.md`.
 
 ---
 

@@ -7,7 +7,7 @@ import {
   isFacebookUrl,
   resolveFacebookFallback,
 } from './facebook.js'
-import {loadConfig} from './config.js'
+import {configFilePath, loadConfig} from './config.js'
 import {download} from './ytdlp.js'
 import fs from 'node:fs/promises'
 import os from 'node:os'
@@ -186,8 +186,14 @@ test('REQ-041: a Cobalt error or a silent one falls through, never throws', asyn
 test('REQ-041: config accepts a cobalt block and rejects a malformed one', async () => {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'herlink-cobalt-'))
   const previous = process.env.HOME
+  const prevApp = process.env.APPDATA
+  const prevLocal = process.env.LOCALAPPDATA
   process.env.HOME = home
-  const file = path.join(home, '.config', 'herlink', 'config.json')
+  if (process.platform === 'win32') {
+    process.env.APPDATA = path.join(home, 'AppData', 'Roaming')
+    process.env.LOCALAPPDATA = path.join(home, 'AppData', 'Local')
+  }
+  const file = configFilePath()
   try {
     await fs.mkdir(path.dirname(file), {recursive: true})
 
@@ -212,11 +218,19 @@ test('REQ-041: config accepts a cobalt block and rejects a malformed one', async
   } finally {
     if (previous === undefined) delete process.env.HOME
     else process.env.HOME = previous
+    if (prevApp === undefined) delete process.env.APPDATA
+    else process.env.APPDATA = prevApp
+    if (prevLocal === undefined) delete process.env.LOCALAPPDATA
+    else process.env.LOCALAPPDATA = prevLocal
     await fs.rm(home, {recursive: true, force: true})
   }
 })
 
-test('REQ-041: a Facebook login failure surfaces the honest message through download()', async () => {
+// The download() wiring tests below drive a fake yt-dlp written as a shell
+// script and spawn it directly; Windows cannot execute that.
+const posixShellFake = process.platform === 'win32' ? 'POSIX shell-script fake binary' : false
+
+test('REQ-041: a Facebook login failure surfaces the honest message through download()', {skip: posixShellFake}, async () => {
   const bin = await fs.mkdtemp(path.join(os.tmpdir(), 'herlink-fb-bin-'))
   const outDir = await fs.mkdtemp(path.join(os.tmpdir(), 'herlink-fb-out-'))
   const log = path.join(outDir, 'argv.log')
@@ -266,7 +280,7 @@ test('REQ-041: a Facebook login failure surfaces the honest message through down
   }
 })
 
-test('REQ-041: a non-Facebook failure is not rewritten as a Facebook message', async () => {
+test('REQ-041: a non-Facebook failure is not rewritten as a Facebook message', {skip: posixShellFake}, async () => {
   const bin = await fs.mkdtemp(path.join(os.tmpdir(), 'herlink-fb-bin2-'))
   const outDir = await fs.mkdtemp(path.join(os.tmpdir(), 'herlink-fb-out2-'))
   try {
