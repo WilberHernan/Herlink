@@ -1078,8 +1078,9 @@ failure, CI green on Node 22/24/26 Ubuntu+Windows).
 
 **Status:** proposed (2026-12-17); not active until the maintainer approves the scope.
 
-**Objective:** keep the foundation current as the ecosystem moves, and turn three stated
-limitations into either a solved behaviour or a closed decision.
+**Objective:** keep the foundation current as the ecosystem moves, turn the stated
+limitations into either a solved behaviour or a closed decision, and give the whole
+interface the same deliberate polish.
 
 Research checked on 2026-12-17 (primary sources): TypeScript 7.0.2 is npm `latest`
 (native Go port announced 2026-07-08, 10x faster than the JS compiler per the
@@ -1113,6 +1114,15 @@ yt-dlp's current release is 2026.12.12.
   `.aria2` control file/file growth) without unreliable heuristics. **Exit:** either live
   progress works with a fake-downloader test, or the question is closed in `ROADMAP.md` and
   README with the evidence and the UI keeps saying why the bar is static.
+- **7.5 Interface polish audit.** Walk every screen and state against one set of rules, from
+  a 40x24 phone terminal to a wide desktop: one alignment model (titles, body and commands
+  share the same left edge or are centred as a block, never both by accident), one spacing
+  scale between sections and rows, action rows that fit the width and read as actions, and
+  copy that says what the next key does. The update screen is the first offender: its
+  hierarchy, centring, spacing and action affordances need a redesign, not another tweak.
+  Capture each screen in tmux at 40x24 and 60x24, compare, and record the findings here
+  before changing them. **Exit:** every screen passes the alignment/spacing checklist at both
+  sizes, the update screen is redesigned, and the layout matrix stays green.
 
 **Considered and deferred:** adding a second implementation language (Rust/Go native helper)
 for the measured hot paths. Node 22/24/26 already starts the built CLI in ~90 ms and keeps
