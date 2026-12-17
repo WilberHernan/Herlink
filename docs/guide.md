@@ -130,6 +130,9 @@ herlink --best "https://youtu.be/ID"
 # Audio only, embedded cover
 herlink --mp3 --embed-thumbnail "https://youtu.be/ID"
 
+# Override the title (filename + embedded tag) and the embedded author
+herlink --title "My cut: 100% clean" --author "Studio A" "https://youtu.be/ID"
+
 # One exact minute, re-encoded for a precise cut
 herlink --download-sections '*1:10-2:10' --precise-cut "https://youtu.be/ID"
 

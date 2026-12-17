@@ -11,6 +11,7 @@ import {configFilePath, loadConfig, type HerlinkConfig} from './config.js'
 import {validateFilenameTemplate} from './filename-template.js'
 import {isLocale, resolveLocale, setActiveLocale, t, type Locale} from './i18n.js'
 import {isProbablyUrl} from './platforms.js'
+import {buildMetadataEditArgs, validateMetadataValue} from './metadata-edit.js'
 import {checkSection, type SectionReason} from './sections.js'
 import {parseSponsorBlockCategories} from './sponsorblock.js'
 import type {Access} from './ytdlp.js'
@@ -160,6 +161,22 @@ export async function parseArgs(args: string[], opts: {search?: boolean} = {}): 
   // config file is only consulted when the flag is absent
   let filenameTemplate: string | undefined
   let listConfig = false
+  let metadataTitle: string | undefined
+  let metadataAuthor: string | undefined
+  const setMetadataValue = (
+    flag: '--title' | '--author',
+    value: string | undefined,
+  ): string | undefined => {
+    if (value === undefined || value === '') {
+      return t('args.flagNeedsValue', {flag})
+    }
+    const error = validateMetadataValue(value)
+    if (error === 'empty') return t('args.flagNeedsValue', {flag})
+    if (error === 'control') return t('args.metadataControl', {flag})
+    if (flag === '--title') metadataTitle = value
+    else metadataAuthor = value
+    return undefined
+  }
   // 3.4: one occurrence is one argv element, like REQ-030's --arg. Checking
   // here keeps a malformed spec from reaching a Python traceback mid-download.
   const addSection = (value: string | undefined): string | undefined => {
@@ -235,6 +252,20 @@ export async function parseArgs(args: string[], opts: {search?: boolean} = {}): 
       }
     } else if (arg.startsWith('--subs=')) {
       result.subs = arg.slice('--subs='.length)
+    } else if (arg === '--title' || arg === '--author') {
+      // A value starting with a dash needs the --title=... form, matching
+      // --user-agent; this keeps `--title --best` from eating the flag.
+      const next = args[++index]
+      if (next === undefined || next === '' || next.startsWith('-')) {
+        return {...result, error: t('args.flagNeedsValue', {flag: arg})}
+      }
+      const error = setMetadataValue(arg, next)
+      if (error) return {...result, error}
+    } else if (arg.startsWith('--title=') || arg.startsWith('--author=')) {
+      const flag = arg.startsWith('--title=') ? '--title' : '--author'
+      const value = arg.slice(flag.length + 1)
+      const error = setMetadataValue(flag, value)
+      if (error) return {...result, error}
     } else if (arg === '--embed-metadata') {
       if (!noEmbed) result.embedMetadata = true
     } else if (arg === '--no-embed-metadata') {
@@ -496,6 +527,9 @@ export async function parseArgs(args: string[], opts: {search?: boolean} = {}): 
     templateArgs = checked.args
   }
   result.extraArgs = resolveExtraArgs(templateArgs, result.extraArgs)
+  // 6.3: --title and --author become --parse-metadata pairs, appended after
+  // templates and --arg so the dedicated flags always win over a template.
+  result.extraArgs.push(...buildMetadataEditArgs({title: metadataTitle, author: metadataAuthor}))
 
   if (result.scriptable && result.urls.length === 0) {
     return {...result, error: t('args.scriptableNeedsUrl')}
