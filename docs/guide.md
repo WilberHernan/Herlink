@@ -20,7 +20,7 @@ herlink --version
 ```
 
 On Termux, install `nodejs`, `git`, `python-yt-dlp` and `ffmpeg` with `pkg` first. Herlink never
-downloads the glibc yt-dlp build there; it cannot run on Android's bionic libc. On Arch Linux, install
+downloads the glibc yt-dlp build there; it cannot run on Android's bionic libc. After installing, follow the [Termux verification checklist](termux-checklist.md) on device. On Arch Linux, install
 dependencies with pacman (`sudo pacman -S --needed nodejs npm ffmpeg git`, and optionally `yt-dlp`).
 
 ## 2. The first download

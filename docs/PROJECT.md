@@ -331,7 +331,8 @@ and settings search are on `main`.
 
 All planned phases (1–5) are closed. Phase 6 (Confidence) is active: 6.1 runs the full test
 suite on Windows CI (PR #53, green on Node 22/24/26 with 54 documented POSIX-only harness
-skips); 6.2 is a Termux verification checklist and 6.3 finishes metadata editing. The full
+skips); 6.2 is the Termux verification checklist (`docs/termux-checklist.md`, pending the
+maintainer's on-device run); 6.3 finishes metadata editing. The full
 scope and acceptance criteria are in `ROADMAP.md`.
 
 ---

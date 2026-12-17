@@ -38,7 +38,7 @@ sudo pacman -S --needed ffmpeg
 pkg install ffmpeg
 ```
 
-If `ffmpeg` is missing, Herlink can still probe and list formats, but a download that needs a merge will leave **separate video/audio files** (or fail at the merge step). Run `herlink doctor` to confirm ffmpeg is detected. On Termux, a linking error from `ffmpeg -version` usually means a half-upgraded package: `pkg upgrade` fixes it.
+If `ffmpeg` is missing, Herlink can still probe and list formats, but a download that needs a merge will leave **separate video/audio files** (or fail at the merge step). Run `herlink doctor` to confirm ffmpeg is detected. On Termux, a linking error from `ffmpeg -version` usually means a half-upgraded package: `pkg upgrade` fixes it. See the [Termux verification checklist](termux-checklist.md) for the full on-device check.
 
 ## Why did a bot check still fail after I passed cookies?
 

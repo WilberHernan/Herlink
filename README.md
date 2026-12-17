@@ -115,6 +115,8 @@ pkg install nodejs git python-yt-dlp ffmpeg
 ```
 
 > Important: many sites serve video and audio as separate streams. Without `ffmpeg`, a download can end up as **separate audio/video files** (or fail at the merge step). Install `ffmpeg` before the first download.
+>
+> After installing, follow the [Termux verification checklist](docs/termux-checklist.md) to check storage, doctor, update, wake lock and clipboard on device.
 
 ### 2. Install Herlink
 

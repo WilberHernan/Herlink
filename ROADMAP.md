@@ -41,7 +41,7 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 | 5 | Hardening | Diagnostics, security review, cross-platform, performance | **closed** (5.1–5.5 closed by maintainer decisions) |
 | **6** | **Confidence** | Verify the suite on Windows, document Termux, finish metadata editing | **active** (6.1) |
 
-**Current status (2026-12-17):** Phases 1–5 are done/closed with merged evidence on `main`. Phase 6 (Confidence) is active at 6.1: the Windows CI job runs the same test suite as Linux (PR #53), with only genuinely POSIX-only harnesses skipped and documented; 6.2 Termux checklist and 6.3 metadata editing are next. v0.5.1 is the latest release (GitHub Release `v0.5.1`, 2026-12-16, source of truth = GitHub releases/tags): the first release that fixes install-method detection for the documented `git clone` + `npm link` install and the Windows update path; v0.5.0 was the first release carrying the in-app update check. **5.5 App update check + `/update`** is closed: the background check (PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the repository is public, so the check reads `releases/latest` without a token (see 5.5).
+**Current status (2026-12-17):** Phases 1–5 are done/closed with merged evidence on `main`. Phase 6 (Confidence) is active: 6.1 Windows CI suite is done (PR #53), 6.2 Termux verification checklist is documented in `docs/termux-checklist.md`, and 6.3 metadata editing is next. v0.5.1 is the latest release (GitHub Release `v0.5.1`, 2026-12-16, source of truth = GitHub releases/tags): the first release that fixes install-method detection for the documented `git clone` + `npm link` install and the Windows update path; v0.5.0 was the first release carrying the in-app update check. **5.5 App update check + `/update`** is closed: the background check (PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the repository is public, so the check reads `releases/latest` without a token (see 5.5).
 
 The order is deliberate. Phase 1 makes every later phase cheaper: a red test blocks the
 branch, a hardcoded string cannot ship, and a killed process no longer loses the queue. It
@@ -1052,7 +1052,8 @@ best-effort one, then close the last skipped capability.
 - **6.2 Termux verification checklist.** A repeatable manual checklist in the docs (doctor,
   update detection and `--apply`, shared storage, wake lock, clipboard, build) because Termux
   cannot run in CI. **Exit:** the checklist is documented and the maintainer can follow it on
-  device.
+  device. **Status:** documented in `docs/termux-checklist.md` and linked from README, guide
+  and FAQ (2026-12-17); pending the maintainer's on-device run.
 - **6.3 Metadata editing.** The last skipped capability: title and author editing through
   `--parse-metadata`, with safe escaping and tests. **Exit:** a user can set title/author and
   the embedded metadata is correct.
