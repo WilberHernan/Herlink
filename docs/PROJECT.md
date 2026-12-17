@@ -329,11 +329,11 @@ and settings search are on `main`.
 | 5.4 Performance budget | done | Measurable startup, memory and hot-path budgets enforced in CI |
 | 5.5 App update check | done | Background release check, `/update` screen, release indicator, `herlink update` |
 
-All planned phases (1–5) are closed. Phase 6 (Confidence) is active: 6.1 runs the full test
+Phases 1–6 are closed. Phase 6 (Confidence) closed on 2026-12-17: 6.1 runs the full test
 suite on Windows CI (PR #53, green on Node 22/24/26 with 54 documented POSIX-only harness
-skips); 6.2 is the Termux verification checklist (`docs/termux-checklist.md`, pending the
-maintainer's on-device run); 6.3 adds title/author metadata editing via `--title`/`--author`
-(PR #55). The full scope and acceptance criteria are in `ROADMAP.md`.
+skips); 6.2 is the Termux verification checklist (`docs/termux-checklist.md`); 6.3 adds
+title/author metadata editing via `--title`/`--author` (PR #55). Phase 7 (Frontier) is
+proposed in `ROADMAP.md` and waits for the maintainer's authorization.
 
 ---
 

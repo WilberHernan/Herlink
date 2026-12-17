@@ -39,9 +39,10 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 | **3** | **Capabilities** | Search, storage safety, cookie identity, cut, metadata | **closed** |
 | **4** | **Product** | Docs, layout matrix, backup, first run | **closed** (4.1–4.5 closed by maintainer decisions) |
 | 5 | Hardening | Diagnostics, security review, cross-platform, performance | **closed** (5.1–5.5 closed by maintainer decisions) |
-| **6** | **Confidence** | Verify the suite on Windows, document Termux, finish metadata editing | **active** (6.1–6.3) |
+| **6** | **Confidence** | Verify the suite on Windows, document Termux, finish metadata editing | **closed** (2026-12-17) |
+| **7** | **Frontier** | Modern toolchain, scrollable lists, headless retry, aria2c progress answer | **planned** (proposal awaiting maintainer) |
 
-**Current status (2026-12-17):** Phases 1–5 are done/closed with merged evidence on `main`. Phase 6 (Confidence) is active: 6.1 Windows CI suite is done (PR #53), 6.2 Termux verification checklist is documented in `docs/termux-checklist.md` (pending the maintainer's on-device run), and 6.3 title/author metadata editing is done (`--title`/`--author`, PR #55). Phase closure is the maintainer's call. v0.5.1 is the latest release (GitHub Release `v0.5.1`, 2026-12-16, source of truth = GitHub releases/tags): the first release that fixes install-method detection for the documented `git clone` + `npm link` install and the Windows update path; v0.5.0 was the first release carrying the in-app update check. **5.5 App update check + `/update`** is closed: the background check (PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the repository is public, so the check reads `releases/latest` without a token (see 5.5).
+**Current status (2026-12-17):** Phases 1–6 are closed with merged evidence on `main`. Phase 6 (Confidence) closed by maintainer decision on 2026-12-17: 6.1 Windows CI suite (PR #53), 6.2 Termux verification checklist in `docs/termux-checklist.md` (accepted at closure), and 6.3 title/author metadata editing (PR #55). Phase 7 (Frontier) is proposed below and waits for the maintainer's authorization. v0.5.1 is the latest release (GitHub Release `v0.5.1`, 2026-12-16, source of truth = GitHub releases/tags): the first release that fixes install-method detection for the documented `git clone` + `npm link` install and the Windows update path; v0.5.0 was the first release carrying the in-app update check. **5.5 App update check + `/update`** is closed: the background check (PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the repository is public, so the check reads `releases/latest` without a token (see 5.5).
 
 The order is deliberate. Phase 1 makes every later phase cheaper: a red test blocks the
 branch, a hardcoded string cannot ship, and a killed process no longer loses the queue. It
@@ -1034,7 +1035,7 @@ separately and used CI for the full command.
 
 ## Phase 6 — Confidence
 
-**Status:** active (opened 2026-12-16 by maintainer instruction).
+**Status:** closed by maintainer decision (2026-12-17; opened 2026-12-16).
 
 **Objective:** make "works on every environment we ship" a verified statement instead of a
 best-effort one, then close the last skipped capability.
@@ -1054,7 +1055,8 @@ best-effort one, then close the last skipped capability.
   update detection and `--apply`, shared storage, wake lock, clipboard, build) because Termux
   cannot run in CI. **Exit:** the checklist is documented and the maintainer can follow it on
   device. **Status:** documented in `docs/termux-checklist.md` and linked from README, guide
-  and FAQ (2026-12-17); pending the maintainer's on-device run.
+  and FAQ (2026-12-17); accepted at phase closure, with the on-device run left to the
+  maintainer.
 - **6.3 Metadata editing.** The last skipped capability: title and author editing through
   `--parse-metadata`, with safe escaping and tests. **Exit:** a user can set title/author and
   the embedded metadata is correct. **Status:** done (PR #55, 2026-12-17). `--title` and
@@ -1064,6 +1066,63 @@ best-effort one, then close the last skipped capability.
   help/README/guide updated.
 
 **Phase exit criteria:** 6.1–6.3 are done and the maintainer closes the phase.
+
+**Closed 2026-12-17** by maintainer decision after the merged work and the local
+verification pass (typecheck, build + bundle budget, docs check, layout matrix, startup
+budget, smoke CLI; 763/764 tests locally with the one documented root-only cache fallback
+failure, CI green on Node 22/24/26 Ubuntu+Windows).
+
+---
+
+## Phase 7 — Frontier (proposed)
+
+**Status:** proposed (2026-12-17); not active until the maintainer approves the scope.
+
+**Objective:** keep the foundation current as the ecosystem moves, and turn three stated
+limitations into either a solved behaviour or a closed decision.
+
+Research checked on 2026-12-17 (primary sources): TypeScript 7.0.2 is npm `latest`
+(native Go port announced 2026-07-08, 10x faster than the JS compiler per the
+announcement); Ink 8.0.0 requires React 19.3+ and adds `contentOffsetX/Y`,
+`clientWidth/clientHeight` in `useBoxMetrics()`, `incrementalRendering` prefix skipping and
+a set of terminal rendering fixes (breaking: numeric `minWidth`/`maxWidth`, generic Node
+stream types, `useInput` drops unrecognized control sequences); tsup 9.0.0 is current;
+Node 22 is in maintenance until 2027-04-30, Node 24 and 26 are the supported LTS lines;
+yt-dlp's current release is 2026.12.12.
+
+- **7.1 Toolchain on current majors.** Upgrade TypeScript 5.9 -> 7.0, Ink 7.1 -> 8.0 with
+  React 19.3, and tsup 8.5 -> 9.0; adapt to the breaking changes (numeric `Box` width
+  constraints, generic stream types where `stdout.columns` is read, dropped terminal
+  replies), and record the typecheck and startup-budget deltas. **Exit:** typecheck, build,
+  full suite and layout matrix are green on Node 22/24/26 Ubuntu+Windows, with measured
+  before/after typecheck time and no startup or bundle-budget regression.
+- **7.2 Scrollable full-screen lists.** Use Ink 8's `contentOffsetY` and
+  `clientHeight`/`measureElement()` to let the finished-files list (and any list that still
+  truncates, such as the picker or failed history) scroll instead of ending in `+N more`.
+  Keyboard-first: arrows plus page keys, selection and focus preserved, verified in tmux at
+  40x24 and 60x24. **Exit:** every finished file is reachable at the smallest supported
+  size; layout matrix stays green.
+- **7.3 Non-interactive retry.** Give scripts and cron a way to retry saved failures
+  without a prompt: `herlink retry --all` re-runs every saved failure with its stored
+  options, prints one result line per item and exits non-zero when any item fails. Keep the
+  interactive picker as the default. **Exit:** `--all` works with no TTY, refuses when the
+  failed list is empty with a clear message, and has tests for success, partial failure and
+  option propagation.
+- **7.4 aria2c progress decision.** Investigate whether external-downloader progress can be
+  surfaced honestly (yt-dlp progress output with `aria2c` downloader args, or observing the
+  `.aria2` control file/file growth) without unreliable heuristics. **Exit:** either live
+  progress works with a fake-downloader test, or the question is closed in `ROADMAP.md` and
+  README with the evidence and the UI keeps saying why the bar is static.
+
+**Considered and deferred:** adding a second implementation language (Rust/Go native helper)
+for the measured hot paths. Node 22/24/26 already starts the built CLI in ~90 ms and keeps
+the first frame inside its budget; a second toolchain would add install, Termux, Windows and
+release cost for no measured user gain. Revisit only if a profiled bottleneck proves Node
+cannot meet a budget. macOS CI is not claimed as a target and stays out of scope unless the
+maintainer asks for it.
+
+**Phase exit criteria:** 7.1–7.4 are done or explicitly closed with evidence, and the
+maintainer closes the phase.
 
 ---
 
@@ -1087,3 +1146,4 @@ best-effort one, then close the last skipped capability.
 | 2026-12-16 | On Windows print the git update steps one per line and run `--apply` tokens through `cmd.exe` | PowerShell 5.1 has no `&&`, and Node refuses to spawn npm's `.cmd` shim without a shell; whitelisting the fixed tokens keeps shell syntax out |
 | 2026-12-16 | Phase 6 runs the suite on Windows and skips only POSIX-only harnesses | "Works everywhere" needs the same tests on Windows; a shell-script fake or a POSIX permission bit is a harness limit, not a product exemption |
 | 2026-12-17 | Title/author editing uses leading-space literal `--parse-metadata` with `%` and `:` escaping, setting `title` + `meta_title` and `meta_artist` | yt-dlp treats any non-field FROM side as an output template; escaping `%` prevents template expansion and `:` prevents splitting, while meta_* guarantees the embedded tag wins over source fields without changing the filename for author |
+| 2026-12-17 | Phase 6 closed; Phase 7 proposed with toolchain upgrades, scrollable lists, headless retry and an aria2c decision | Ink 8 directly supplies scrollable views for the `+N more` limitation and TypeScript 7 speeds the gate; the headless retry and aria2c questions are the remaining stated limitations worth closing before claiming a complete product |
