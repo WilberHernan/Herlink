@@ -342,7 +342,7 @@ proposed in `ROADMAP.md` and waits for the maintainer's authorization.
 - Windows is supported (best-effort) and covered by CI on Windows/Linux Node 22/24/26; Linux and Termux remain the most battle-tested targets.
 - `--aria2c` works but disables the live progress bar.
 - `herlink retry` is interactive; there is no headless retry yet.
-- Very large filename lists hide the tail behind `+N more`.
+- Very large filename lists show one window at a time on the done screen (↑↓, page keys and the mouse wheel move it); the error lines above them are not windowed.
 - The reference study is GPL-3.0-or-later; Herlink is MIT. Never copy code, assets, copy text or
   resources from it. See `docs/ideas.md`.
 - DRM is out of scope. Herlink is a yt-dlp front-end, not a bypass service.

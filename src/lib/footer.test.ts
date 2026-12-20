@@ -6,6 +6,18 @@ const keys = (rows: Array<[string, string]>) => rows.map(([key]) => key)
 const labels = (rows: Array<[string, string]>) => rows.map(([, label]) => label)
 const labelOf = (rows: Array<[string, string]>, key: string) => rows.find(([k]) => k === key)?.[1]
 
+test('done announces scrolling only when files sit below the window (7.2)', () => {
+  const overflowing = footerHints({screen: 'done', locale: 'es', rowCount: 40, listRows: 5})
+  assert.equal(labelOf(overflowing, '↑↓'), 'mover')
+  assert.equal(labelOf(footerHints({screen: 'done', locale: 'en', rowCount: 40, listRows: 5}), '↑↓'), 'move')
+  // fits on screen: nothing to announce
+  assert.equal(labelOf(footerHints({screen: 'done', locale: 'es', rowCount: 5, listRows: 5}), '↑↓'), undefined)
+  assert.equal(labelOf(footerHints({screen: 'done', locale: 'es'}), '↑↓'), undefined)
+  // retry and scroll coexist, retry first
+  const both = footerHints({screen: 'done', locale: 'es', retryable: true, rowCount: 40, listRows: 5})
+  assert.deepEqual(keys(both).slice(0, 2), ['r', '↑↓'])
+})
+
 test('done offers retry only when the run left failures', () => {
   const failed = footerHints({screen: 'done', locale: 'es', retryable: true})
   assert.equal(labelOf(failed, 'r'), 'reintentar')

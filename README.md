@@ -638,8 +638,9 @@ Stated plainly, because a tool you trust is one that tells you where it breaks.
   herlink's own behaviour, but it is a list, not a sandbox. `--exec` is deliberately allowed.
 - **SponsorBlock needs ffmpeg and only works on YouTube.** Without ffmpeg the flags are dropped
   with a message.
-- **A capped filename list hides the tail.** Very large runs show the first
-  `max(5, rows - 34)` paths and a `+N more` line, so you may need to look in the folder.
+- **A very large filename list is a window.** On the done screen, a long run shows
+  `max(5, rows - 34)` paths at a time with a `1–5 of 40` range line; ↑↓, page keys, Home/End
+  and the mouse wheel move the window until every file is on screen.
 - **`herlink retry` is interactive.** The failed history is not exposed headlessly yet; a cron
   job can download, but retrying its failures needs a terminal.
 
