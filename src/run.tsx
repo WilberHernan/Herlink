@@ -5,12 +5,12 @@ import type {CliArgs} from './lib/args.js'
 import {readClipboard} from './lib/clipboard.js'
 import {isProbablyUrl} from './lib/platforms.js'
 import {shortenPath} from './lib/format.js'
-import {runScriptable} from './lib/queue.js'
+import {runRetryAll, runScriptable} from './lib/queue.js'
 import {acquireWakeLock, isTermux, releaseWakeLock, resolveOutDir} from './lib/termux.js'
 import {effectiveNoUpdate, ensureYtDlp, findAria2c, isBundledBinary, maybeSelfUpdate, searchVideos} from './lib/ytdlp.js'
 import {appendMissingUrls, fileQueuePersistence, loadQueue, type QueueFile, type StoredQueueItem} from './lib/queue-store.js'
 import {queueNoticeText} from './lib/queue-notice.js'
-import {failedToQueueItems, fileFailurePersistence, loadFailed} from './lib/failed.js'
+import {failedToQueueItems, fileFailurePersistence, loadFailed, type FailedFile} from './lib/failed.js'
 import {failedNoticeText} from './lib/failed-notice.js'
 import {t} from './lib/i18n.js'
 import {logError} from './lib/log.js'
@@ -26,16 +26,20 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
   // to replay; the queue's picker is the honest place to ask.
   let retryItems: StoredQueueItem[] | undefined
   let failedNotice: string | undefined
+  let failedState: FailedFile | undefined
   if (retryMode) {
     if (args.urls.length > 0) {
       console.error(`herlink: ${t('failed.retryNoUrls')}`)
       process.exit(1)
     }
-    if (!process.stdin.isTTY || !process.stdout.isTTY || args.scriptable) {
+    // 7.3: `--all` is the headless shape of retry, so no terminal is needed
+    // (the --best/--mp3 combination is already refused at parse time)
+    if (!args.retryAll && (!process.stdin.isTTY || !process.stdout.isTTY || args.scriptable)) {
       console.error(`herlink: ${t('failed.retryNeedsTty')}`)
       process.exit(1)
     }
     const loadedFailed = await loadFailed()
+    failedState = loadedFailed.state
     failedNotice = loadedFailed.notice
       ? failedNoticeText(
           loadedFailed.notice,
@@ -53,6 +57,11 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
     }
   }
 
+  if (args.retryAll && !retryMode) {
+    console.error(`herlink: ${t('failed.allNeedsRetry')}`)
+    process.exit(1)
+  }
+
   const seenConfig = await loadConfig()
   const seenVersion = 'config' in seenConfig ? seenConfig.config.seenVersion : undefined
 
@@ -60,16 +69,21 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
   // C6: not only the pipe case — an interactive terminal also gets the headless
   // path, so cron/scripts that run under a PTY behave like the pipe they expect
   // (REQ-003 says scriptable never renders an interactive picker)
+  // the engine setup both headless shapes share: resolve yt-dlp, and keep a
+  // bundled copy fresh (-U at startup, D11; --no-update in the argv, REQ-022)
+  const ensureEngine = async () => {
+    const ytdlp = await ensureYtDlp(status => process.stderr.write(status + '\n'))
+    const bundled = isBundledBinary(ytdlp)
+    const noUpdate = effectiveNoUpdate(args.noUpdate, ytdlp)
+    if (!args.noUpdate && bundled) {
+      await maybeSelfUpdate(ytdlp, status => process.stderr.write(status + '\n'))
+    }
+    return {ytdlp, noUpdate}
+  }
+
   if (args.scriptable) {
     try {
-      const ytdlp = await ensureYtDlp(status => process.stderr.write(status + '\n'))
-      // herlink manages freshness of the bundled copy: -U at startup (D11,
-      // REQ-020/021) and --no-update in probe/download args (REQ-022)
-      const bundled = isBundledBinary(ytdlp)
-      const noUpdate = effectiveNoUpdate(args.noUpdate, ytdlp)
-      if (!args.noUpdate && bundled) {
-        await maybeSelfUpdate(ytdlp, status => process.stderr.write(status + '\n'))
-      }
+      const {ytdlp, noUpdate} = await ensureEngine()
       const outDir = args.outDir ?? (await resolveOutDir()).dir
       // 3.1: headless search has no picker, so every hit becomes an item and
       // follows the same downloader a pasted link would.
@@ -114,6 +128,50 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
       // runScriptable already printed filepaths (stdout) and errors (stderr).
       // A held network is not a successful run: no hold control exists here, so
       // the caller must be told to retry (2.6).
+      process.exit(outcome.errors.length > 0 || outcome.cancelled || outcome.networkHold ? 1 : 0)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      await logError(`run: ${message}`)
+      console.error(`herlink: ${message}`)
+      process.exit(1)
+    }
+  }
+
+  // 7.3: `retry --all` replays the failed history through the same queue the
+  // picker uses, headless. Stored formats replay; choiceless failures get a
+  // fresh probe and the best format. One line per item, non-zero exit when
+  // any item fails, so a cron job can tell a clean night from a broken link.
+  if (retryMode && args.retryAll) {
+    try {
+      const {ytdlp, noUpdate} = await ensureEngine()
+      const outDir = args.outDir ?? (await resolveOutDir()).dir
+      const history = failedState?.items ?? []
+      const wakelock = isTermux() ? acquireWakeLock() : false
+      const outcome = await runRetryAll(ytdlp, history, {
+        outDir,
+        access: args.access,
+        embedMetadata: args.embedMetadata,
+        subs: args.subs,
+        noUpdate,
+        retries: args.retries,
+        fragmentRetries: args.fragmentRetries,
+        retrySleep: args.retrySleep,
+        socketTimeout: args.socketTimeout,
+        downloadArchive: args.downloadArchive,
+        breakOnExisting: args.breakOnExisting,
+        sponsorblockRemove: args.sponsorblockRemove,
+        sponsorblockMark: args.sponsorblockMark,
+        extraArgs: args.extraArgs,
+        embedThumbnail: args.embedThumbnail,
+        embedSubs: args.embedSubs,
+        filenameTemplate: args.filenameTemplate,
+        aria2c: args.aria2c ? await findAria2c() : {available: false},
+        sections: args.sections,
+        preciseCut: args.preciseCut,
+        failures: fileFailurePersistence,
+        history,
+      })
+      if (wakelock) releaseWakeLock()
       process.exit(outcome.errors.length > 0 || outcome.cancelled || outcome.networkHold ? 1 : 0)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)

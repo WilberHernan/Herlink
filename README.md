@@ -265,6 +265,13 @@ moved aside and reported, like a corrupt queue.
 `retry` needs an interactive terminal: a failure recorded before a format was chosen has no
 format to replay, so the queue's picker asks. It refuses extra URLs and `--scriptable`.
 
+For cron and scripts there is `herlink retry --all`: it replays every saved failure through
+the same queue with no terminal at all. A failure saved with a format replays that format; one
+saved before a choice gets a fresh probe and the best format. It prints one line per item
+(`✓ url → path` on stdout, `✗ url — reason` on stderr), clears the successes from the history,
+re-records the failures with their attempt count grown by one, and exits non-zero when any
+item fails. An empty history prints "No failed downloads to retry" and exits 0.
+
 ### Playlists
 
 Herlink picks one of two strategies automatically:
@@ -641,8 +648,9 @@ Stated plainly, because a tool you trust is one that tells you where it breaks.
 - **A very large filename list is a window.** On the done screen, a long run shows
   `max(5, rows - 34)` paths at a time with a `1–5 of 40` range line; ↑↓, page keys, Home/End
   and the mouse wheel move the window until every file is on screen.
-- **`herlink retry` is interactive.** The failed history is not exposed headlessly yet; a cron
-  job can download, but retrying its failures needs a terminal.
+- **`herlink retry --all` doesn't ask.** Failures saved without a format are retried with a
+  fresh probe's best format instead of the picker, so a choiceless row may come back at a
+  different quality than the one you would have picked.
 
 ---
 

@@ -1127,6 +1127,17 @@ yt-dlp's current release is 2026.12.12.
   interactive picker as the default. **Exit:** `--all` works with no TTY, refuses when the
   failed list is empty with a clear message, and has tests for success, partial failure and
   option propagation.
+  **Status:** done (2026-12-20). `herlink retry --all` replays the failed history through
+  `runRetryAll`, which wraps the same `runScriptable`/`runQueue` headless downloads use: a
+  saved format replays (`runQueue` now short-circuits a saved choice the same way the
+  parallel driver does for a resumed item), a choiceless failure gets a fresh probe and the
+  best format, and the format a failed attempt resolved is recorded back so the next retry
+  replays it. One line per item (✓ path on stdout, ✗ reason on stderr), successes leave the
+  history, failures return with attempts + 1, exit 1 when any item fails (empty history:
+  clear message, exit 0). `--all` without `retry`, or combined with `--best`/`--mp3`, is
+  refused with its own message. The queue gains an `onItemSettled` hook fired at each item's
+  terminal state, never on a network hold. Tests pin the replay, the choiceless probe, and
+  the re-record with its grown attempt count.
 - **7.4 aria2c progress decision.** Investigate whether external-downloader progress can be
   surfaced honestly (yt-dlp progress output with `aria2c` downloader args, or observing the
   `.aria2` control file/file growth) without unreliable heuristics. **Exit:** either live
@@ -1143,6 +1154,17 @@ yt-dlp's current release is 2026.12.12.
   Capture each screen in tmux at 40x24 and 60x24, compare, and record the findings here
   before changing them. **Exit:** every screen passes the alignment/spacing checklist at both
   sizes, the update screen is redesigned, and the layout matrix stays green.
+
+**Researched after 7.1–7.3 (2026-12-20; Parabolic, Tartube and Stacher releases and docs):**
+candidates for a later subphase, none scheduled until I pick one — shell completions
+(bash/zsh/fish; yt-dlp ships them and the flag table here is already centralized), deno in
+`doctor`/`engine` (yt-dlp's YouTube extractor increasingly needs a JS runtime and herlink
+only manages yt-dlp/ffmpeg/aria2c today), a first-class `--limit-rate` (Parabolic and
+JDownloader expose a speed limit; here it is `--arg` only), channel subscriptions with
+scheduled checks (Tartube's core; the largest gap and the one that needs its own scoping),
+and winget/scoop manifests once releases carry a portable asset (Stacher ships on winget).
+Considered and left out: a browser-extension companion (Parabolic has one; outside the
+terminal scope) and split-chapter files (against one-download-one-file unless opt-in).
 
 **Considered and deferred:** adding a second implementation language (Rust/Go native helper)
 for the measured hot paths. Node 22/24/26 already starts the built CLI in ~90 ms and keeps

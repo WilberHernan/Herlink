@@ -43,6 +43,7 @@ test('parses a url and a spaced theme option without confusing the value for the
     retrySleep: '1',
     socketTimeout: 30,
     aria2c: false,
+    retryAll: false,
     breakOnExisting: false,
     extraArgs: [],
   })
@@ -63,6 +64,7 @@ test('parses an equals-style theme option after the url', async () => {
     retrySleep: '1',
     socketTimeout: 30,
     aria2c: false,
+    retryAll: false,
     breakOnExisting: false,
     extraArgs: [],
   })
@@ -82,6 +84,7 @@ test('collects multiple positional urls in order', async () => {
     retrySleep: '1',
     socketTimeout: 30,
     aria2c: false,
+    retryAll: false,
     breakOnExisting: false,
     extraArgs: [],
   })
@@ -122,6 +125,20 @@ test('--best and --mp3 set the scriptable kind', async () => {
   const mp3 = await parseArgs(['--mp3', 'https://example.com/v'])
   assert.equal(mp3.error, undefined)
   assert.equal(mp3.scriptable, 'mp3')
+})
+
+test('--all sets retryAll, and parse keeps it apart from scriptable (7.3)', async () => {
+  const all = await parseArgs(['--all'])
+  assert.equal(all.error, undefined)
+  assert.equal(all.retryAll, true)
+  const plain = await parseArgs(['https://example.com/v'])
+  assert.equal(plain.retryAll, false, 'a normal run never retries the history')
+  // --all replays each failure's saved format, so --best/--mp3 cannot join:
+  // the combination is a parse error with its own message (7.3)
+  const both = await parseArgs(['--all', '--best'])
+  assert.equal(both.retryAll, true)
+  assert.equal(both.scriptable, 'best')
+  assert.match(both.error ?? '', /no se combina/)
 })
 
 test('--arg repeats, survives spaces, and lands in extraArgs (REQ-030)', async () => {

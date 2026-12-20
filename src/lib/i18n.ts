@@ -135,6 +135,8 @@ const es = {
   'failed.retryNoUrls': '«retry» no acepta enlaces; reintenta el historial de fallos',
   'failed.loadFailed': 'No se pudo leer el historial de fallos.',
   'failed.unknownReason': 'error sin detalle',
+  'failed.allNeedsRetry': '`--all` solo tiene sentido con `herlink retry`',
+  'failed.allWithScriptable': '`retry --all` no se combina con `--best`/`--mp3`: cada fallo reintenta con su formato guardado',
   'tray.more': '+{count} más',
 
   // ── done screen ───────────────────────────────────────────────────────────
@@ -231,6 +233,9 @@ const es = {
     'herlink: no hay terminal interactiva — agregá --best (video, mejor calidad) o --mp3 (solo audio) para ejecutar sin interfaz.',
   'cli.downloaded': '✓ descargado → {path}',
   'cli.networkHold': 'Sin conexión — la descarga quedó en espera; reintentá cuando vuelva',
+  'cli.retryOk': '✓ {url} → {path}',
+  'cli.retryOkMore': ' (+{count} más)',
+  'cli.retryFail': '✗ {url} — {reason}',
   'cli.defaultName': 'filenameTemplate\t(sin definir — se usa el nombre predeterminado)',
 
   // ── argument errors ───────────────────────────────────────────────────────
@@ -590,6 +595,8 @@ const en: Record<MessageKey, string> = {
   'failed.retryNoUrls': 'retry takes no links; it retries the failed history',
   'failed.loadFailed': 'Could not read the failed history.',
   'failed.unknownReason': 'error with no detail',
+  'failed.allNeedsRetry': '`--all` only makes sense with `herlink retry`',
+  'failed.allWithScriptable': '`retry --all` does not combine with `--best`/`--mp3`: each failure retries with its saved format',
   'tray.more': '+{count} more',
 
   'done.cancelledHeading': '✗ Canceled',
@@ -681,6 +688,9 @@ const en: Record<MessageKey, string> = {
     'herlink: no interactive terminal — add --best (video, best quality) or --mp3 (audio only) to run without the interface.',
   'cli.downloaded': '✓ downloaded → {path}',
   'cli.networkHold': 'Connection lost — the download was left waiting; retry when it is back',
+  'cli.retryOk': '✓ {url} → {path}',
+  'cli.retryOkMore': ' (+{count} more)',
+  'cli.retryFail': '✗ {url} — {reason}',
   'cli.defaultName': 'filenameTemplate\t(not set — the default name is used)',
 
   'args.themeNeedsValue': '--theme needs a value: auto, light or dark',

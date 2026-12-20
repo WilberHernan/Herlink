@@ -21,6 +21,7 @@ import {
   type PostprocessStage,
   type VideoInfo,
 } from './ytdlp.js'
+import type {FailedItem, FailurePersistence} from './failed.js'
 import {
   DEFAULT_MAX_RETRY_ATTEMPTS,
   DEFAULT_RETRY_BACKOFF_MS,
@@ -139,6 +140,15 @@ export type QueueRunOptions = {
   onProgress?: (progress: DownloadProgress) => void
   onProcessing?: (stage?: PostprocessStage) => void
   onStatus?: (message: string) => void
+  /**
+   * Fired once per item at its terminal state — never for a network hold,
+   * which is unfinished work, not a result. Headless runners report and
+   * persist per item from here; the TUI leaves it unset.
+   */
+  onItemSettled?: (
+    item: QueueItem,
+    result: {status: 'done' | 'error' | 'cancelled'; filepaths: string[]; errors: string[]},
+  ) => void
 }
 
 export type ItemResult = {filepaths: string[]; errors: string[]; cancelled: boolean; networkHold?: boolean}
@@ -231,6 +241,9 @@ export async function runItem(
     errors.push(t('queue.pickUnavailable', {url: item.url}))
     return {filepaths, errors, cancelled}
   }
+  // Remember the answer on the item: a headless retry records it back into
+  // the failed history so the next attempt replays this format (7.3).
+  item.choice = choice
   const handlers: DownloadHandlers = {
     onProgress: hooks.onProgress ?? (() => {}),
     onProcessing: hooks.onProcessing ?? (() => {}),
@@ -576,9 +589,21 @@ export async function runQueue(
       break
     }
     opts.onItem?.(index)
-    const result = await runItem(item, opts, opts.signal, hooks, deps)
+    // a saved format replays instead of asking choiceFor again — the same
+    // short-circuit the parallel driver applies for a resumed item (7.3)
+    const itemOpts: QueueRunOptions = item.choice
+      ? {...opts, choiceFor: () => item.choice as DownloadChoice}
+      : opts
+    const result = await runItem(item, itemOpts, opts.signal, hooks, deps)
     filepaths.push(...result.filepaths)
     errors.push(...result.errors)
+    if (!result.networkHold) {
+      opts.onItemSettled?.(item, {
+        status: result.cancelled ? 'cancelled' : result.errors.length > 0 ? 'error' : 'done',
+        filepaths: result.filepaths,
+        errors: result.errors,
+      })
+    }
     if (result.cancelled) {
       cancelled = true
       break
@@ -1037,6 +1062,10 @@ export type ScriptableOptions = {
   retryBackoffMs?: number
   maxRetryAttempts?: number
   signal?: AbortSignal
+  /** Per-item terminal callback, forwarded to the queue (7.3). */
+  onItemSettled?: QueueRunOptions['onItemSettled']
+  /** Print the aggregate filepath/error summary at the end (default true). */
+  reportOutcome?: boolean
 }
 
 /**
@@ -1092,15 +1121,86 @@ export async function runScriptable(
       maxRetryAttempts: opts.maxRetryAttempts,
       signal: opts.signal,
       choiceFor: info => (opts.scriptable === 'mp3' ? audioChoice(info) : bestChoice(info)),
+      onItemSettled: opts.onItemSettled,
       onStatus: message => process.stderr.write(message + '\n'),
     },
     deps,
   )
-  for (const filepath of outcome.filepaths) console.log(filepath)
-  for (const error of outcome.errors) console.error(`herlink: ${error}`)
+  if (opts.reportOutcome !== false) {
+    for (const filepath of outcome.filepaths) console.log(filepath)
+    for (const error of outcome.errors) console.error(`herlink: ${error}`)
+  }
   // a dropped connection is not a silent success: scriptable mode has no hold
   // control to resume, so say why the run stopped and let the exit code tell
   // the caller to retry (2.6)
   if (outcome.networkHold) console.error(`herlink: ${t('cli.networkHold')}`)
+  return outcome
+}
+
+export type RetryAllOptions = Omit<ScriptableOptions, 'scriptable' | 'onItemSettled' | 'reportOutcome'> & {
+  /** Where outcomes are written back: a success clears the row, a failure re-records it. */
+  failures: FailurePersistence
+  /** The rows being retried, by url: attempts, title and log tail survive a re-record. */
+  history: FailedItem[]
+}
+
+/**
+ * `herlink retry --all` (7.3): replay every saved failure through the same
+ * queue the picker uses. A failure saved with a format replays it (the queue
+ * short-circuits its choiceFor); one saved before a choice gets a fresh probe
+ * and the best format, because there is no terminal to ask. One line per item
+ * — ✓ with the path on stdout, ✗ with the reason on stderr — and the history
+ * is maintained as the TUI maintains it: successes leave, failures go back
+ * with attempts + 1 and the format this attempt resolved.
+ */
+export async function runRetryAll(
+  ytdlp: string,
+  items: FailedItem[],
+  opts: RetryAllOptions,
+  deps: QueueDeps = {},
+): Promise<QueueOutcome> {
+  const prior = new Map(opts.history.map(item => [item.url, item]))
+  const writes: Array<Promise<void>> = []
+  const queueItems: QueueItem[] = items.map(item => ({
+    url: item.url,
+    ...(item.choice === undefined ? {} : {choice: item.choice}),
+    ...(item.options === undefined ? {} : {options: item.options}),
+  }))
+  const outcome = await runScriptable(
+    ytdlp,
+    queueItems,
+    {
+      ...opts,
+      scriptable: 'best',
+      reportOutcome: false,
+      onItemSettled: (item, result) => {
+        if (result.status === 'done') {
+          const [first, ...rest] = result.filepaths
+          const more = rest.length > 0 ? t('cli.retryOkMore', {count: rest.length}) : ''
+          console.log(`${t('cli.retryOk', {url: item.url, path: first ?? ''})}${more}`)
+          writes.push(opts.failures.clear(item.url))
+          return
+        }
+        const reason = result.errors[0] ?? t('failed.unknownReason')
+        console.error(t('cli.retryFail', {url: item.url, reason}))
+        const before = prior.get(item.url)
+        writes.push(
+          opts.failures.record({
+            url: item.url,
+            title: before?.title,
+            reason,
+            attempts: (before?.attempts ?? 0) + 1,
+            // the item carries the format this attempt resolved (runItem), so
+            // a choiceless failure is not choiceless the second time around
+            ...(item.choice === undefined ? {} : {choice: item.choice}),
+            ...(item.options === undefined ? {} : {options: item.options}),
+            logTail: before?.logTail,
+          }),
+        )
+      },
+    },
+    deps,
+  )
+  await Promise.all(writes)
   return outcome
 }
