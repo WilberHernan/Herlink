@@ -21,7 +21,7 @@ const doneInfo = (over: Partial<DoneInfo> = {}): DoneInfo => ({
   ...over,
 })
 
-const renderBlock = async (info: DoneInfo, termRows = 40) => {
+const renderBlock = async (info: DoneInfo, termRows = 40, scrollOffset = 0) => {
   const previousForceColor = process.env.FORCE_COLOR
   const previousNoColor = process.env.NO_COLOR
   process.env.FORCE_COLOR = '3'
@@ -36,7 +36,7 @@ const renderBlock = async (info: DoneInfo, termRows = 40) => {
     return renderToString(
       React.createElement(
         ThemeProvider,
-        {mode: 'warm', children: React.createElement(DoneBlock, {doneInfo: info, termRows})},
+        {mode: 'warm', children: React.createElement(DoneBlock, {doneInfo: info, termRows, scrollOffset})},
       ),
     )
   } finally {
@@ -68,18 +68,32 @@ test('DoneBlock renders failures with the error line and still lists the file', 
   assert.match(frame, /✗/, 'failures carry the error marker')
 })
 
-test('DoneBlock caps a long filepath list instead of overflowing the screen (REQ-par-029)', async () => {
+test('DoneBlock windows a long filepath list instead of overflowing the screen (REQ-par-029, 7.2)', async () => {
   const many = Array.from({length: 40}, (_, index) => `/home/user/Downloads/video-${index}.mp4`)
-  // a short terminal: cappedFilepaths bounds the list, and the two spacers
-  // collapse rather than pushing the summary off-screen
+  // a short terminal: filepathWindow bounds the list, and the range line
+  // says where the window sits instead of hiding the tail behind "+N more"
   const frame = await renderBlock(doneInfo({filepaths: many}), 24)
-  assert.match(frame, /\+N más|más — revisá/, 'the hidden count must be surfaced')
-  assert.equal(frame.includes('video-39.mp4'), false, 'the tail must be dropped, not all 40 rendered')
-  assert.match(frame, /video-0\.mp4/, 'the first entries survive')
-  // and every visible filepath keeps its own line
+  assert.match(frame, /1–5 de 40 archivos/, 'the range line must place the window')
+  assert.equal(frame.includes('video-39.mp4'), false, 'only the window renders, not all 40')
+  assert.match(frame, /video-0\.mp4/, 'the window opens at the first file')
   const lines = frame.split('\n').filter(line => line.includes('.mp4'))
-  assert.ok(lines.length < many.length, 'the list must be shorter than the input')
-  assert.ok(lines.length <= Math.max(5, 24 - 34) + 1, 'visible count must respect the cap')
+  assert.equal(lines.length, 5, 'a 24-row terminal shows the floor of 5 filepaths')
+})
+
+test('DoneBlock scrolled to the end shows the last files and their range (7.2)', async () => {
+  const many = Array.from({length: 40}, (_, index) => `/home/user/Downloads/video-${index}.mp4`)
+  const frame = await renderBlock(doneInfo({filepaths: many}), 24, 999)
+  assert.match(frame, /video-39\.mp4/, 'the last file must be reachable, not hidden forever')
+  assert.equal(frame.includes('video-0.mp4'), false, 'the window moved off the first files')
+  assert.match(frame, /36–40 de 40 archivos/, 'a stale offset clamps to the last window and says so')
+})
+
+test('DoneBlock shows no range line when every file fits (7.2)', async () => {
+  const few = ['/home/user/Downloads/a.mp4', '/home/user/Downloads/b.mp4']
+  const frame = await renderBlock(doneInfo({filepaths: few}), 24)
+  assert.equal(/\d+–\d+ de \d+ archivos/.test(frame), false, 'no range line without overflow')
+  assert.match(frame, /a\.mp4/)
+  assert.match(frame, /b\.mp4/)
 })
 
 test('DoneBlock puts a blank line between the summary and the filepath (REQ-044)', async () => {

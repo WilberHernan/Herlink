@@ -685,14 +685,30 @@ export function dedupeUrls(urls: string[]): string[] {
 }
 
 /**
- * B6: the done screen lists filepaths below the errors — cap the list to the
- * terminal height so a 300-video playlist run can never push the summary
- * off-screen. The floor keeps short terminals readable, and `hidden` feeds
- * the "+N más" tail line.
+ * B6/7.2: the done screen lists filepaths below the errors. The list is a
+ * window, not a cut: a 300-video playlist run shows as many rows as the
+ * terminal can hold and the rest stay reachable with the arrow keys, so no
+ * finished file is only ever announced as "+N more".
+ *
+ * `visible` keeps the old floor of five rows on short terminals, and the
+ * offset is clamped here so a stale scroll position can never open a window
+ * past the end of the list.
  */
-export function cappedFilepaths(filepaths: string[], termRows: number): {shown: string[]; hidden: number} {
-  const shown = filepaths.slice(0, Math.max(5, termRows - 34))
-  return {shown, hidden: filepaths.length - shown.length}
+export function filepathWindow(
+  filepaths: string[],
+  termRows: number,
+  offset = 0,
+): {shown: string[]; start: number; end: number; total: number; visible: number} {
+  const visible = Math.max(5, termRows - 34)
+  const total = filepaths.length
+  const start = Math.max(0, Math.min(offset, Math.max(0, total - visible)))
+  const shown = filepaths.slice(start, start + visible)
+  return {shown, start, end: start + shown.length, total, visible}
+}
+
+/** One scroll step for the done-screen file list, clamped to its real range. */
+export function nextDoneScroll(current: number, delta: number, total: number, visible: number): number {
+  return Math.max(0, Math.min(current + delta, Math.max(0, total - visible)))
 }
 
 /**
@@ -894,15 +910,23 @@ export function App({initialThemeMode = 'warm', initialLanguage, ...props}: AppP
  * stash. The spacers bracketed errors AND filepaths together, because B6 moved
  * the errors first, so the whole block is what gets centred.
  *
- * With a capped list the layout degrades to "content fills the screen" rather
- * than overflowing, which is why the footer can also drop its fixed gap on this
- * screen.
+ * With a windowed list (7.2) the layout degrades to "content fills the screen"
+ * rather than overflowing, which is why the footer can also drop its fixed gap
+ * on this screen.
  *
  * Extracted from AppContent so it can actually be rendered in a test. The done
  * screen is unreachable through renderToString: App's init runs in effects that
  * never flush outside a real terminal, so every render starts back on input.
  */
-export function DoneBlock({doneInfo, termRows}: {doneInfo: DoneInfo; termRows: number}) {
+export function DoneBlock({
+  doneInfo,
+  termRows,
+  scrollOffset = 0,
+}: {
+  doneInfo: DoneInfo
+  termRows: number
+  scrollOffset?: number
+}) {
   const theme = useTheme()
   const doneSummaryInfo = doneSummary(doneInfo)
   return (
@@ -939,9 +963,13 @@ export function DoneBlock({doneInfo, termRows}: {doneInfo: DoneInfo; termRows: n
         </Text>
       ))}
       {(() => {
-        // B6: cap the filepath list so a huge playlist run never pushes
-        // the summary off-screen — hidden count becomes the "+N más" tail
-        const {shown, hidden} = cappedFilepaths(doneInfo.filepaths, termRows)
+        // B6/7.2: the filepath list is a window, so a huge playlist run never
+        // pushes the summary off-screen and still every file is reachable.
+        const {shown, start, end, total, visible} = filepathWindow(
+          doneInfo.filepaths,
+          termRows,
+          scrollOffset,
+        )
         return (
           <>
             {shown.map((filepath, index) => (
@@ -951,7 +979,11 @@ export function DoneBlock({doneInfo, termRows}: {doneInfo: DoneInfo; termRows: n
                 {shortenPath(filepath, os.homedir(), 60)}
               </Text>
             ))}
-            {hidden > 0 ? <Text color={theme.muted}>{t('ui.moreFiles', {count: hidden})}</Text> : null}
+            {total > visible ? (
+              <Text color={theme.muted}>
+                {t('ui.fileRange', {start: start + 1, end, total})}
+              </Text>
+            ) : null}
           </>
         )
       })()}
@@ -1058,6 +1090,10 @@ function AppContent({
   // `items` minus this set is the current run; this set alone is /fondo.
   const [detachedIds, setDetachedIds] = useState<ReadonlySet<string>>(() => new Set<string>())
   const [doneInfo, setDoneInfo] = useState<DoneInfo>()
+  // 7.2: offset of the done screen's file window (see filepathWindow). Reset
+  // whenever a run finishes or the screen is left, so a new summary always
+  // opens at its first file.
+  const [doneScroll, setDoneScroll] = useState(0)
   // 3.1: the same input turns into a search bar with ^g. While it is in that
   // mode the value is a query, not a URL, and live results sit under the field.
   const [searchMode, setSearchMode] = useState(Boolean(initialSearch))
@@ -1391,6 +1427,7 @@ function AppContent({
       // background rows stay: they are a different run, still moving.
       setItems(keepBackgroundRows)
       setDoneInfo(undefined)
+      setDoneScroll(0)
       submittedRef.current = []
       pendingUrlsRef.current = []
       try {
@@ -1574,6 +1611,7 @@ function AppContent({
             if (queuePersistence) persist(() => queuePersistence.setHeld(false))
             onOutcome(done)
             setDoneInfo(done)
+            setDoneScroll(0)
             // A1: onAllDone surfaces the done summary even when the run finished
             // while on input (mid-run join); the picker-cancel path explicitly
             // went home (stayOnInputRef) and must stay there.
@@ -1797,6 +1835,7 @@ function AppContent({
     backgroundRef.current = false
     setItems(keepBackgroundRows)
     setDoneInfo(undefined)
+    setDoneScroll(0)
     setWarning(undefined)
     setPickerItemId(undefined)
     setUrlInput('')
@@ -2235,6 +2274,39 @@ function AppContent({
         void retryFailed()
         return
       }
+      if (screen === 'done' && doneInfo) {
+        // 7.2: the file list is a window, not a cut — arrows and page keys
+        // move it, and the range line under the list says where it sits.
+        // Only while files actually sit below the window; a short list
+        // swallows the keys as no-ops rather than announcing a scroll.
+        const win = filepathWindow(doneInfo.filepaths, termRows, doneScroll)
+        if (win.total > win.visible) {
+          if (key.upArrow || ((_input === 'k' || _input === 'K') && !key.ctrl && !key.meta)) {
+            setDoneScroll(nextDoneScroll(doneScroll, -1, win.total, win.visible))
+            return
+          }
+          if (key.downArrow || ((_input === 'j' || _input === 'J') && !key.ctrl && !key.meta)) {
+            setDoneScroll(nextDoneScroll(doneScroll, 1, win.total, win.visible))
+            return
+          }
+          if (key.pageUp) {
+            setDoneScroll(nextDoneScroll(doneScroll, -win.visible, win.total, win.visible))
+            return
+          }
+          if (key.pageDown) {
+            setDoneScroll(nextDoneScroll(doneScroll, win.visible, win.total, win.visible))
+            return
+          }
+          if (key.home) {
+            setDoneScroll(0)
+            return
+          }
+          if (key.end) {
+            setDoneScroll(nextDoneScroll(0, win.total, win.total, win.visible))
+            return
+          }
+        }
+      }
       if (screen === 'about' && _input === 'o' && !key.ctrl && !key.meta) {
         openRepo()
         return
@@ -2395,6 +2467,9 @@ function AppContent({
   // for an action that does nothing (or that promises "all" over one link) is
   // worse than no row. See lib/footer.ts for the rules.
   const listRows = listLimit(termRows, usesCompactHeader(screen, termRows))
+  // 7.2: the done screen's file window — its size is what the footer compares
+  // the file count against to decide whether ↑↓ exists on this screen
+  const doneWin = doneInfo ? filepathWindow(doneInfo.filepaths, termRows, doneScroll) : undefined
   // the confirm replaces the footer whole: while a file is armed the only two
   // keys that matter are "delete it" and "forget it"
   const armedFile = armedDelete ? files.find(file => file.path === armedDelete) : undefined
@@ -2423,9 +2498,13 @@ function AppContent({
             ? aboutRows
             : screen === 'update'
               ? updateRows
-              : listRows,
+              : screen === 'done'
+                ? (doneWin?.visible ?? Math.max(5, termRows - 34))
+                : listRows,
         rowCount:
-          screen === 'history'
+          screen === 'done'
+            ? (doneInfo?.filepaths.length ?? 0)
+            : screen === 'history'
             ? history.length
             : screen === 'files'
               ? files.length
@@ -2597,6 +2676,14 @@ function AppContent({
           }
           return
         }
+        if (screen === 'done' && doneInfo) {
+          const win = filepathWindow(doneInfo.filepaths, termRows, doneScroll)
+          const step = pickerWheelStep(event.kind) * 3
+          if (step !== 0 && win.total > win.visible) {
+            setDoneScroll(scroll => nextDoneScroll(scroll, step, win.total, win.visible))
+          }
+          return
+        }
         // Only the visible picker consumes it otherwise (wheel-up → choice 0 side)
         if (screen !== 'picker' || !pickerItemId) return
         const total = pickerChoices.length + pickerPlaylists.length
@@ -2751,7 +2838,9 @@ function AppContent({
         </Box>
       )}
 
-      {screen === 'done' && doneInfo ? <DoneBlock doneInfo={doneInfo} termRows={termRows} /> : null}
+      {screen === 'done' && doneInfo ? (
+        <DoneBlock doneInfo={doneInfo} termRows={termRows} scrollOffset={doneWin?.start ?? 0} />
+      ) : null}
 
       {screen === 'picker' && pickerItemId && pickerInfo && (
         <Box width={contentWidth}>

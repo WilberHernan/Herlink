@@ -1111,6 +1111,16 @@ yt-dlp's current release is 2026.12.12.
   Keyboard-first: arrows plus page keys, selection and focus preserved, verified in tmux at
   40x24 and 60x24. **Exit:** every finished file is reachable at the smallest supported
   size; layout matrix stays green.
+  **Status:** done (2026-12-20). The done screen's file list is a clamped window
+  (`filepathWindow`/`nextDoneScroll`), the same pattern as the about/update screens rather
+  than Ink `contentOffsetY`: the block is centred content, and a window keeps the summary
+  anchored while the `1–5 de 12 archivos` range line says where it sits. Arrows, j/k,
+  PageUp/PageDown, Home/End and the mouse wheel move it, and the footer announces `↑↓`
+  only while files sit below the window. The picker and history/files lists already scroll
+  through `ScrollableList`, so the done list was the only truncating one. Verified in tmux
+  at 40x24 and 60x24 with a fake yt-dlp finishing 12 files: `1–5` on arrival, `8–12` after
+  End, `2–6` after Home + two Downs. One finding from that capture goes to 7.5: paths still
+  shorten at a fixed 60 columns, so at 40 wide they wrap instead of eliding to the pane.
 - **7.3 Non-interactive retry.** Give scripts and cron a way to retry saved failures
   without a prompt: `herlink retry --all` re-runs every saved failure with its stored
   options, prints one result line per item and exits non-zero when any item fails. Keep the
@@ -1128,6 +1138,8 @@ yt-dlp's current release is 2026.12.12.
   scale between sections and rows, action rows that fit the width and read as actions, and
   copy that says what the next key does. The update screen is the first offender: its
   hierarchy, centring, spacing and action affordances need a redesign, not another tweak.
+  The 7.2 tmux capture adds one: done-screen paths shorten at a fixed 60 columns, so at
+  40 wide they wrap onto a second line instead of eliding to the pane width.
   Capture each screen in tmux at 40x24 and 60x24, compare, and record the findings here
   before changing them. **Exit:** every screen passes the alignment/spacing checklist at both
   sizes, the update screen is redesigned, and the layout matrix stays green.

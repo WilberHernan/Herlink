@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import test from 'node:test'
 import {
-  cappedFilepaths,
+  filepathWindow,
+  nextDoneScroll,
   applyItemState,
   createCachedInit,
   InitCancelled,
@@ -577,27 +578,54 @@ test('dedupeUrls: whitespace is normalized and empty values are dropped (B5)', (
   assert.deepEqual(dedupeUrls([]), [])
 })
 
-test('cappedFilepaths: a short terminal keeps the floor of 5, extras report hidden (B6)', () => {
+test('filepathWindow: a short terminal keeps the floor of 5 rows and reports its range (B6, 7.2)', () => {
   const filepaths = Array.from({length: 40}, (_, i) => `/tmp/Downloads/file-${i}.mp4`)
-  const {shown, hidden} = cappedFilepaths(filepaths, 24)
-  assert.equal(shown.length, 5, 'a 24-row terminal must never show fewer than 5 filepaths')
-  assert.equal(hidden, 35, 'hidden must report the capped-away filepaths for the "+N más" tail')
+  const win = filepathWindow(filepaths, 24)
+  assert.equal(win.visible, 5, 'a 24-row terminal must never show fewer than 5 filepaths')
+  assert.equal(win.shown.length, 5)
+  assert.equal(win.start, 0)
+  assert.equal(win.end, 5)
+  assert.equal(win.total, 40)
 })
 
-test('cappedFilepaths: a tall terminal shows up to termRows - 34 entries (B6)', () => {
+test('filepathWindow: a tall terminal shows up to termRows - 34 entries (B6, 7.2)', () => {
   const filepaths = Array.from({length: 40}, (_, i) => `/tmp/Downloads/file-${i}.mp4`)
-  const {shown, hidden} = cappedFilepaths(filepaths, 60)
-  assert.equal(shown.length, 26, 'a 60-row terminal fits 60 - 34 = 26 filepaths')
-  assert.equal(hidden, 14)
+  const win = filepathWindow(filepaths, 60)
+  assert.equal(win.visible, 26, 'a 60-row terminal fits 60 - 34 = 26 filepaths')
+  assert.equal(win.shown.length, 26)
+  assert.equal(win.end, 26)
 })
 
-test('cappedFilepaths: short lists stay untouched and the empty list is safe (B6)', () => {
-  const {shown, hidden} = cappedFilepaths(['/tmp/Downloads/one.mp4'], 24)
-  assert.deepEqual(shown, ['/tmp/Downloads/one.mp4'])
-  assert.equal(hidden, 0)
-  const empty = cappedFilepaths([], 24)
+test('filepathWindow: an offset moves the window and clamps past the end (7.2)', () => {
+  const filepaths = Array.from({length: 40}, (_, i) => `/tmp/Downloads/file-${i}.mp4`)
+  const mid = filepathWindow(filepaths, 24, 10)
+  assert.equal(mid.start, 10)
+  assert.equal(mid.shown[0], '/tmp/Downloads/file-10.mp4')
+  assert.equal(mid.end, 15)
+  const past = filepathWindow(filepaths, 24, 999)
+  assert.equal(past.start, 35, 'a stale offset must clamp to the last full window, never past the end')
+  assert.equal(past.end, 40)
+  assert.equal(past.shown.at(-1), '/tmp/Downloads/file-39.mp4')
+})
+
+test('filepathWindow: short lists stay untouched and the empty list is safe (7.2)', () => {
+  const win = filepathWindow(['/tmp/Downloads/one.mp4'], 24, 3)
+  assert.deepEqual(win.shown, ['/tmp/Downloads/one.mp4'])
+  assert.equal(win.start, 0)
+  const empty = filepathWindow([], 24)
   assert.deepEqual(empty.shown, [])
-  assert.equal(empty.hidden, 0)
+  assert.equal(empty.total, 0)
+  assert.equal(empty.end, 0)
+})
+
+test('nextDoneScroll: steps clamp at both ends of the list (7.2)', () => {
+  assert.equal(nextDoneScroll(0, -1, 40, 5), 0, 'up at the top stays at the top')
+  assert.equal(nextDoneScroll(0, 1, 40, 5), 1)
+  assert.equal(nextDoneScroll(0, 5, 40, 5), 5, 'a page step moves one window')
+  assert.equal(nextDoneScroll(34, 5, 40, 5), 35, 'a page step clamps to the last window')
+  assert.equal(nextDoneScroll(35, 1, 40, 5), 35, 'down at the bottom stays at the bottom')
+  assert.equal(nextDoneScroll(0, 40, 40, 5), 35)
+  assert.equal(nextDoneScroll(3, -1, 3, 5), 0, 'a list that fits never scrolls')
 })
 
 test('REQ-042: the rendered input hint calls ↵ descargar and offers no theme key', async () => {

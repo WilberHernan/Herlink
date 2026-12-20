@@ -80,8 +80,15 @@ export function footerHints(state: FooterState): Array<[string, string]> {
     })
   }
 
-  if (screen === 'done' && state.retryable) {
-    return [['r', t('hint.retry', undefined, locale)], ...rows]
+  if (screen === 'done') {
+    const doneRows: Array<[string, string]> = []
+    if (state.retryable) doneRows.push(['r', t('hint.retry', undefined, locale)])
+    // 7.2: scrolling exists only while files sit below the visible window;
+    // a short list has nothing to announce
+    if ((state.rowCount ?? 0) > (state.listRows ?? 0)) {
+      doneRows.push(['↑↓', t('hint.move', undefined, locale)])
+    }
+    return [...doneRows, ...rows]
   }
 
   // update: `o` opens the release notes only when a release was found, and the
