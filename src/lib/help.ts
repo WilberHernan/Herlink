@@ -32,7 +32,7 @@ function SpanishHelp(categories: string, paths: HelpPaths): string {
   Uso
     $ herlink [url...]
     $ herlink search <consulta> [--limit <n>]
-    $ herlink retry
+    $ herlink retry [--all]
     $ herlink doctor
     $ herlink engine status
     $ herlink engine update [--channel stable|nightly|master]
@@ -47,6 +47,7 @@ function SpanishHelp(categories: string, paths: HelpPaths): string {
     $ herlink search "gatos en piano" --limit 5
     $ herlink --file urls.txt
     $ herlink retry           (reintenta lo que falló)
+    $ herlink retry --all     (reintenta todo, sin terminal)
     $ herlink doctor          (diagnóstico local)
     $ herlink                 (pide una url)
 
@@ -138,7 +139,7 @@ function EnglishHelp(categories: string, paths: HelpPaths): string {
   Usage
     $ herlink [url...]
     $ herlink search <query> [--limit <n>]
-    $ herlink retry
+    $ herlink retry [--all]
     $ herlink doctor
     $ herlink engine status
     $ herlink engine update [--channel stable|nightly|master]
@@ -153,6 +154,7 @@ function EnglishHelp(categories: string, paths: HelpPaths): string {
     $ herlink search "cats playing piano" --limit 5
     $ herlink --file urls.txt
     $ herlink retry           (retries what failed)
+    $ herlink retry --all     (retries everything, no terminal)
     $ herlink doctor          (local diagnostics)
     $ herlink                 (asks for a url)
 

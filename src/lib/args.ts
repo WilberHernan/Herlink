@@ -32,6 +32,8 @@ export type CliArgs = {
   urls: string[] // positionals + --file survivors, in order
   themeMode?: ThemeMode
   scriptable?: 'best' | 'mp3' // --best/--mp3 mutual exclusion = parse error
+  /** `herlink retry --all`: replay the failed history without a terminal (7.3). */
+  retryAll: boolean
   outDir?: string // -o; standalone, not scriptable-only
   cookies?: string // Netscape file; missing/unreadable = parse error (checked in T3)
   cookiesFromBrowser?: string // --cookies-from-browser BROWSER[:PROFILE] passthrough to yt-dlp
@@ -149,6 +151,7 @@ export async function parseArgs(args: string[], opts: {search?: boolean} = {}): 
     breakOnExisting: false,
     extraArgs: [],
     aria2c: false,
+    retryAll: false,
   }
   // 3.1: in search mode positionals are the query, not links. Kept separate
   // from result.urls so the URL-only code below can never see a search term.
@@ -219,6 +222,8 @@ export async function parseArgs(args: string[], opts: {search?: boolean} = {}): 
         return {...result, error: t('args.bestMp3Conflict')}
       }
       result.scriptable = kind
+    } else if (arg === '--all') {
+      result.retryAll = true
     } else if (arg === '-o' || arg === '--cookies' || arg === '--file') {
       const value = args[++index]
       if (!value) return {...result, error: t('args.flagNeedsValue', {flag: arg})}
@@ -531,6 +536,12 @@ export async function parseArgs(args: string[], opts: {search?: boolean} = {}): 
   // templates and --arg so the dedicated flags always win over a template.
   result.extraArgs.push(...buildMetadataEditArgs({title: metadataTitle, author: metadataAuthor}))
 
+  // 7.3: --all replays each failure with its own saved format; a scriptable
+  // kind would fight that, so refuse the combination here, where the
+  // no-urls check below would otherwise answer with the wrong message
+  if (result.retryAll && result.scriptable) {
+    return {...result, error: t('failed.allWithScriptable')}
+  }
   if (result.scriptable && result.urls.length === 0) {
     return {...result, error: t('args.scriptableNeedsUrl')}
   }

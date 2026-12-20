@@ -4,7 +4,8 @@ import os from 'node:os'
 import path from 'node:path'
 import {mock} from 'node:test'
 import test from 'node:test'
-import {createParallelQueue, runQueue, runScriptable} from './queue.js'
+import {createParallelQueue, runQueue, runRetryAll, runScriptable} from './queue.js'
+import type {FailedItem, FailureDraft, FailurePersistence} from './failed.js'
 import type {DoneInfo, ParallelQueue, ParallelQueueOptions, QueueDeps} from './queue.js'
 import type {Access, DownloadArgs, DownloadChoice, PostprocessStage, VideoInfo} from './ytdlp.js'
 
@@ -694,6 +695,139 @@ test('runScriptable with --mp3 downloads the audio choice', async () => {
   } finally {
     log.mock.restore()
     err.mock.restore()
+    fs.rmSync(tmp, {recursive: true, force: true})
+  }
+})
+
+const failedItem = (over: Partial<FailedItem> = {}): FailedItem => ({
+  url: 'https://example.com/v',
+  at: '2026-12-20T00:00:00.000Z',
+  attempts: 1,
+  reason: 'boom',
+  logTail: [],
+  ...over,
+})
+
+const fakeFailures = () => {
+  const records: FailureDraft[] = []
+  const cleared: string[] = []
+  const failures: FailurePersistence = {
+    load: async () => ({state: {schemaVersion: 1, items: []}}),
+    record: async draft => {
+      records.push(draft)
+    },
+    clear: async url => {
+      cleared.push(url)
+    },
+  }
+  return {failures, records, cleared}
+}
+
+test('runRetryAll replays a saved format, clears the row, and prints one line (7.3)', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-retry-'))
+  const log = mock.method(console, 'log', () => {})
+  const err = mock.method(console, 'error', () => {})
+  const write = mock.method(process.stderr, 'write', () => true)
+  const {failures, records, cleared} = fakeFailures()
+  let seenArgs: string[] = []
+  try {
+    const outDir = path.join(tmp, 'videos')
+    const stored: DownloadChoice = {label: '720p · mp4', kind: 'video', args: ['-f', '18']}
+    const item = failedItem({choice: stored})
+    const outcome = await runRetryAll(
+      'yt-dlp',
+      [item],
+      {outDir, failures, history: [item]},
+      {
+        probe: async () => ({info: info(), infoJsonPath: '/tmp/info.json'}),
+        download: async (opts: DownloadArgs & {ytdlp: string}) => {
+          seenArgs = opts.choice.args
+          return path.join(outDir, 'v.mp4')
+        },
+        findFfmpeg: async () => ({available: false}),
+      },
+    )
+    assert.deepEqual(seenArgs.slice(0, 2), ['-f', '18'], 'the saved format replays instead of a fresh best')
+    assert.deepEqual(outcome.errors, [])
+    assert.deepEqual(cleared, [item.url], 'a success leaves the failed history')
+    assert.deepEqual(records, [])
+    assert.equal(log.mock.callCount(), 1, 'one result line per item')
+    assert.match(String(log.mock.calls[0]?.arguments[0]), /✓ https:\/\/example\.com\/v → /)
+  } finally {
+    log.mock.restore()
+    err.mock.restore()
+    write.mock.restore()
+    fs.rmSync(tmp, {recursive: true, force: true})
+  }
+})
+
+test('runRetryAll probes a choiceless failure and clears it on success (7.3)', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-retry-'))
+  const log = mock.method(console, 'log', () => {})
+  const err = mock.method(console, 'error', () => {})
+  const write = mock.method(process.stderr, 'write', () => true)
+  const {failures, records, cleared} = fakeFailures()
+  let seenKind: string | undefined
+  try {
+    const outDir = path.join(tmp, 'videos')
+    const item = failedItem()
+    await runRetryAll(
+      'yt-dlp',
+      [item],
+      {outDir, failures, history: [item]},
+      {
+        probe: async () => ({info: info(), infoJsonPath: '/tmp/info.json'}),
+        download: async (opts: DownloadArgs & {ytdlp: string}) => {
+          seenKind = opts.choice.kind
+          return path.join(outDir, 'v.mp4')
+        },
+        findFfmpeg: async () => ({available: false}),
+      },
+    )
+    assert.equal(seenKind, 'video', 'a choiceless failure resolves through the best format')
+    assert.deepEqual(cleared, [item.url])
+    assert.deepEqual(records, [])
+  } finally {
+    log.mock.restore()
+    err.mock.restore()
+    write.mock.restore()
+    fs.rmSync(tmp, {recursive: true, force: true})
+  }
+})
+
+test('runRetryAll re-records a failure with attempts + 1 and the resolved format (7.3)', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-retry-'))
+  const log = mock.method(console, 'log', () => {})
+  const err = mock.method(console, 'error', () => {})
+  const write = mock.method(process.stderr, 'write', () => true)
+  const {failures, records, cleared} = fakeFailures()
+  try {
+    const outDir = path.join(tmp, 'videos')
+    const item = failedItem({attempts: 2, title: 'Un video'})
+    const outcome = await runRetryAll(
+      'yt-dlp',
+      [item],
+      {outDir, failures, history: [item]},
+      {
+        probe: async () => ({info: info(), infoJsonPath: '/tmp/info.json'}),
+        download: async () => {
+          throw new Error('boom 403')
+        },
+        findFfmpeg: async () => ({available: false}),
+      },
+    )
+    assert.ok(outcome.errors.length >= 1, 'the caller exits non-zero on any failure')
+    assert.deepEqual(cleared, [])
+    assert.equal(records.length, 1)
+    assert.equal(records[0]?.url, item.url)
+    assert.equal(records[0]?.attempts, 3, 'attempts grow by one per retry')
+    assert.equal(records[0]?.title, 'Un video', 'the saved title survives the re-record')
+    assert.equal(records[0]?.choice?.kind, 'video', 'the resolved format is saved for the next retry')
+    assert.match(String(err.mock.calls[0]?.arguments[0]), /✗ https:\/\/example\.com\/v — .*boom 403/)
+  } finally {
+    log.mock.restore()
+    err.mock.restore()
+    write.mock.restore()
     fs.rmSync(tmp, {recursive: true, force: true})
   }
 })
