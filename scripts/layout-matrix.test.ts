@@ -46,8 +46,8 @@ test('the input footer keeps its three keys at 40 columns', () => {
   assert.equal(expectedFooter(40), '↵ descargar  ·  ^g buscar  ·  ^c salir')
 })
 
-test('fitShortcuts still drops the quit hint before it drops a primary action', () => {
-  assert.equal(expectedFooter(30), '↵ descargar  ·  ^g buscar')
+test('fitShortcuts drops the convenience row before the quit hint', () => {
+  assert.equal(expectedFooter(30), '↵ descargar  ·  ^c salir')
 })
 
 test('every size accepts a pane whose footer is on one line and inside the width', () => {
