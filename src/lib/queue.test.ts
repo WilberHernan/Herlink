@@ -832,6 +832,51 @@ test('runRetryAll re-records a failure with attempts + 1 and the resolved format
   }
 })
 
+test('runScriptable threads aria2c, embed switches, template and jsRuntime into the download (8.2)', async () => {
+  // the sequential driver dropped these between its options and the download
+  // call — --aria2c and --template silently did nothing headless
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-out-'))
+  const log = mock.method(console, 'log', () => {})
+  const err = mock.method(process.stderr, 'write', () => true)
+  let seen: (DownloadArgs & {ytdlp: string}) | undefined
+  try {
+    const outDir = path.join(tmp, 'videos')
+    await runScriptable(
+      'yt-dlp',
+      [{url: 'https://example.com/v'}],
+      {
+        outDir,
+        scriptable: 'best',
+        aria2c: {available: true},
+        embedThumbnail: true,
+        embedSubs: false,
+        sponsorblockMark: 'sponsor',
+        filenameTemplate: '%(title)s',
+        jsRuntime: 'node:/x/node',
+      },
+      {
+        probe: async () => ({info: info(), infoJsonPath: '/tmp/info.json'}),
+        download: async (opts: DownloadArgs & {ytdlp: string}) => {
+          seen = opts
+          return path.join(outDir, 'v.mp4')
+        },
+        findFfmpeg: async () => ({available: false}),
+      },
+    )
+    assert.ok(seen, 'the download must run')
+    assert.deepEqual(seen.aria2c, {available: true})
+    assert.equal(seen.embedThumbnail, true)
+    assert.equal(seen.embedSubs, false)
+    assert.equal(seen.sponsorblockMark, 'sponsor')
+    assert.equal(seen.filenameTemplate, '%(title)s')
+    assert.equal(seen.jsRuntime, 'node:/x/node')
+  } finally {
+    log.mock.restore()
+    err.mock.restore()
+    fs.rmSync(tmp, {recursive: true, force: true})
+  }
+})
+
 test('runScriptable warns before the first download when ffmpeg is missing (2.2)', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-out-'))
   const log = mock.method(console, 'log', () => {})
@@ -1060,6 +1105,11 @@ type PqOverrides = Partial<{
   onAllDone: ParallelQueueOptions['onAllDone']
   onItemError: ParallelQueueOptions['onItemError']
   onItemChoice: ParallelQueueOptions['onItemChoice']
+  aria2c: ParallelQueueOptions['aria2c']
+  embedThumbnail: ParallelQueueOptions['embedThumbnail']
+  embedSubs: ParallelQueueOptions['embedSubs']
+  sponsorblockMark: ParallelQueueOptions['sponsorblockMark']
+  jsRuntime: ParallelQueueOptions['jsRuntime']
   onNetworkHold: ParallelQueueOptions['onNetworkHold']
   held: boolean
   maxRetryAttempts: number
@@ -1079,6 +1129,37 @@ function makeParallelQueue(deps: QueueDeps, overrides: PqOverrides = {}): Parall
     deps,
   })
 }
+
+test('parallelQueue threads aria2c, embed switches, sponsorblock mark and jsRuntime into the download', async () => {
+  // these four used to die between the parallel driver's options and the
+  // download call — playlists honored them, single downloads never did
+  let seen: (DownloadArgs & {ytdlp: string}) | undefined
+  const queue = makeParallelQueue(
+    {
+      probe: async (_ytdlp, url) => ({info: info(url), infoJsonPath: `/tmp/${url}.json`}),
+      download: async (opts: DownloadArgs & {ytdlp: string}) => {
+        seen = opts
+        return '/tmp/Downloads/v.mp4'
+      },
+      sleep: async () => {},
+    },
+    {
+      aria2c: {available: true},
+      embedThumbnail: true,
+      embedSubs: false,
+      sponsorblockMark: 'sponsor',
+      jsRuntime: 'node:/x/node',
+    },
+  )
+  queue.start({url: 'https://a.example/v'})
+  await new Promise(resolve => setTimeout(resolve, 50))
+  assert.ok(seen, 'the download must run')
+  assert.deepEqual(seen.aria2c, {available: true})
+  assert.equal(seen.embedThumbnail, true)
+  assert.equal(seen.embedSubs, false)
+  assert.equal(seen.sponsorblockMark, 'sponsor')
+  assert.equal(seen.jsRuntime, 'node:/x/node')
+})
 
 test('parallelQueue reports the reason per item, not only at the end of the run', async () => {
   const reasons: Array<[string, string]> = []

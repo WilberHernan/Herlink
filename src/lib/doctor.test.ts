@@ -39,13 +39,14 @@ test('collectDoctorReport includes versions/paths and redacted recent errors', a
     level: 'error',
     message: 'boom https://example.com/watch?v=1&token=abc Cookie: sid=x',
   })
-  const report = await collectDoctorReport('es')
+  const report = await collectDoctorReport('es', '0.0.0-test')
   const text = report.lines.join('\n')
   assert.match(text, /Diagnóstico de herlink/)
   assert.match(text, /Node:/)
   assert.match(text, /Config:/)
   assert.match(text, /Log:/)
   assert.match(text, /Errores recientes: 1/)
+  assert.match(text, /Runtime JS:/)
   assert.match(text, /https:\/\/<host>\/\.\.\./)
   assert.doesNotMatch(text, /example\.com/)
   assert.doesNotMatch(text, /token=abc/)

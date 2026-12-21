@@ -1,6 +1,6 @@
 import {spawn, type ChildProcess} from 'node:child_process'
 import {randomBytes} from 'node:crypto'
-import {existsSync, realpathSync} from 'node:fs'
+import {constants, existsSync, realpathSync, rmSync} from 'node:fs'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -150,6 +150,120 @@ export async function findAria2c(): Promise<Aria2cStatus> {
   if (await commandWorks('aria2c', ['-v'])) return {available: true}
   if (process.platform === 'win32' && (await commandWorks('aria2c.exe', ['-v']))) return {available: true}
   return {available: false}
+}
+
+async function executableInPath(name: string): Promise<string | undefined> {
+  for (const dir of (process.env.PATH ?? '').split(path.delimiter)) {
+    if (!dir) continue
+    const candidate = path.join(dir, name)
+    try {
+      await fs.access(candidate, constants.X_OK)
+      return candidate
+    } catch {
+      // not here — keep walking
+    }
+  }
+  return undefined
+}
+
+/**
+ * I put a two-line aria2c shim in front of the real binary so its progress
+ * readout streams live instead of sitting in a fully-buffered pipe until
+ * the download ends (measured: every tick arriving in one burst at exit).
+ * `stdbuf -oL` line-buffers it; verified at one tick per second. Unix only:
+ * Windows has no stdbuf, and there the ticks arrive buffered at the end,
+ * which the notice says out loud. Returns undefined when the shim cannot
+ * be built, and the download simply runs without live ticks.
+ */
+export async function prepareAria2cShim(): Promise<string | undefined> {
+  if (process.platform === 'win32') return undefined
+  if (!(await commandWorks('stdbuf', ['--version']))) return undefined
+  const real = await executableInPath('aria2c')
+  if (!real) return undefined
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'herlink-aria2c-'))
+  const quoted = `'${real.replace(/'/g, `'\\''`)}'`
+  await fs.writeFile(path.join(dir, 'aria2c'), `#!/bin/sh\nexec stdbuf -oL ${quoted} "$@"\n`, {mode: 0o755})
+  process.once('exit', () => {
+    try {
+      rmSync(dir, {recursive: true, force: true})
+    } catch {
+      // already gone — nothing to clean
+    }
+  })
+  return dir
+}
+
+export type JsRuntime = {
+  kind: 'deno' | 'node' | 'none'
+  /** the --js-runtimes value to pass, when herlink must supply one */
+  arg?: string
+}
+
+/**
+ * Does this yt-dlp build know --js-runtimes? I ask its own --help instead of
+ * trusting a version floor: an old binary dies on the unknown flag, and the
+ * help text never lies about what this build accepts.
+ */
+async function ytdlpSupportsJsRuntimes(ytdlp: string): Promise<boolean> {
+  return new Promise(resolve => {
+    let child: ChildProcess | undefined
+    try {
+      child = spawn(ytdlp, ['--help'], {windowsHide: true})
+    } catch {
+      resolve(false)
+      return
+    }
+    let out = ''
+    const timer = setTimeout(() => {
+      child?.kill('SIGTERM')
+      resolve(false)
+    }, 5000)
+    timer.unref()
+    child.stdout?.on('data', (chunk: Buffer) => {
+      out += chunk.toString()
+    })
+    child.on('error', () => {
+      clearTimeout(timer)
+      resolve(false)
+    })
+    child.on('close', () => {
+      clearTimeout(timer)
+      resolve(out.includes('--js-runtimes'))
+    })
+  })
+}
+
+/**
+ * Which JS runtime yt-dlp will solve YouTube challenges with. I prefer a
+ * deno already on PATH (yt-dlp enables it by default and recommends it);
+ * otherwise I lend it my own node — herlink only runs on node >= 22, which
+ * yt-dlp accepts when told explicitly — but only when this yt-dlp build
+ * knows the flag. The user can always override through --arg.
+ */
+export async function resolveJsRuntime(
+  ytdlp: string,
+  deps: {
+    denoWorks?: () => Promise<boolean>
+    supportsFlag?: (binary: string) => Promise<boolean>
+    nodeVersion?: string
+    nodePath?: string
+  } = {},
+): Promise<JsRuntime> {
+  const hasDeno = deps.denoWorks ? await deps.denoWorks() : await commandWorks('deno', ['--version'])
+  if (hasDeno) return {kind: 'deno'}
+  const nodeVersion = deps.nodeVersion ?? process.versions.node
+  const major = Number.parseInt(nodeVersion.split('.')[0]!, 10)
+  if (!Number.isFinite(major) || major < 22) return {kind: 'none'}
+  const supports = deps.supportsFlag
+    ? await deps.supportsFlag(ytdlp)
+    : await ytdlpSupportsJsRuntimes(ytdlp)
+  if (!supports) return {kind: 'none'}
+  return {kind: 'node', arg: `node:${deps.nodePath ?? process.execPath}`}
+}
+
+/** Did the user already choose a runtime through --arg? Their word wins. */
+function userSetJsRuntime(extraArgs?: string[]): boolean {
+  return !!extraArgs?.some(arg => arg === '--js-runtimes' || arg.startsWith('--js-runtimes='))
 }
 
 /**
@@ -357,6 +471,8 @@ export type ProbeExtra = {
    *  extractor settings, so probe must honour them and the cache key must
    *  include them. */
   extraArgs?: string[]
+  /** --js-runtimes value (see resolveJsRuntime); extraction solves challenges too. */
+  jsRuntime?: string
 }
 
 export type ProbeResult = {
@@ -404,6 +520,7 @@ export async function probe(
     userAgent: access?.userAgent,
     extraArgs: extra?.extraArgs,
     noUpdate,
+    jsRuntime: extra?.jsRuntime,
   })
   const cached = await readCache(cacheKey)
   if (cached) {
@@ -420,6 +537,9 @@ export async function probe(
 
   const argv = ['-J', '--no-playlist', '--no-warnings', '--compat-options', 'manifest-filesize-approx']
   argv.push(...accessArgs(access))
+  if (extra?.jsRuntime && !userSetJsRuntime(extra.extraArgs)) {
+    argv.push('--js-runtimes', extra.jsRuntime)
+  }
   if (noUpdate) argv.push('--no-update')
   // P0-1: robust retries for probe as well (403/transient network) — mirrors download hardening
   argv.push('--retries', String(extra?.retries ?? DEFAULT_RETRIES))
@@ -526,12 +646,13 @@ export type SearchExtra = {
   signal?: AbortSignal
   noUpdate?: boolean
   extraArgs?: string[]
+  jsRuntime?: string
 }
 
 /** 3.1: build the flat-search argv. Pure so it can be tested without a spawn. */
 export function searchArgs(
   query: string,
-  extra: {limit?: number; noUpdate?: boolean; extraArgs?: string[]} = {},
+  extra: {limit?: number; noUpdate?: boolean; extraArgs?: string[]; jsRuntime?: string} = {},
 ): {argv: string[]; pseudoUrl: string; term: string} {
   const term = query.trim()
   if (!term) throw new Error(t('search.emptyQuery'))
@@ -542,6 +663,9 @@ export function searchArgs(
     : DEFAULT_SEARCH_LIMIT
   const pseudoUrl = `ytsearch${limit}:${term}`
   const argv = ['-J', '--flat-playlist', '--no-warnings', '--playlist-end', String(limit)]
+  if (extra.jsRuntime && !userSetJsRuntime(extra.extraArgs)) {
+    argv.push('--js-runtimes', extra.jsRuntime)
+  }
   if (extra.noUpdate) argv.push('--no-update')
   if (extra.extraArgs?.length) argv.push(...extra.extraArgs)
   argv.push(pseudoUrl)
@@ -1171,6 +1295,10 @@ export type DownloadArgs = {
   extraArgs?: string[]
   /** REQ-032: --aria2c requested; `available` says whether it can be honoured. */
   aria2c?: Aria2cStatus
+  /** --js-runtimes value (see resolveJsRuntime); undefined lets yt-dlp default. */
+  jsRuntime?: string
+  /** shim dir that line-buffers aria2c (see prepareAria2cShim); prepended to PATH. */
+  aria2cShimDir?: string
   /** 3.4: chapter regex or *time-range specs, already validated at parse. */
   sections?: string[]
   /** 3.4: opt-in --force-keyframes-at-cuts; re-encodes for exact cuts. */
@@ -1213,6 +1341,11 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
     // --auto-save-interval=10". Repeating those here would only let them drift
     // from the version of yt-dlp the user actually runs, and the user can still
     // override any of them through --arg.
+    // I lend yt-dlp my own node when no deno is around (see resolveJsRuntime);
+    // a runtime the user picked through --arg always wins over mine
+    ...(opts.jsRuntime && !userSetJsRuntime(opts.extraArgs)
+      ? ['--js-runtimes', opts.jsRuntime]
+      : []),
     ...(opts.aria2c?.available && !wantsSections ? ['--downloader', 'aria2c'] : []),
     // subs block (REQ-014, REQ-031)
     //
@@ -1413,7 +1546,13 @@ export function download(
   }
 
   return new Promise((resolve, reject) => {
-    const child = spawn(opts.ytdlp, args, {signal})
+    const child = spawn(opts.ytdlp, args, {
+      signal,
+      // the shim dir goes first so yt-dlp's own lookup finds my aria2c wrapper
+      ...(opts.aria2cShimDir
+        ? {env: {...process.env, PATH: opts.aria2cShimDir + path.delimiter + (process.env.PATH ?? '')}}
+        : {}),
+    })
     activeChildren.add(child)
 
     let stderr = ''

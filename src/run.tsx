@@ -7,7 +7,7 @@ import {isProbablyUrl} from './lib/platforms.js'
 import {shortenPath} from './lib/format.js'
 import {runRetryAll, runScriptable} from './lib/queue.js'
 import {acquireWakeLock, isTermux, releaseWakeLock, resolveOutDir} from './lib/termux.js'
-import {effectiveNoUpdate, ensureYtDlp, findAria2c, isBundledBinary, maybeSelfUpdate, searchVideos} from './lib/ytdlp.js'
+import {effectiveNoUpdate, ensureYtDlp, findAria2c, isBundledBinary, maybeSelfUpdate, prepareAria2cShim, resolveJsRuntime, searchVideos} from './lib/ytdlp.js'
 import {appendMissingUrls, fileQueuePersistence, loadQueue, type QueueFile, type StoredQueueItem} from './lib/queue-store.js'
 import {queueNoticeText} from './lib/queue-notice.js'
 import {failedToQueueItems, fileFailurePersistence, loadFailed, type FailedFile} from './lib/failed.js'
@@ -84,6 +84,9 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
   if (args.scriptable) {
     try {
       const {ytdlp, noUpdate} = await ensureEngine()
+      const jsRuntime = (await resolveJsRuntime(ytdlp)).arg
+      const aria2cStatus = args.aria2c ? await findAria2c() : {available: false}
+      const aria2cShimDir = aria2cStatus.available ? await prepareAria2cShim() : undefined
       const outDir = args.outDir ?? (await resolveOutDir()).dir
       // 3.1: headless search has no picker, so every hit becomes an item and
       // follows the same downloader a pasted link would.
@@ -93,6 +96,7 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
               limit: args.searchLimit,
               noUpdate,
               extraArgs: args.extraArgs,
+              jsRuntime,
             })
           ).map(result => ({url: result.url}))
         : args.urls.map(url => ({url}))
@@ -119,7 +123,9 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
           embedThumbnail: args.embedThumbnail,
           embedSubs: args.embedSubs,
           filenameTemplate: args.filenameTemplate,
-          aria2c: args.aria2c ? await findAria2c() : {available: false},
+          aria2c: aria2cStatus,
+          aria2cShimDir,
+          jsRuntime,
           sections: args.sections,
           preciseCut: args.preciseCut,
         },
@@ -146,6 +152,9 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
       const {ytdlp, noUpdate} = await ensureEngine()
       const outDir = args.outDir ?? (await resolveOutDir()).dir
       const history = failedState?.items ?? []
+      const jsRuntime = (await resolveJsRuntime(ytdlp)).arg
+      const aria2cStatus = args.aria2c ? await findAria2c() : {available: false}
+      const aria2cShimDir = aria2cStatus.available ? await prepareAria2cShim() : undefined
       const wakelock = isTermux() ? acquireWakeLock() : false
       const outcome = await runRetryAll(ytdlp, history, {
         outDir,
@@ -165,7 +174,9 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
         embedThumbnail: args.embedThumbnail,
         embedSubs: args.embedSubs,
         filenameTemplate: args.filenameTemplate,
-        aria2c: args.aria2c ? await findAria2c() : {available: false},
+        aria2c: aria2cStatus,
+        aria2cShimDir,
+        jsRuntime,
         sections: args.sections,
         preciseCut: args.preciseCut,
         failures: fileFailurePersistence,

@@ -1,17 +1,14 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import {createRequire} from 'node:module'
 import {configFilePath} from './config.js'
 import {readEngineStatus} from './engine.js'
 import {failedFilePath} from './failed.js'
 import {logFilePath, readRecentErrors} from './log.js'
 import {queueFilePath} from './queue-store.js'
 import {isTermux} from './termux.js'
-import {findFfmpeg} from './ytdlp.js'
+import {findFfmpeg, resolveJsRuntime} from './ytdlp.js'
 import {t, type Locale} from './i18n.js'
-
-const VERSION: string = createRequire(import.meta.url)('../../package.json').version
 
 export type DoctorReport = {lines: string[]}
 
@@ -31,7 +28,10 @@ function yesNo(value: boolean): string {
   return value ? t('doctor.yes') : t('doctor.no')
 }
 
-export async function collectDoctorReport(locale: Locale): Promise<DoctorReport> {
+// the version arrives from the entry point, which resolves package.json
+// correctly in both the source tree and the bundle — a relative path from
+// this file only works in one of them, and the bundled doctor used to crash
+export async function collectDoctorReport(locale: Locale, version: string): Promise<DoctorReport> {
   void locale
   const engine = await readEngineStatus()
   const ffmpeg = await findFfmpeg()
@@ -49,7 +49,7 @@ export async function collectDoctorReport(locale: Locale): Promise<DoctorReport>
 
   const lines: string[] = []
   lines.push(t('doctor.title'))
-  lines.push(`${t('doctor.herlink')}: ${VERSION}`)
+  lines.push(`${t('doctor.herlink')}: ${version}`)
   lines.push(`${t('doctor.node')}: ${process.version}`)
   lines.push(`${t('doctor.platform')}: ${process.platform} ${process.arch}${isTermux() ? ' (termux)' : ''}`)
   lines.push(`${t('doctor.home')}: ${os.homedir()}`)
@@ -67,6 +67,17 @@ export async function collectDoctorReport(locale: Locale): Promise<DoctorReport>
   } else {
     lines.push(`${t('doctor.ffmpeg')}: ${t('doctor.missing')}`)
   }
+
+  const jsRuntime = await resolveJsRuntime(engine.active?.binary ?? 'yt-dlp')
+  lines.push(
+    `${t('doctor.jsRuntime')}: ${
+      jsRuntime.kind === 'deno'
+        ? t('doctor.jsDeno')
+        : jsRuntime.arg
+          ? t('doctor.jsNode', {version: process.version})
+          : t('doctor.jsNone')
+    }`,
+  )
 
   lines.push(`${t('doctor.config')}: ${configPath}`)
   lines.push(`${t('doctor.queue')}: ${queuePath}`)

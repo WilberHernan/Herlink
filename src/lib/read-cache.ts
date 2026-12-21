@@ -30,6 +30,7 @@ export type ReadCacheIdentity = {
   userAgent?: string
   extraArgs?: string[]
   noUpdate?: boolean
+  jsRuntime?: string
 }
 
 export function readCacheDir(): string {
@@ -130,6 +131,7 @@ export async function readCacheKey(identity: ReadCacheIdentity): Promise<string>
     extraCookieBrowsers: extraCookies.browsers,
     extraArgs: identity.extraArgs ?? [],
     noUpdate: identity.noUpdate ?? false,
+    jsRuntime: identity.jsRuntime ?? null,
   })
   return digest(material)
 }

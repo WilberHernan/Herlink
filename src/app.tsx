@@ -81,6 +81,8 @@ import {
   effectiveNoUpdate,
   ensureYtDlp,
   findAria2c,
+  prepareAria2cShim,
+  resolveJsRuntime,
   findFfmpeg,
   isBundledBinary,
   maybeSelfUpdate,
@@ -826,7 +828,7 @@ export const HINTS: Record<Screen, Array<[string, string]>> = hints('es')
 // everything the first submit needs before a queue can exist (D9)
 // outDir is resolved here too (Termux shared-storage is async) so the queue
 // is created with the FINAL destination, not a stale ~/Downloads (race fix)
-type InitContext = {ytdlp: string; ffmpeg: FfmpegStatus; noUpdate: boolean; outDir: string; aria2c: Aria2cStatus}
+type InitContext = {ytdlp: string; ffmpeg: FfmpegStatus; noUpdate: boolean; outDir: string; aria2c: Aria2cStatus; aria2cShimDir?: string; jsRuntime?: string}
 type CachedInit<T> = ReturnType<typeof createCachedInit<T>>
 
 type AppProps = {
@@ -1320,6 +1322,15 @@ function AppContent({
         // spawn, and the flag is opt-in
         const aria2cStatus: Aria2cStatus = aria2c ? await findAria2c() : {available: false}
         checkAborted()
+        // I line-buffer aria2c through a stdbuf shim so its readout ticks
+        // arrive live; without it every tick sits in the pipe until exit
+        const aria2cShimDir = aria2cStatus.available ? await prepareAria2cShim() : undefined
+        checkAborted()
+        // I lend yt-dlp my own node when no deno is around: herlink only runs
+        // on node >= 22, which yt-dlp accepts when told explicitly, and the
+        // resolver asks the binary itself before trusting the flag
+        const jsRuntime = (await resolveJsRuntime(ytdlp)).arg
+        checkAborted()
         // resolve the Termux download dir INSIDE init, before the queue exists:
         // the old async effect raced queue creation, leaving the queue bound to
         // stale ~/Downloads even after shared-storage resolved (initialSubmittedRef
@@ -1345,7 +1356,7 @@ function AppContent({
         }
         ffmpegRef.current = ffmpeg
         setOutDir(outDir_)
-        return {ytdlp, ffmpeg, noUpdate: noUpdate_, outDir: outDir_, aria2c: aria2cStatus}
+        return {ytdlp, ffmpeg, noUpdate: noUpdate_, outDir: outDir_, aria2c: aria2cStatus, aria2cShimDir, jsRuntime}
       })
     }
     return initRef.current
@@ -1474,6 +1485,8 @@ function AppContent({
           outDir: init.outDir,
           ffmpeg: init.ffmpeg,
           aria2c: init.aria2c,
+          aria2cShimDir: init.aria2cShimDir,
+          jsRuntime: init.jsRuntime,
           resume,
           access,
           embedMetadata,
@@ -1747,6 +1760,7 @@ function AppContent({
             limit: initialSearch?.limit,
             noUpdate: init.noUpdate,
             extraArgs,
+            jsRuntime: init.jsRuntime,
             signal: controller.signal,
           })
           if (controller.signal.aborted) return
