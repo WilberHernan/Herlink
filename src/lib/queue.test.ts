@@ -1112,6 +1112,7 @@ type PqOverrides = Partial<{
   embedSubs: ParallelQueueOptions['embedSubs']
   sponsorblockMark: ParallelQueueOptions['sponsorblockMark']
   jsRuntime: ParallelQueueOptions['jsRuntime']
+  limitRate: ParallelQueueOptions['limitRate']
   onNetworkHold: ParallelQueueOptions['onNetworkHold']
   held: boolean
   maxRetryAttempts: number
