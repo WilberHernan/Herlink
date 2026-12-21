@@ -1305,7 +1305,17 @@ people where they are.
   rejected, as is Chocolatey (a moderation queue duplicating scoop + winget).
   **Proposed sequence:** (1) the release workflow publishes the zip and its sha256 on
   tag; (2) the scoop bucket in-repo; (3) the first winget PR once a zip URL exists.
-  Awaiting the maintainer's pick before any workflow changes.
+  The maintainer picked this sequence on 2026-12-21.
+  **Status:** step 1 done (2026-12-21). The release workflow now attaches
+  `herlink-<version>-windows-x64.zip` and its `.sha256` to every tag release: `dist` +
+  production dependencies + `package.json` + `LICENSE` + a CRLF `herlink.cmd` launcher,
+  assembled with `python3 -m zipfile` so the step needs no zip binary on the runner.
+  Measured at 3.8 MB — half my estimate; the production tree compresses well. I simulated
+  the assembly locally end to end: the zipped tree runs (`--version`, completions) on
+  production dependencies alone, and I confirmed the tree carries no native binaries
+  (yoga-layout is wasm), so assembling on ubuntu is safe for Windows. Steps 2 (scoop
+  bucket in this repo) and 3 (first winget PR after the first tagged release) remain,
+  in that order.
 
 **Phase exit criteria:** each subphase is done or explicitly closed with evidence, and
 the maintainer closes the phase.
