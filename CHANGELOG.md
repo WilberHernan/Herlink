@@ -4,6 +4,52 @@ All notable changes to herlink are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-21
+
+I spent this cycle on the long tail: runs that finish unattended, screens that stay
+readable on a phone, and being installable on Windows without a git checkout.
+
+### Added
+
+- `herlink watch add <channel-or-playlist-url>` watches a source for new uploads:
+  `watch check` reports what is new, `watch check --download` fetches it, and a video
+  counts as seen only once its download finished — failures stay pending for the next
+  check.
+- `herlink retry --all` replays every saved failure with no terminal attached, one
+  result line per item and a non-zero exit when anything failed, so cron can finish
+  the job a broken night started.
+- `--impersonate <client>` impersonates a browser's TLS fingerprint (the bare flag
+  impersonates any available target); `herlink doctor` lists whether this yt-dlp
+  build can.
+- `--rate-limit <speed>` caps the download speed (`50K`, `2M`, or bytes/s) for both
+  the native downloader and aria2c.
+- `--title` and `--author` set the embedded metadata title and artist.
+- `herlink completions bash|zsh|fish` prints shell completions generated from the
+  parser's own flag inventory, so they never go stale.
+- On Windows, Scoop: `scoop bucket add herlink https://github.com/WilberHernan/Herlink`
+  then `scoop install herlink/herlink`. Every release also carries a portable zip
+  (`herlink-<version>-windows-x64.zip`) for manual installs.
+- The done screen's file list scrolls (arrow keys, page keys, Home/End, mouse wheel)
+  with a `1–5 of 12` range line instead of hiding the tail behind `+N more`.
+
+### Changed
+
+- With `--aria2c`, the progress bar is live on Linux and Termux (aria2c's own readout,
+  about once a second); on Windows the ticks arrive at the end. Several switches now
+  reach single downloads as they already did playlists: `--aria2c`, `--embed-thumbnail`,
+  `--embed-subs`, `--sponsorblock-mark` and `--template`.
+- On narrow terminals the footer keeps its exit and back hints instead of dropping
+  them first, the format picker stacks instead of crushing its title column, and every
+  screen shares one left alignment. `/update` wraps instead of truncating mid-word.
+
+### Fixed
+
+- `herlink doctor` no longer crashes when run from the installed build.
+- A 403 on the very first attempt no longer takes the app down with it when the
+  audio-only fallback kicks in.
+- When no deno is around, herlink lends yt-dlp its own Node runtime, so YouTube
+  extraction stops silently degrading.
+
 ## [0.5.1] - 2026-12-16
 
 I fixed how herlink recognises how it was installed, so the update command it gives you is
