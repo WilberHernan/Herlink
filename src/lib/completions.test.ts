@@ -22,7 +22,7 @@ test('the flag inventory is exactly what parseArgs accepts', () => {
 test('bash: registers the function and completes subcommands first', () => {
   const script = completionScript('bash')!
   assert.match(script, /complete -F _herlink herlink/)
-  assert.match(script, /compgen -W "retry search doctor engine backup update completions"/)
+  assert.match(script, /compgen -W "retry search doctor engine backup update completions watch"/)
   assert.match(script, /compgen -W "bash zsh fish"/)
   assert.match(script, /compgen -W "status update"/)
 })

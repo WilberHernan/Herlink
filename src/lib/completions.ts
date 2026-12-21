@@ -7,7 +7,7 @@
  * new flag is one line here and every shell agrees from that moment on.
  */
 
-const SUBCOMMANDS = ['retry', 'search', 'doctor', 'engine', 'backup', 'update', 'completions']
+const SUBCOMMANDS = ['retry', 'search', 'doctor', 'engine', 'backup', 'update', 'completions', 'watch']
 
 // every long flag parseArgs accepts — the test extracts the same set from
 // args.ts and compares, so this list cannot quietly fall behind the parser

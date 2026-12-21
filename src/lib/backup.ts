@@ -2,6 +2,13 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import {loadConfig, parseConfig, saveConfig, type HerlinkConfig} from './config.js'
 import {loadFailed, parseFailedFile, replaceFailed, type FailedFile, type FailedItem} from './failed.js'
+import {
+  emptySubscriptions,
+  loadSubscriptions,
+  parseSubscriptionsFile,
+  replaceSubscriptions,
+  type SubscriptionsFile,
+} from './subscriptions.js'
 import {loadHistory, saveHistory} from './history.js'
 import {isLocale, type Locale} from './i18n.js'
 import {
@@ -35,6 +42,8 @@ export type BackupFile = {
   failed: FailedFile
   /** Durable pending/held queue. */
   queue: QueueFile
+  /** Channel/playlist watches. Optional in older backups: absent means none. */
+  subscriptions: SubscriptionsFile
 }
 
 type BackupInput = {
@@ -42,6 +51,7 @@ type BackupInput = {
   history: string[]
   failed: FailedFile
   queue: QueueFile
+  subscriptions: SubscriptionsFile
 }
 
 const CREDENTIAL_VALUE_FLAG = /^--(?:cookies|cookies-from-browser|username|password|video-password|ap-mso|ap-username|ap-password)$/i
@@ -164,6 +174,10 @@ export function createBackup(input: BackupInput, now = new Date()): BackupFile {
       held: input.queue.held,
       items: input.queue.items.map(sanitizeQueueItem),
     },
+    subscriptions: {
+      schemaVersion: input.subscriptions.schemaVersion,
+      items: input.subscriptions.items.map(item => ({...item, seen: [...item.seen]})),
+    },
   }
 }
 
@@ -204,6 +218,18 @@ export function parseBackup(value: unknown, file = 'backup.json'): BackupFile {
   } catch (error) {
     throw new Error(`${file}: queue: ${error instanceof Error ? error.message : String(error)}`)
   }
+  // backups written before watches existed have no subscriptions section:
+  // absent means an empty watchlist, never an error
+  let subscriptions: SubscriptionsFile = emptySubscriptions()
+  if (value.subscriptions !== undefined) {
+    try {
+      subscriptions = parseSubscriptionsFile(value.subscriptions)
+    } catch (error) {
+      throw new Error(
+        `${file}: subscriptions: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+  }
   return {
     schemaVersion: BACKUP_SCHEMA_VERSION,
     createdAt: value.createdAt,
@@ -213,6 +239,10 @@ export function parseBackup(value: unknown, file = 'backup.json'): BackupFile {
     // write; a restore must not move them into the live stores.
     failed: {schemaVersion: failed.schemaVersion, items: failed.items.map(sanitizeFailedItem)},
     queue: {schemaVersion: queue.schemaVersion, held: queue.held, items: queue.items.map(sanitizeQueueItem)},
+    subscriptions: {
+      schemaVersion: subscriptions.schemaVersion,
+      items: subscriptions.items.map(item => ({...item, seen: [...item.seen]})),
+    },
   }
 }
 
@@ -254,13 +284,18 @@ export type CollectedBackup = {backup: BackupFile} | {error: string}
 export async function collectBackup(): Promise<CollectedBackup> {
   const config = await loadConfig()
   if ('error' in config) return {error: config.error}
-  const [failed, queue] = await Promise.all([loadFailed(), loadQueue()])
+  const [failed, queue, subscriptions] = await Promise.all([
+    loadFailed(),
+    loadQueue(),
+    loadSubscriptions(),
+  ])
   return {
     backup: createBackup({
       config: config.config,
       history: loadHistory(),
       failed: failed.state,
       queue: queue.state,
+      subscriptions: subscriptions.state,
     }),
   }
 }
@@ -270,6 +305,7 @@ export type BackupSummary = {
   history: number
   failed: number
   queue: number
+  subscriptions: number
 }
 
 export function summarizeBackup(backup: BackupFile): BackupSummary {
@@ -278,6 +314,7 @@ export function summarizeBackup(backup: BackupFile): BackupSummary {
     history: backup.history.length,
     failed: backup.failed.items.length,
     queue: backup.queue.items.length,
+    subscriptions: backup.subscriptions.items.length,
   }
 }
 
@@ -296,6 +333,7 @@ export async function applyBackup(backup: BackupFile): Promise<void> {
   saveHistory(validated.history)
   await replaceFailed(validated.failed)
   await replaceQueue(validated.queue)
+  await replaceSubscriptions(validated.subscriptions)
 }
 
 export type BackupCommand = 'export' | 'restore'

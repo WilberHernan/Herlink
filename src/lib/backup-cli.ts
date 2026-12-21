@@ -39,6 +39,7 @@ function counts(backup: Parameters<typeof summarizeBackup>[0]): Record<string, n
     history: summary.history,
     failed: summary.failed,
     queue: summary.queue,
+    subscriptions: summary.subscriptions,
   }
 }
 

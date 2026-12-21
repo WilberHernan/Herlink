@@ -5,3 +5,4 @@ src/lib/platforms.ts	*	platform names are proper nouns and stay untranslated
 src/lib/queue-store.ts	queue store	internal error label for lock contention, never rendered
 src/lib/failed.ts	failed store	internal error label for lock contention, never rendered
 src/lib/engine.ts	engine state	internal error label for lock contention, never rendered
+src/lib/subscriptions.ts	subscriptions store	internal error label for lock contention, never rendered

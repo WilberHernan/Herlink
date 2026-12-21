@@ -28,6 +28,7 @@ function sampleBackup(): BackupFile {
       history: ['https://example.com/a'],
       failed: {schemaVersion: 1, items: []},
       queue: {schemaVersion: 1, held: false, items: []},
+      subscriptions: {schemaVersion: 1, items: []},
     },
     new Date('2026-12-04T12:00:00.000Z'),
   )
@@ -84,6 +85,17 @@ test('S4 export drops credential-shaped queue and failed arguments', () => {
           options: {
             extraArgs: ['--proxy', 'http://alice:PROXYPASS@proxy.example:8080', '--password', 'PASS2'],
           },
+        },
+      ],
+    },
+    subscriptions: {
+      schemaVersion: 1,
+      items: [
+        {
+          url: 'https://example.com/@channel',
+          title: 'Canal',
+          addedAt: '2026-12-04T12:00:00.000Z',
+          seen: ['abc123'],
         },
       ],
     },

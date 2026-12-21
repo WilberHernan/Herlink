@@ -283,6 +283,24 @@ herlink completions fish >  ~/.config/fish/completions/herlink.fish
 Every flag and subcommand completes. The script is generated from the same flag
 inventory the parser accepts, so it never goes stale between releases.
 
+### Subscriptions
+
+`herlink watch` keeps a channel or playlist under watch:
+
+```sh
+herlink watch add https://www.youtube.com/@channel
+herlink watch check             # what is new since last time
+herlink watch check --download  # and download it (best quality)
+herlink watch list
+herlink watch remove <url>
+```
+
+Adding seeds the current list as already seen, so the first check only reports what
+arrives later. A check that only reports marks nothing seen; downloads mark each video
+seen only when it finishes, so a failure is news again on the next check. For a schedule,
+point cron at `herlink watch check --download`. There is no built-in scheduler and no
+per-channel format choice yet.
+
 ### Playlists
 
 Herlink picks one of two strategies automatically:

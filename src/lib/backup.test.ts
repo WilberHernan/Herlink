@@ -53,6 +53,7 @@ function validBackup(): BackupFile {
       history: ['https://example.com/a'],
       failed: {schemaVersion: 1, items: []},
       queue: {schemaVersion: 1, held: false, items: []},
+      subscriptions: {schemaVersion: 1, items: []},
     },
     new Date('2026-12-04T12:00:00.000Z'),
   )
@@ -134,6 +135,7 @@ test('createBackup excludes cookies and cobalt tokens by default', () => {
           },
         ],
       },
+      subscriptions: {schemaVersion: 1, items: []},
     },
     new Date('2026-12-04T12:00:00.000Z'),
   )

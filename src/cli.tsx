@@ -17,8 +17,9 @@ const searchMode = rawArgs[0] === 'search'
 const backupMode = rawArgs[0] === 'backup'
 const updateMode = rawArgs[0] === 'update'
 const completionsMode = rawArgs[0] === 'completions'
+const watchMode = rawArgs[0] === 'watch'
 const args = await parseArgs(
-  engineMode || doctorMode || backupMode || updateMode || completionsMode
+  engineMode || doctorMode || backupMode || updateMode || completionsMode || watchMode
     ? []
     : retryMode || searchMode
       ? rawArgs.slice(1)
@@ -64,6 +65,11 @@ if (doctorMode) {
   const report = await collectDoctorReport(locale, VERSION)
   for (const line of report.lines) console.log(line)
   process.exit(0)
+}
+
+if (watchMode) {
+  const {runWatchCommand} = await import('./lib/watch-cli.js')
+  process.exit(await runWatchCommand(rawArgs.slice(1), args.language))
 }
 
 if (completionsMode) {
