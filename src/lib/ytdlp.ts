@@ -261,6 +261,48 @@ export async function resolveJsRuntime(
   return {kind: 'node', arg: `node:${deps.nodePath ?? process.execPath}`}
 }
 
+export function parseImpersonateTargets(stdout: string): string[] {
+  const lines = stdout.split('\n')
+  const separator = lines.findIndex(line => /^[-\s]+$/.test(line) && line.includes('-'))
+  if (separator === -1) return []
+  const targets: string[] = []
+  for (const line of lines.slice(separator + 1)) {
+    const first = line.trim().split(/\s+/)[0]
+    if (first) targets.push(first)
+  }
+  return targets
+}
+
+/** What this yt-dlp can impersonate, or [] when it bundles no curl_cffi. */
+export async function listImpersonateTargets(ytdlp: string): Promise<string[]> {
+  return new Promise(resolve => {
+    let child: ChildProcess | undefined
+    try {
+      child = spawn(ytdlp, ['--list-impersonate-targets'], {windowsHide: true})
+    } catch {
+      resolve([])
+      return
+    }
+    let out = ''
+    const timer = setTimeout(() => {
+      child?.kill('SIGTERM')
+      resolve(parseImpersonateTargets(out))
+    }, 5000)
+    timer.unref()
+    child.stdout?.on('data', (chunk: Buffer) => {
+      out += chunk.toString()
+    })
+    child.on('error', () => {
+      clearTimeout(timer)
+      resolve([])
+    })
+    child.on('close', () => {
+      clearTimeout(timer)
+      resolve(parseImpersonateTargets(out))
+    })
+  })
+}
+
 /** Did the user already choose a runtime through --arg? Their word wins. */
 function userSetJsRuntime(extraArgs?: string[]): boolean {
   return !!extraArgs?.some(arg => arg === '--js-runtimes' || arg.startsWith('--js-runtimes='))
@@ -473,6 +515,8 @@ export type ProbeExtra = {
   extraArgs?: string[]
   /** --js-runtimes value (see resolveJsRuntime); extraction solves challenges too. */
   jsRuntime?: string
+  /** --impersonate value; extraction requests are where bot checks bite first. */
+  impersonate?: string
 }
 
 export type ProbeResult = {
@@ -521,6 +565,7 @@ export async function probe(
     extraArgs: extra?.extraArgs,
     noUpdate,
     jsRuntime: extra?.jsRuntime,
+    impersonate: extra?.impersonate,
   })
   const cached = await readCache(cacheKey)
   if (cached) {
@@ -540,6 +585,7 @@ export async function probe(
   if (extra?.jsRuntime && !userSetJsRuntime(extra.extraArgs)) {
     argv.push('--js-runtimes', extra.jsRuntime)
   }
+  if (extra?.impersonate !== undefined) argv.push('--impersonate', extra.impersonate)
   if (noUpdate) argv.push('--no-update')
   // P0-1: robust retries for probe as well (403/transient network) — mirrors download hardening
   argv.push('--retries', String(extra?.retries ?? DEFAULT_RETRIES))
@@ -738,12 +784,13 @@ export type SearchExtra = {
   noUpdate?: boolean
   extraArgs?: string[]
   jsRuntime?: string
+  impersonate?: string
 }
 
 /** 3.1: build the flat-search argv. Pure so it can be tested without a spawn. */
 export function searchArgs(
   query: string,
-  extra: {limit?: number; noUpdate?: boolean; extraArgs?: string[]; jsRuntime?: string} = {},
+  extra: {limit?: number; noUpdate?: boolean; extraArgs?: string[]; jsRuntime?: string; impersonate?: string} = {},
 ): {argv: string[]; pseudoUrl: string; term: string} {
   const term = query.trim()
   if (!term) throw new Error(t('search.emptyQuery'))
@@ -757,6 +804,7 @@ export function searchArgs(
   if (extra.jsRuntime && !userSetJsRuntime(extra.extraArgs)) {
     argv.push('--js-runtimes', extra.jsRuntime)
   }
+  if (extra.impersonate !== undefined) argv.push('--impersonate', extra.impersonate)
   if (extra.noUpdate) argv.push('--no-update')
   if (extra.extraArgs?.length) argv.push(...extra.extraArgs)
   argv.push(pseudoUrl)
@@ -1390,6 +1438,8 @@ export type DownloadArgs = {
   jsRuntime?: string
   /** --rate-limit value in yt-dlp's grammar; a --rate-limit in extraArgs wins (it lands later). */
   limitRate?: string
+  /** --impersonate value; '' impersonates any available target (see --impersonate docs). */
+  impersonate?: string
   /** shim dir that line-buffers aria2c (see prepareAria2cShim); prepended to PATH. */
   aria2cShimDir?: string
   /** 3.4: chapter regex or *time-range specs, already validated at parse. */
@@ -1440,6 +1490,7 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
       ? ['--js-runtimes', opts.jsRuntime]
       : []),
     ...(opts.limitRate ? ['--rate-limit', opts.limitRate] : []),
+    ...(opts.impersonate !== undefined ? ['--impersonate', opts.impersonate] : []),
     ...(opts.aria2c?.available && !wantsSections ? ['--downloader', 'aria2c'] : []),
     // subs block (REQ-014, REQ-031)
     //

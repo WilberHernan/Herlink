@@ -30,6 +30,7 @@ const LONG_FLAGS = [
   '--filename-template',
   '--fragment-retries',
   '--help',
+  '--impersonate',
   '--lang',
   '--limit',
   '--list-templates',

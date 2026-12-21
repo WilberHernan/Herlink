@@ -97,6 +97,7 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
               noUpdate,
               extraArgs: args.extraArgs,
               jsRuntime,
+              impersonate: args.impersonate,
             })
           ).map(result => ({url: result.url}))
         : args.urls.map(url => ({url}))
@@ -127,6 +128,7 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
           aria2cShimDir,
           jsRuntime,
           limitRate: args.limitRate,
+          impersonate: args.impersonate,
           sections: args.sections,
           preciseCut: args.preciseCut,
         },
@@ -179,6 +181,7 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
         aria2cShimDir,
         jsRuntime,
         limitRate: args.limitRate,
+        impersonate: args.impersonate,
         sections: args.sections,
         preciseCut: args.preciseCut,
         failures: fileFailurePersistence,
@@ -283,6 +286,7 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
       filenameTemplate={args.filenameTemplate}
       aria2c={args.aria2c}
       limitRate={args.limitRate}
+      impersonate={args.impersonate}
       appVersion={appVersion}
       initialSeenVersion={seenVersion}
       sections={args.sections}
@@ -343,6 +347,7 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
             filenameTemplate={args.filenameTemplate}
             aria2c={args.aria2c}
       limitRate={args.limitRate}
+      impersonate={args.impersonate}
             appVersion={appVersion}
             initialSeenVersion={seenVersion}
             sections={args.sections}

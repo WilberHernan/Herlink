@@ -120,6 +120,7 @@ export type QueueRunOptions = {
   /** --js-runtimes value (see resolveJsRuntime); undefined lets yt-dlp default. */
   jsRuntime?: string
   limitRate?: string
+  impersonate?: string
   filenameTemplate?: string
   /** REQ-030: raw yt-dlp args from --arg/--template. */
   extraArgs?: string[]
@@ -213,6 +214,7 @@ export async function runItem(
         breakOnExisting: opts.breakOnExisting,
         extraArgs: opts.extraArgs,
         ...(opts.jsRuntime === undefined ? {} : {jsRuntime: opts.jsRuntime}),
+        ...(opts.impersonate === undefined ? {} : {impersonate: opts.impersonate}),
       },
     )
     info = result.info
@@ -303,6 +305,7 @@ export async function runItem(
       aria2cShimDir: opts.aria2cShimDir,
       jsRuntime: opts.jsRuntime,
       limitRate: opts.limitRate,
+      impersonate: opts.impersonate,
       filenameTemplate: opts.filenameTemplate,
       extraArgs: opts.extraArgs,
       sections: opts.sections,
@@ -437,6 +440,7 @@ export async function runItem(
     aria2cShimDir: opts.aria2cShimDir,
     jsRuntime: opts.jsRuntime,
     limitRate: opts.limitRate,
+    impersonate: opts.impersonate,
     filenameTemplate: opts.filenameTemplate,
     extraArgs: opts.extraArgs,
     sections: opts.sections,
@@ -676,6 +680,7 @@ export type ParallelQueueOptions = {
   /** --js-runtimes value (see resolveJsRuntime); undefined lets yt-dlp default. */
   jsRuntime?: string
   limitRate?: string
+  impersonate?: string
   filenameTemplate?: string
   /** REQ-030: raw yt-dlp args from --arg/--template. */
   extraArgs?: string[]
@@ -787,6 +792,7 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
     aria2cShimDir: opts.aria2cShimDir,
     jsRuntime: opts.jsRuntime,
     limitRate: opts.limitRate,
+    impersonate: opts.impersonate,
     filenameTemplate: opts.filenameTemplate,
     extraArgs: opts.extraArgs,
     sections: opts.sections,
@@ -1082,6 +1088,7 @@ export type ScriptableOptions = {
   /** --js-runtimes value (see resolveJsRuntime); undefined lets yt-dlp default. */
   jsRuntime?: string
   limitRate?: string
+  impersonate?: string
   filenameTemplate?: string
   /** REQ-030: raw yt-dlp args from --arg/--template. */
   extraArgs?: string[]
@@ -1158,6 +1165,7 @@ export async function runScriptable(
       choiceFor: info => (opts.scriptable === 'mp3' ? audioChoice(info) : bestChoice(info)),
       jsRuntime: opts.jsRuntime,
       limitRate: opts.limitRate,
+      impersonate: opts.impersonate,
       onItemSettled: opts.onItemSettled,
       onStatus: message => process.stderr.write(message + '\n'),
     },

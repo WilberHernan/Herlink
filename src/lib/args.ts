@@ -62,6 +62,8 @@ export type CliArgs = {
   retrySleep: string
   /** --rate-limit (8.3): yt-dlp's value grammar, passed through untouched. */
   limitRate?: string
+  /** --impersonate (8.6): browser client to impersonate; '' means any target. */
+  impersonate?: string
   socketTimeout: number
   // P0-2: yt-dlp --download-archive passthrough — avoids re-downloading playlist entries
   downloadArchive?: string
@@ -104,6 +106,15 @@ function parseRateLimit(value: string | undefined): {value: string} | {error: st
   if (value === undefined || value === '') return {error: t('args.rateLimitNeedsValue')}
   const match = /^(\d+(?:\.\d+)?)([KMGTPEZY]?)$/i.exec(value)
   if (!match || Number.parseFloat(match[1]!) <= 0) return {error: t('args.rateLimit', {value})}
+  return {value}
+}
+
+// I validate only the shape (client[:os], no spaces): which targets exist is
+// the binary's business, and it answers that itself at download time
+function parseImpersonate(value: string): {value: string} | {error: string} {
+  if (!/^[a-z0-9][a-z0-9-]*(:[a-z0-9-]+)?$/i.test(value)) {
+    return {error: t('args.impersonate', {value})}
+  }
   return {value}
 }
 
@@ -367,6 +378,27 @@ export async function parseArgs(args: string[], opts: {search?: boolean} = {}): 
       const parsed = parseRateLimit(value)
       if ('error' in parsed) return {...result, error: parsed.error}
       result.limitRate = parsed.value
+    } else if (arg === '--impersonate') {
+      // bare means any target; a value follows only when the next word is
+      // neither a flag nor the URL the user came to download
+      const next = args[index + 1]
+      if (next && !next.startsWith('-') && !isProbablyUrl(next)) {
+        const parsed = parseImpersonate(next)
+        if ('error' in parsed) return {...result, error: parsed.error}
+        result.impersonate = parsed.value
+        index++
+      } else {
+        result.impersonate = ''
+      }
+    } else if (arg.startsWith('--impersonate=')) {
+      const value = arg.slice('--impersonate='.length)
+      if (value !== '') {
+        const parsed = parseImpersonate(value)
+        if ('error' in parsed) return {...result, error: parsed.error}
+        result.impersonate = parsed.value
+      } else {
+        result.impersonate = ''
+      }
     } else if (arg === '--download-archive') {
       const next = args[index + 1]
       if (next && !next.startsWith('-') && !isProbablyUrl(next)) {

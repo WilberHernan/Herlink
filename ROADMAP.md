@@ -1325,6 +1325,19 @@ people where they are.
   and the URL to the asset name the workflow publishes. Step 3 (winget) still waits for
   that first zip URL to exist
 
+- **8.6 `--impersonate`.** yt-dlp can impersonate a browser's TLS fingerprint via
+  curl_cffi — the defence sites with bot checks actually read, and the missing half of
+  the cookies answer in the limitations. Official yt-dlp builds bundle curl_cffi (the
+  unix zipimport and 32-bit Windows builds are the exceptions, per upstream's README);
+  herlink's managed binary is one of the bundled ones, verified against
+  `yt-dlp_linux_aarch64` 2026.12.12 (`--list-impersonate-targets` answers).
+  **Status:** done (2026-12-21). `--impersonate [client[:os]]` (bare = any available
+  target, upstream's empty-string semantics) threads through probe, download and search
+  like `--rate-limit`; `doctor` lists how many targets the active binary offers, so a
+  package build without curl_cffi says so instead of failing mid-download. Captured
+  from a real run: the probe argv carries the flag, and a binary without curl_cffi
+  fails cleanly with the doctor line as the explanation.
+
 **Phase exit criteria:** each subphase is done or explicitly closed with evidence, and
 the maintainer closes the phase.
 
