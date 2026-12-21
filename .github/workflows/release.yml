@@ -62,3 +62,27 @@ jobs:
             --title "${{ github.ref_name }}" \
             --notes-file release-notes.md \
             --verify-tag
+
+      # The portable zip scoop and winget will point at: the build verify just
+      # made (dist/) plus production dependencies. Everything in it is pure JS
+      # or wasm, so assembling on ubuntu is safe for Windows — and herlink.cmd
+      # is how a portable install finds node.
+      - name: Assemble the portable zip
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          rm -rf node_modules
+          npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+          mkdir -p portable/herlink
+          cp -r dist portable/herlink/dist
+          cp -r node_modules portable/herlink/node_modules
+          cp package.json LICENSE portable/herlink/
+          printf '@echo off\r\nnode "%%~dp0dist\\cli.js" %%*\r\n' > portable/herlink/herlink.cmd
+          (cd portable && python3 -m zipfile -c "../herlink-${version}-windows-x64.zip" herlink)
+          echo "ZIP=herlink-${version}-windows-x64.zip" >> "$GITHUB_ENV"
+
+      - name: Publish the portable zip and its hash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum "${ZIP}" > "${ZIP}.sha256"
+          gh release upload "${{ github.ref_name }}" "${ZIP}" "${ZIP}.sha256"

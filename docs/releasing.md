@@ -64,6 +64,14 @@ Tags like `v0.5.0-rc.1` are for testing a risky change with real users. The in-a
 ignores prereleases on purpose, so an `-rc` never lights the update notice; announce it
 where testers will see it. Promote to the final `vX.Y.Z` only after it holds.
 
+## What ships with a release
+
+The tag workflow attaches one asset besides the notes: `herlink-<version>-windows-x64.zip`
+(the built `dist/`, production dependencies, `package.json`, `LICENSE` and a `herlink.cmd`
+launcher) plus its `.sha256`. That zip is what Scoop and winget point at, so its name and
+contents are a publishing contract: do not rename it or drop the hash file without updating
+the manifests that reference it. Node >= 22 stays a prerequisite the zip does not bundle.
+
 ## Choosing the version
 
 The project follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
