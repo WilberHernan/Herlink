@@ -1292,6 +1292,20 @@ people where they are.
   format choice, and an unseeded backfill mode
 - **8.5 Packaging.** winget/scoop manifests once releases carry a portable asset
   (Stacher ships on winget). Candidate — depends on a release-asset decision.
+  **Researched (2026-12-21):** releases today carry no assets and the package is not on
+  npm; the tag workflow already verifies and builds, so a portable zip (`dist` +
+  production `node_modules` — 26 MB measured — + `package.json` + a `herlink.cmd`
+  launcher, roughly 8–12 MB compressed) attaches cleanly. Winget's community repo
+  accepts zip + portable nested installers with a command alias (manifest schema
+  1.10, silent by construction), one PR per version under
+  `manifests/w/WilberHernan/Herlink/<version>/`. Scoop needs no gatekeeper: a
+  `bucket/herlink.json` in this repo (`checkver: github`, autoupdate hash from the
+  published `.sha256`), and users add the bucket once. Node >= 22 stays a documented
+  prerequisite either way — bundling node (+~30 MB and its own update treadmill) is
+  rejected, as is Chocolatey (a moderation queue duplicating scoop + winget).
+  **Proposed sequence:** (1) the release workflow publishes the zip and its sha256 on
+  tag; (2) the scoop bucket in-repo; (3) the first winget PR once a zip URL exists.
+  Awaiting the maintainer's pick before any workflow changes.
 
 **Phase exit criteria:** each subphase is done or explicitly closed with evidence, and
 the maintainer closes the phase.
