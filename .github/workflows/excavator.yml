@@ -1,0 +1,22 @@
+name: Excavator
+
+on:
+  workflow_dispatch:
+  schedule:
+    # run every 4 hours, like the Main bucket's excavator
+    - cron: '20 */4 * * *'
+
+permissions:
+  contents: write
+
+jobs:
+  excavate:
+    name: Excavate
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Excavate
+        uses: ScoopInstaller/GithubActions@v3.0.0
+        env:
+          SKIP_UPDATED: 1

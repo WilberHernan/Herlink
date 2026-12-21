@@ -71,6 +71,9 @@ The tag workflow attaches one asset besides the notes: `herlink-<version>-window
 launcher) plus its `.sha256`. That zip is what Scoop and winget point at, so its name and
 contents are a publishing contract: do not rename it or drop the hash file without updating
 the manifests that reference it. Node >= 22 stays a prerequisite the zip does not bundle.
+The Scoop manifest in `bucket/herlink.json` bumps itself: the excavator workflow runs
+`checkver` against the latest tag every four hours and commits the new version and hash
+(read from the published `.sha256`), so a release needs no manifest edit by hand.
 
 ## Choosing the version
 

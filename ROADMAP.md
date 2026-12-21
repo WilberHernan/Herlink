@@ -1316,6 +1316,14 @@ people where they are.
   (yoga-layout is wasm), so assembling on ubuntu is safe for Windows. Steps 2 (scoop
   bucket in this repo) and 3 (first winget PR after the first tagged release) remain,
   in that order.
+  **Status:** step 2 done (2026-12-21). `bucket/herlink.json` is in this repo with
+  `checkver: github` and autoupdate reading the hash from the published `.sha256`; the
+  excavator workflow (same shape as the Main bucket) runs every four hours and bumps
+  the manifest itself once a tagged release carries the zip — until the first such
+  release it stays at the current version and installs nothing, which is exactly the
+  quiet state a bucket should sit in. A test pins the manifest version to `package.json`
+  and the URL to the asset name the workflow publishes. Step 3 (winget) still waits for
+  that first zip URL to exist
 
 **Phase exit criteria:** each subphase is done or explicitly closed with evidence, and
 the maintainer closes the phase.
