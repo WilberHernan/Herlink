@@ -1166,9 +1166,38 @@ yt-dlp's current release is 2026.12.12.
   hierarchy, centring, spacing and action affordances need a redesign, not another tweak.
   The 7.2 tmux capture adds one: done-screen paths shorten at a fixed 60 columns, so at
   40 wide they wrap onto a second line instead of eliding to the pane width.
+  **Findings from the capture pass (2026-12-21, tmux 40x24 and 60x24):** (1) list screens
+  centre the title and subtitle while the rows sit on a left spine — three axes on one
+  screen; (2) at 40 wide the picker panel's 28-column floor crushes the info column to
+  ~8 columns and the title/meta wrap mid-word; (3) `/update` title/current/message lines
+  were never wrapped, so at 40 columns the message truncates mid-word; (4) the footer drops
+  `^c` first, so at 40 columns the exit hint vanishes (and on `/about` the scroll hint
+  with it) while convenience rows stay; (5) done-screen paths shorten at a fixed 60
+  columns and wrap at 40, and with error lines unwrapped the whole block overflows a
+  24-row terminal — the centred frame clips the top and pushes the footer off-screen;
+  (6) welcome at 40x24 likewise loses its footer off the bottom; (7) history and
+  background subtitles truncate mid-word at 40 instead of wrapping. The fixes follow one
+  rule set: one left spine per screen (the about model), footer drops keep
+  first/`↵`/`esc`/`^c` before convenience rows, and nothing truncates mid-word where
+  wrapping is honest.
   Capture each screen in tmux at 40x24 and 60x24, compare, and record the findings here
   before changing them. **Exit:** every screen passes the alignment/spacing checklist at both
   sizes, the update screen is redesigned, and the layout matrix stays green.
+  **Status:** done (2026-12-21). Every screen was captured in tmux at 40x24 and 60x24
+  before and after the fixes. One spine now: list titles and subtitles sit on the rows'
+  left edge (the about model), the about/update document column is the same `boxWidth`
+  the input uses, and the update lines wrap at that column instead of truncating. The
+  picker stacks info over panel below ~56 columns instead of crushing the info column
+  mid-word. Done-screen paths shorten to the real terminal width and error lines take
+  one line each (the full text stays in the failed history), so the summary, the list
+  window and the footer all stay on screen at 40x24; welcome drops its paragraph gaps
+  on compact heights for the same reason. The footer drop order now keeps
+  first/`↵`/`esc`/`^c` and sacrifices convenience rows first, so the exit hint survives
+  phone width. Exact-repeat errors collapse to one line on the done screen. The capture
+  pass also found a crash — a first-attempt 403 threw `invalid itemStateTransition` into
+  audio-fallback — fixed ahead of this work in PR #65. Layout matrix green at all four
+  sizes; the done-with-errors screen was re-captured at 40x24 (one truncated error
+  line, footer visible).
 
 **Researched after 7.1–7.3 (2026-12-20; Parabolic, Tartube and Stacher releases and docs):**
 candidates for a later subphase, none scheduled until I pick one — shell completions

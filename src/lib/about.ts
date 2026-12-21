@@ -38,7 +38,9 @@ export type AboutLine =
 export type AboutDoc = {lines: AboutLine[]; labelWidth: number}
 
 /** The document's column: wide enough to read, never a line across a 4K pane. */
-export const aboutDocWidth = (columns: number): number => Math.max(28, Math.min(64, columns - 4))
+// the same column the input and the lists use (boxWidth in app.tsx), so every
+// screen's left edge lands on one spine instead of each screen inventing one
+export const aboutDocWidth = (columns: number): number => Math.max(28, Math.min(64, columns - 6))
 
 /**
  * Rows the document window can hold. The chrome is the logo plus the footer:

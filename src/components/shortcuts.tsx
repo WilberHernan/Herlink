@@ -16,14 +16,17 @@ export const shortcutsWidth = (items: Array<[string, string]>, leading = 0): num
 /**
  * Drop rows until the footer fits on ONE line, in this order:
  *
- *  1. `^c` goes first. Quitting is the one binding every terminal user knows
- *     without being told, and it is the same on every screen.
- *  2. Then the earliest middle row. The first row is the screen's primary
- *     action and always stays; the key-specific cancel/back rows outrank the
- *     convenience ones (recall, scroll) that sit beside them.
+ *  1. Convenience rows first (recall, scroll, pause): anything that is not the
+ *     first row, `↵`, `esc` or `^c`. Those four are the screen's contract —
+ *     its primary action, its confirm, its way back and its exit — and at
+ *     phone width they are exactly what a first-time user is looking for.
+ *  2. Then `^c`: quitting is the one binding every terminal user knows
+ *     without being told, so it gives way before `esc` does.
+ *  3. Then `esc`, and only then anything else.
  *
  * A wrapped footer would push the whole centered block down a line, so fitting
- * is not cosmetic: it is what keeps the layout stable at 40 columns.
+ * is not cosmetic: it is what keeps the layout stable at 40 columns. Two rows
+ * are the floor: the primary action never disappears.
  */
 export function fitShortcuts(
   items: Array<[string, string]>,
@@ -32,11 +35,28 @@ export function fitShortcuts(
 ): Array<[string, string]> {
   if (!maxWidth) return items
   let rows = [...items]
-  if (shortcutsWidth(rows, leading) > maxWidth && rows.length > 1 && rows.at(-1)?.[0] === '^c') {
-    rows = rows.slice(0, -1)
+  const dropAt = (index: number) => {
+    rows = [...rows.slice(0, index), ...rows.slice(index + 1)]
   }
   while (rows.length > 2 && shortcutsWidth(rows, leading) > maxWidth) {
-    rows = [rows[0]!, ...rows.slice(2)]
+    const convenience = rows.findIndex(
+      (row, index) => index > 0 && row[0] !== '↵' && row[0] !== 'esc' && row[0] !== '^c',
+    )
+    if (convenience !== -1) {
+      dropAt(convenience)
+      continue
+    }
+    const quit = rows.findIndex(row => row[0] === '^c')
+    if (quit > 0) {
+      dropAt(quit)
+      continue
+    }
+    const back = rows.findIndex(row => row[0] === 'esc')
+    if (back > 0) {
+      dropAt(back)
+      continue
+    }
+    dropAt(1)
   }
   return rows
 }

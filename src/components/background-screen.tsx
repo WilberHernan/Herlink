@@ -31,7 +31,7 @@ export function BackgroundScreen({
 }) {
   const theme = useTheme()
   return (
-    <Box flexDirection="column" width={width} alignItems="center">
+    <Box flexDirection="column" width={width}>
       <Text bold color={theme.text}>
         {title}
       </Text>
@@ -41,7 +41,9 @@ export function BackgroundScreen({
       {entries.length > 0 ? (
         <BackgroundTray entries={entries} width={width} limit={limit} columns={columns} />
       ) : (
-        <Text color={theme.muted}>{empty}</Text>
+        <Box alignItems="center" width={width}>
+          <Text color={theme.muted}>{empty}</Text>
+        </Box>
       )}
     </Box>
   )

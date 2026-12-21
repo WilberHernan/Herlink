@@ -135,6 +135,13 @@ const doneInfo = (over: Partial<DoneInfo> = {}): DoneInfo => ({
   ...over,
 })
 
+test('doneSummary: an exact-repeat error collapses to one line (7.5)', () => {
+  const summary = doneSummary(
+    doneInfo({errors: ['boom 403 — https://example.com/v', 'boom 403 — https://example.com/v', 'otro error']}),
+  )
+  assert.deepEqual(summary.errors, ['boom 403 — https://example.com/v', 'otro error'])
+})
+
 test('doneSummary: 1 file → "✓ Descargado" + "Tu archivo está en:" (REQ-par-015)', () => {
   assert.deepEqual(doneSummary(doneInfo({filepaths: ['/home/user/Downloads/a.mp4']})), {
     heading: '✓ Descargado',

@@ -407,7 +407,10 @@ export type DoneSummary = {heading: string; sub: string; errors: string[]}
  * error is surfaced, never only errors[0] (REQ-par-016).
  */
 export function doneSummary(done: DoneInfo, locale: Locale = getActiveLocale()): DoneSummary {
-  const {filepaths, errors, cancelled} = done
+  const {filepaths, cancelled} = done
+  // the same failure said twice (first attempt + audio fallback) is one line
+  // of news, not two — exact repeats collapse, order preserved (7.5)
+  const errors = [...new Set(done.errors)]
   if (cancelled) {
     return {
       heading: t('done.cancelledHeading', undefined, locale),
@@ -923,10 +926,13 @@ export function App({initialThemeMode = 'warm', initialLanguage, ...props}: AppP
 export function DoneBlock({
   doneInfo,
   termRows,
+  termCols = 80,
   scrollOffset = 0,
 }: {
   doneInfo: DoneInfo
   termRows: number
+  /** Terminal width: paths shorten to it instead of wrapping at phone size (7.5). */
+  termCols?: number
   scrollOffset?: number
 }) {
   const theme = useTheme()
@@ -960,8 +966,10 @@ export function DoneBlock({
       <Gap />
       {/* B6: errors come FIRST — they are the signal; filepaths are context */}
       {doneSummaryInfo.errors.map((error, index) => (
-        <Text key={index} color={theme.error}>
-          ✗ {sanitizeAnsi(error)}
+        // one line per error: the full text lives in the failed history, and
+        // at phone width a wrapped error pushes the footer off-screen (7.5)
+        <Text key={index} color={theme.error} wrap="truncate">
+          {truncate(`✗ ${sanitizeAnsi(error)}`, Math.max(10, termCols - 2))}
         </Text>
       ))}
       {(() => {
@@ -978,7 +986,7 @@ export function DoneBlock({
               // two files may resolve to the same path (same title from
               // different urls) — a unique key keeps the map stable
               <Text key={`${filepath}-${index}`} color={theme.muted} dimColor>
-                {shortenPath(filepath, os.homedir(), 60)}
+                {shortenPath(filepath, os.homedir(), Math.min(60, Math.max(20, termCols - 2)))}
               </Text>
             ))}
             {total > visible ? (
@@ -1242,6 +1250,9 @@ function AppContent({
   const listWidth = Math.min(contentWidth, boxWidth)
   // picker: panel takes ~45% of content width, clamped for readability
   const pickerPanelWidth = Math.max(28, Math.min(44, Math.round(contentWidth * 0.45)))
+  // below ~56 columns the panel's 28-column floor leaves the info column
+  // under 24 cols and the title wraps mid-word; the picker stacks instead (7.5)
+  const pickerStacked = contentWidth - pickerPanelWidth < 24
   // picker list cap respects the terminal height: the logo (~19 rows) + header
   // + hints claim roughly 30 rows, so the visible list shrinks on short
   // terminals (never more than the old hard-coded 8, never below 3), keeping
@@ -2841,27 +2852,46 @@ function AppContent({
       )}
 
       {screen === 'done' && doneInfo ? (
-        <DoneBlock doneInfo={doneInfo} termRows={termRows} scrollOffset={doneWin?.start ?? 0} />
+        <DoneBlock doneInfo={doneInfo} termRows={termRows} termCols={columns} scrollOffset={doneWin?.start ?? 0} />
       ) : null}
 
       {screen === 'picker' && pickerItemId && pickerInfo && (
-        <Box width={contentWidth}>
-          <Box flexDirection="column" flexGrow={1} flexBasis={0} alignItems="center" justifyContent="center" paddingRight={3}>
-            {/* wrapped by hand so continuation lines stay flush left —
-                ink's wrapping keeps the break's space as a 1-cell indent */}
-            {wrapText(sanitizeAnsi(pickerInfo.title ?? ''), Math.max(10, contentWidth - 41)).map((line, index) => (
-              <Text key={index} bold color={theme.emphasized}>
-                {line}
+        <Box
+          width={contentWidth}
+          flexDirection={pickerStacked ? 'column' : 'row'}
+          alignItems={pickerStacked ? 'center' : undefined}
+        >
+          <Box
+            flexDirection="column"
+            flexGrow={pickerStacked ? undefined : 1}
+            flexBasis={pickerStacked ? undefined : 0}
+            width={pickerStacked ? contentWidth : undefined}
+            alignItems={pickerStacked ? 'flex-start' : 'center'}
+            justifyContent="center"
+            paddingRight={pickerStacked ? 0 : 3}
+            marginBottom={pickerStacked ? 1 : 0}
+          >
+            {pickerStacked ? (
+              <Text bold color={theme.emphasized} wrap="truncate">
+                {sanitizeAnsi(pickerInfo.title ?? '')}
               </Text>
-            ))}
-            <Gap />
-            <Text color={theme.muted}>
+            ) : (
+              // wrapped by hand so continuation lines stay flush left —
+              // ink's wrapping keeps the break's space as a 1-cell indent
+              wrapText(sanitizeAnsi(pickerInfo.title ?? ''), Math.max(10, contentWidth - 41)).map((line, index) => (
+                <Text key={index} bold color={theme.emphasized}>
+                  {line}
+                </Text>
+              ))
+            )}
+            {pickerStacked ? null : <Gap />}
+            <Text color={theme.muted} wrap={pickerStacked ? 'truncate' : undefined}>
               ▸ {pickerPlatform?.label ?? t('ui.link')}
               {pickerInfo.duration ? ` · ${formatDuration(pickerInfo.duration)}` : ''}
               {pickerInfo.uploader ? ` · ${pickerInfo.uploader}` : ''}
             </Text>
           </Box>
-          <Panel title={t('ui.format')} width={pickerPanelWidth}>
+          <Panel title={t('ui.format')} width={pickerStacked ? Math.min(44, contentWidth) : pickerPanelWidth}>
             {/* the format list scrolls linearly past this many rows (wheel + j/k) —
                 ScrollableList is controlled; the wheel bumps pickerActiveIndex */}
             <ScrollableList
@@ -3043,7 +3073,7 @@ function AppContent({
           limit={backgroundLimit(termRows)}
           columns={columns}
           title={t('ui.backgroundTitle', undefined, language)}
-          subtitle={truncate(t('ui.backgroundSubtitle', undefined, language), listWidth - 2)}
+          subtitle={t('ui.backgroundSubtitle', undefined, language)}
           empty={t('ui.backgroundEmpty', undefined, language)}
         />
       )}
@@ -3054,10 +3084,10 @@ function AppContent({
             {t(seenVersion ? 'welcome.titleUpgrade' : 'welcome.title')}
           </Text>
           {appVersion ? <Text color={theme.muted}>{t('welcome.version', {version: appVersion})}</Text> : null}
-          <Gap lines={1} />
+          {logoIsCompact(termRows) ? null : <Gap lines={1} />}
           <Box width={boxWidth} flexDirection="column">
             <Text wrap="wrap">{t('welcome.body1')}</Text>
-            <Gap lines={1} />
+            {logoIsCompact(termRows) ? null : <Gap lines={1} />}
             <Text wrap="wrap" color={theme.muted}>{t('welcome.body2')}</Text>
           </Box>
         </Box>
@@ -3066,7 +3096,7 @@ function AppContent({
       {screen === 'history' && (
         <ListScreen
           title={t('ui.historyTitle')}
-          subtitle={truncate(t('ui.historySubtitle'), listWidth - 2)}
+          subtitle={t('ui.historySubtitle')}
           items={history.map((url, index) => ({key: url, value: index, label: truncate(url, listWidth - 2)}))}
           selectedIndex={listIndex}
           onActiveIndexChange={setListIndex}
