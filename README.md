@@ -272,6 +272,17 @@ saved before a choice gets a fresh probe and the best format. It prints one line
 re-records the failures with their attempt count grown by one, and exits non-zero when any
 item fails. An empty history prints "No failed downloads to retry" and exits 0.
 
+### Shell completions
+
+```sh
+herlink completions bash >> ~/.bashrc   # or: source <(herlink completions bash)
+herlink completions zsh  >> ~/.zshrc
+herlink completions fish >  ~/.config/fish/completions/herlink.fish
+```
+
+Every flag and subcommand completes. The script is generated from the same flag
+inventory the parser accepts, so it never goes stale between releases.
+
 ### Playlists
 
 Herlink picks one of two strategies automatically:

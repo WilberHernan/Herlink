@@ -196,8 +196,11 @@ Bad:
 
 ### Human voice in written work
 
-Commit messages, pull request descriptions, roadmap notes and documentation must
-read as if the maintainer wrote them about their own project. Use first person
+Commit messages, pull request descriptions, roadmap notes, documentation and code
+comments must read as if the maintainer wrote them about their own project. A comment
+says what I fixed or why I keep a line, in first person; it never narrates the session,
+the phase, a documentation update, or anything that exposes an assistant. Never get
+ahead of the maintainer ("no te adelantes"): finish the agreed unit, then stop. Use first person
 in prose and in commit bodies: "I checked free space before the download", not
 "the agent verified..." or a passive "se actualizó". Commit subjects stay in the
 repository's short imperative Conventional Commit form. Describe the change and
