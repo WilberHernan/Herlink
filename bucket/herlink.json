@@ -1,0 +1,18 @@
+{
+    "version": "0.5.1",
+    "description": "Terminal downloader for YouTube, X, Instagram, TikTok and 1,600+ sites, built on yt-dlp",
+    "homepage": "https://github.com/WilberHernan/Herlink",
+    "license": "MIT",
+    "url": "https://github.com/WilberHernan/Herlink/releases/download/v0.5.1/herlink-0.5.1-windows-x64.zip",
+    "hash": "",
+    "extract_dir": "herlink",
+    "bin": "herlink.cmd",
+    "checkver": "github",
+    "autoupdate": {
+        "url": "https://github.com/WilberHernan/Herlink/releases/download/v$version/herlink-$version-windows-x64.zip",
+        "hash": {
+            "url": "$url.sha256"
+        }
+    },
+    "notes": "Herlink needs Node >= 22 on PATH. For yt-dlp and ffmpeg, install them yourself or let Herlink manage its own yt-dlp (run: herlink doctor)."
+}

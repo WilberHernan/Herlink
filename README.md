@@ -130,6 +130,16 @@ npm link
 
 `npm link` makes the `herlink` command available globally and must run after `npm run build` (it points to `dist/cli.js`).
 
+**Windows (Scoop):**
+
+```powershell
+scoop bucket add herlink https://github.com/WilberHernan/Herlink
+scoop install herlink/herlink
+```
+
+Scoop installs the same portable zip the releases carry; Node >= 22 still has to be on
+`PATH` (step 1 above installs it).
+
 ### 3. Check and run
 
 ```sh
