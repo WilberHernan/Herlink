@@ -31,6 +31,8 @@ import {
   createProgressState,
   parseProgressLine,
   parseAria2cProgressLine,
+  resolveJsRuntime,
+  prepareAria2cShim,
   type DownloadChoice,
   type DownloadProgress,
   type VideoInfo,
@@ -526,6 +528,128 @@ test('REQ-032: --aria2c hands the download to aria2c, and does not duplicate yt-
     writeMock.mock.restore()
     restoreTermux()
   }
+})
+
+test('prepareAria2cShim wraps the real aria2c in stdbuf -oL (8.2)', {skip: posixShell}, async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  const prevPath = process.env.PATH
+  let dir: string | undefined
+  try {
+    const fake = path.join(bin, 'aria2c')
+    fs.writeFileSync(fake, '#!/bin/sh\nexit 0\n', {mode: 0o755})
+    process.env.PATH = `${bin}${path.delimiter}${prevPath ?? ''}`
+    dir = await prepareAria2cShim()
+    assert.ok(dir, 'a shim dir must be created when stdbuf and aria2c exist')
+    const shim = fs.readFileSync(path.join(dir, 'aria2c'), 'utf8')
+    assert.match(shim, /^#!\/bin\/sh\nexec stdbuf -oL /)
+    assert.ok(shim.includes(fake), 'the shim must exec the real binary by absolute path, never itself')
+    assert.ok((fs.statSync(path.join(dir, 'aria2c')).mode & 0o111) !== 0, 'the shim must be executable')
+  } finally {
+    if (prevPath === undefined) delete process.env.PATH
+    else process.env.PATH = prevPath
+    if (dir) fs.rmSync(dir, {recursive: true, force: true})
+    fs.rmSync(bin, {recursive: true, force: true})
+  }
+})
+
+test('download() puts the aria2c shim dir first on PATH (8.2)', {skip: posixShell}, async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-out-'))
+  const pathOut = path.join(bin, 'path.txt')
+  const final = path.join(outDir, 'video.mp4')
+  try {
+    fs.writeFileSync(final, 'data')
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      [
+        '#!/bin/sh',
+        `printf "%s\n" "$PATH" > "${pathOut}"`,
+        `printf "${final}\n"`,
+        'exit 0',
+      ].join('\n'),
+      {mode: 0o755},
+    )
+    const filepath = await download(
+      {
+        ytdlp: path.join(bin, 'fake-ytdlp'),
+        url: 'https://example.com/v',
+        choice,
+        outDir,
+        ffmpeg: {available: false},
+        aria2cShimDir: '/tmp/herlink-shim-test',
+      },
+      {onProgress: noop, onProcessing: noop},
+    )
+    assert.equal(filepath, final)
+    assert.ok(
+      fs.readFileSync(pathOut, 'utf8').startsWith('/tmp/herlink-shim-test' + path.delimiter),
+      'yt-dlp must find the shim before the real aria2c',
+    )
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+    fs.rmSync(outDir, {recursive: true, force: true})
+  }
+})
+
+test('buildDownloadArgs passes the resolved JS runtime, unless the user picked one (8.2)', () => {
+  const base = {
+    url: 'https://example.com/v',
+    choice,
+    outDir: '/tmp/Downloads',
+    ffmpeg: {available: false},
+  }
+  const mine = buildDownloadArgs({...base, jsRuntime: 'node:/usr/bin/node'})
+  const at = mine.indexOf('--js-runtimes')
+  assert.notEqual(at, -1)
+  assert.equal(mine[at + 1], 'node:/usr/bin/node')
+  const theirs = buildDownloadArgs({
+    ...base,
+    jsRuntime: 'node:/usr/bin/node',
+    extraArgs: ['--js-runtimes', 'deno'],
+  })
+  assert.equal(theirs.filter(arg => arg === '--js-runtimes').length, 1, 'my runtime must not stack on top of theirs')
+  assert.equal(theirs[theirs.indexOf('--js-runtimes') + 1], 'deno')
+  assert.equal(buildDownloadArgs(base).includes('--js-runtimes'), false, 'no resolved runtime, no flag')
+})
+
+test('resolveJsRuntime prefers a deno already on PATH', async () => {
+  const rt = await resolveJsRuntime('yt-dlp', {denoWorks: async () => true})
+  assert.equal(rt.kind, 'deno')
+  assert.equal(rt.arg, undefined, 'yt-dlp finds deno by itself')
+})
+
+test('resolveJsRuntime lends my node when the binary knows the flag', async () => {
+  const rt = await resolveJsRuntime('yt-dlp', {
+    denoWorks: async () => false,
+    supportsFlag: async () => true,
+    nodeVersion: '24.1.0',
+    nodePath: '/x/node',
+  })
+  assert.deepEqual(rt, {kind: 'node', arg: 'node:/x/node'})
+})
+
+test('resolveJsRuntime stays out when the binary predates the flag or node is old', async () => {
+  const oldBinary = await resolveJsRuntime('yt-dlp', {
+    denoWorks: async () => false,
+    supportsFlag: async () => false,
+    nodeVersion: '24.1.0',
+    nodePath: '/x/node',
+  })
+  assert.deepEqual(oldBinary, {kind: 'none'})
+  const oldNode = await resolveJsRuntime('yt-dlp', {
+    denoWorks: async () => false,
+    supportsFlag: async () => true,
+    nodeVersion: '20.18.0',
+    nodePath: '/x/node',
+  })
+  assert.deepEqual(oldNode, {kind: 'none'})
+})
+
+test('searchArgs passes the JS runtime unless the user picked one (8.2)', () => {
+  const mine = searchArgs('gatos', {jsRuntime: 'node:/x/node'})
+  assert.equal(mine.argv[mine.argv.indexOf('--js-runtimes') + 1], 'node:/x/node')
+  const theirs = searchArgs('gatos', {jsRuntime: 'node:/x/node', extraArgs: ['--js-runtimes=deno']})
+  assert.equal(theirs.argv.includes('node:/x/node'), false)
 })
 
 test('REQ-032: without --aria2c the argv is byte-identical to before', () => {
@@ -1576,6 +1700,33 @@ test('probe() passes --cookies <file> to the yt-dlp argv (REQ-007)', {skip: posi
       const argv = fs.readFileSync(argsOut, 'utf8').trim().split('\n')
       assert.ok(argv.includes('--cookies'))
       assert.equal(argv[argv.indexOf('--cookies') + 1], '/tmp/cookies.txt')
+      await fs.promises.rm(infoJsonPath, {force: true})
+    } finally {
+      if (prev === undefined) delete process.env.FAKE_ARGS_OUT
+      else process.env.FAKE_ARGS_OUT = prev
+    }
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+  }
+})
+
+test('probe() passes --js-runtimes when a runtime was resolved (8.2)', {skip: posixShell}, async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  const argsOut = path.join(bin, 'args.txt')
+  try {
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      '#!/bin/sh\nprintf \'%s\\n\' "$@" > "$FAKE_ARGS_OUT"\nprintf \'{"title":"fake"}\'\n',
+      {mode: 0o755},
+    )
+    const prev = process.env.FAKE_ARGS_OUT
+    process.env.FAKE_ARGS_OUT = argsOut
+    try {
+      const {infoJsonPath} = await probe(path.join(bin, 'fake-ytdlp'), 'https://example.com/v', undefined, undefined, false, {
+        jsRuntime: 'node:/x/node',
+      })
+      const argv = fs.readFileSync(argsOut, 'utf8').trim().split('\n')
+      assert.equal(argv[argv.indexOf('--js-runtimes') + 1], 'node:/x/node')
       await fs.promises.rm(infoJsonPath, {force: true})
     } finally {
       if (prev === undefined) delete process.env.FAKE_ARGS_OUT

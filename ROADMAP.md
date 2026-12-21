@@ -1159,6 +1159,15 @@ yt-dlp's current release is 2026.12.12.
   by `--auto-save-interval=10`, in an internal binary format), and per-instance RPC
   (precise, but a localhost port lifecycle per download for no truer number than the
   readout). A tick that stops matching degrades to the old static bar, never to garbage.
+  **Amendment (2026-12-21):** that first claim did not survive contact with a pipe.
+  Re-measuring with arrival timestamps showed every readout tick flushing in one burst
+  at process exit — aria2c fully buffers stdout when it is not a TTY, and herlink always
+  pipes it. Live ticks need line buffering: `stdbuf -oL` restores them at one per
+  second (measured), so herlink now runs aria2c through a two-line shim under stdbuf on
+  Unix (see 8.2, where the wiring fix that made `--aria2c` reach the download at all
+  also landed). On Windows there is no stdbuf and the ticks arrive at the end; the
+  up-front notice says so. The tmux captures from the original 7.4 run were the native
+  downloader's template ticks — the flag never reached `download()` until 8.2.
 - **7.5 Interface polish audit.** Walk every screen and state against one set of rules, from
   a 40x24 phone terminal to a wide desktop: one alignment model (titles, body and commands
   share the same left edge or are centred as a block, never both by accident), one spacing
@@ -1241,10 +1250,25 @@ people where they are.
   flag set from `args.ts` itself and compares. I verified the bash output by sourcing it
   (`complete -p herlink` registers); zsh and fish are covered by structure tests. An
   unknown or missing shell exits 1 with the usage line.
-- **8.2 deno in doctor/engine.** yt-dlp's YouTube extractor increasingly needs a JS
-  runtime; `doctor` should say whether one is reachable and `engine` should be able to
-  install it. Candidate — needs its own scoping (what current yt-dlp actually requires,
-  per platform) before it is scheduled.
+- **8.2 JS runtime for yt-dlp.** yt-dlp's YouTube extractor needs an external JS runtime
+  for full support: deno is enabled by default, node >= 22 works when told explicitly
+  (yt-dlp wiki, EJS). Herlink only runs on node >= 22, so instead of managing a deno
+  binary I lend yt-dlp my own node (`--js-runtimes node:<execPath>`) whenever no deno is
+  on PATH — guarded by asking the binary's own `--help` whether it knows the flag, so an
+  old yt-dlp never dies on it, and suppressed when the user already picked a runtime
+  through `--arg`. `doctor` gained a JS runtime line saying which one will answer.
+  **Status:** done (2026-12-21). The wiring pass also found that the parallel driver,
+  the sequential driver and `runScriptable` were dropping `aria2c`, `embedThumbnail`,
+  `embedSubs`, `sponsorblockMark` and `filenameTemplate` between their options and the
+  download call — playlists honored them, single downloads never did, which is why the
+  7.4 screenshots showed native progress under `--aria2c`. All three objects now pass
+  every field, pinned by threading tests, and the aria2c stdbuf shim (see the 7.4
+  amendment) makes the readout live in the TUI: captured climbing 2% → 6% during a real
+  aria2c download. The same pass found `herlink doctor` crashing from the bundle since
+  its first ship (a source-relative `package.json` path) — the version now arrives from
+  the entry point, which resolves it correctly in both layouts. Managed-deno install
+  stays rejected: node already satisfies yt-dlp, and a second binary to download, verify
+  and update buys nothing node lacks.
 - **8.3 `--limit-rate`.** A first-class speed limit flag instead of `--arg` folklore
   (Parabolic and JDownloader both expose one). Candidate.
 - **8.4 Subscriptions.** Channel/playlist watching with scheduled checks (Tartube's

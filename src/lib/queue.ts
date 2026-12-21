@@ -116,6 +116,9 @@ export type QueueRunOptions = {
   embedThumbnail?: boolean
   embedSubs?: boolean
   aria2c?: Aria2cStatus
+  aria2cShimDir?: string
+  /** --js-runtimes value (see resolveJsRuntime); undefined lets yt-dlp default. */
+  jsRuntime?: string
   filenameTemplate?: string
   /** REQ-030: raw yt-dlp args from --arg/--template. */
   extraArgs?: string[]
@@ -208,6 +211,7 @@ export async function runItem(
         downloadArchive: opts.downloadArchive,
         breakOnExisting: opts.breakOnExisting,
         extraArgs: opts.extraArgs,
+        ...(opts.jsRuntime === undefined ? {} : {jsRuntime: opts.jsRuntime}),
       },
     )
     info = result.info
@@ -295,6 +299,8 @@ export async function runItem(
       embedThumbnail: opts.embedThumbnail,
       embedSubs: opts.embedSubs,
       aria2c: opts.aria2c,
+      aria2cShimDir: opts.aria2cShimDir,
+      jsRuntime: opts.jsRuntime,
       filenameTemplate: opts.filenameTemplate,
       extraArgs: opts.extraArgs,
       sections: opts.sections,
@@ -422,6 +428,12 @@ export async function runItem(
     downloadArchive: opts.downloadArchive,
     breakOnExisting: opts.breakOnExisting,
     sponsorblockRemove: opts.sponsorblockRemove,
+    sponsorblockMark: opts.sponsorblockMark,
+    embedThumbnail: opts.embedThumbnail,
+    embedSubs: opts.embedSubs,
+    aria2c: opts.aria2c,
+    aria2cShimDir: opts.aria2cShimDir,
+    jsRuntime: opts.jsRuntime,
     filenameTemplate: opts.filenameTemplate,
     extraArgs: opts.extraArgs,
     sections: opts.sections,
@@ -657,6 +669,9 @@ export type ParallelQueueOptions = {
   embedThumbnail?: boolean
   embedSubs?: boolean
   aria2c?: Aria2cStatus
+  aria2cShimDir?: string
+  /** --js-runtimes value (see resolveJsRuntime); undefined lets yt-dlp default. */
+  jsRuntime?: string
   filenameTemplate?: string
   /** REQ-030: raw yt-dlp args from --arg/--template. */
   extraArgs?: string[]
@@ -761,6 +776,12 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
     downloadArchive: opts.downloadArchive,
     breakOnExisting: opts.breakOnExisting,
     sponsorblockRemove: opts.sponsorblockRemove,
+    sponsorblockMark: opts.sponsorblockMark,
+    embedThumbnail: opts.embedThumbnail,
+    embedSubs: opts.embedSubs,
+    aria2c: opts.aria2c,
+    aria2cShimDir: opts.aria2cShimDir,
+    jsRuntime: opts.jsRuntime,
     filenameTemplate: opts.filenameTemplate,
     extraArgs: opts.extraArgs,
     sections: opts.sections,
@@ -1052,6 +1073,9 @@ export type ScriptableOptions = {
   embedThumbnail?: boolean
   embedSubs?: boolean
   aria2c?: Aria2cStatus
+  aria2cShimDir?: string
+  /** --js-runtimes value (see resolveJsRuntime); undefined lets yt-dlp default. */
+  jsRuntime?: string
   filenameTemplate?: string
   /** REQ-030: raw yt-dlp args from --arg/--template. */
   extraArgs?: string[]
@@ -1114,6 +1138,11 @@ export async function runScriptable(
       breakOnExisting: opts.breakOnExisting,
       sponsorblockRemove: opts.sponsorblockRemove,
       sponsorblockMark: opts.sponsorblockMark,
+      embedThumbnail: opts.embedThumbnail,
+      embedSubs: opts.embedSubs,
+      aria2c: opts.aria2c,
+      aria2cShimDir: opts.aria2cShimDir,
+      filenameTemplate: opts.filenameTemplate,
       extraArgs: opts.extraArgs,
       sections: opts.sections,
       preciseCut: opts.preciseCut,
@@ -1121,6 +1150,7 @@ export async function runScriptable(
       maxRetryAttempts: opts.maxRetryAttempts,
       signal: opts.signal,
       choiceFor: info => (opts.scriptable === 'mp3' ? audioChoice(info) : bestChoice(info)),
+      jsRuntime: opts.jsRuntime,
       onItemSettled: opts.onItemSettled,
       onStatus: message => process.stderr.write(message + '\n'),
     },

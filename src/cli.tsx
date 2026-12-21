@@ -61,7 +61,7 @@ if (doctorMode) {
   const locale = explicitLang && isLocale(explicitLang) ? explicitLang : args.language
   setActiveLocale(locale)
   const {collectDoctorReport} = await import('./lib/doctor.js')
-  const report = await collectDoctorReport(locale)
+  const report = await collectDoctorReport(locale, VERSION)
   for (const line of report.lines) console.log(line)
   process.exit(0)
 }

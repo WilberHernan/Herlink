@@ -551,6 +551,11 @@ tuned aria2c command line — 16 connections per server, 16 splits, 1M minimum s
 preallocation, clean logging — so duplicating those flags here would only let them drift from
 the yt-dlp you actually run. Override anything through `--arg`.
 
+On Linux and Termux I run aria2c under `stdbuf -oL` through a two-line shim, because
+aria2c fully buffers its readout into a pipe and the ticks would otherwise arrive in one
+burst at the end; with the shim the bar updates about once a second. On Windows there is
+no stdbuf and the readout arrives buffered, all at the end.
+
 **Read [the limitation](#limitations) before enabling it.**
 
 ### Cutting sections
@@ -644,7 +649,8 @@ Stated plainly, because a tool you trust is one that tells you where it breaks.
 
 - **`--aria2c` progress is coarser.** yt-dlp's external downloader reports progress to its
   template exactly once, when the file finishes, so herlink parses aria2c's own console
-  readout instead: the bar updates about once a second, with aria2c's rounded sizes. Honest,
+  readout instead: the bar updates about once a second, with aria2c's rounded sizes (on
+  Windows the ticks arrive buffered, together at the end). Honest,
   just less precise than the native downloader's template. Herlink says so every time you
   enable it.
 - **`--precise-cut` re-encodes the video.** An exact cut is slower than a keyframe cut and the
