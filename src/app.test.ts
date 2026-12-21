@@ -293,8 +293,10 @@ test('itemStateTransition: audio-fallback → processing and audio-fallback → 
   assert.equal(itemStateTransition(itemState('audio-fallback'), 'done').status, 'done')
 })
 
-test('itemStateTransition: invalid transition throws (downloading → audio-fallback)', () => {
-  assert.throws(() => itemStateTransition(itemState('downloading'), 'audio-fallback'), /invalid itemStateTransition/)
+test('itemStateTransition: downloading → audio-fallback is the first-failure DRM edge (MED-3)', () => {
+  // MED-3 falls back on the first 403 without a refresh announce, so this
+  // edge exists even though refreshing → audio-fallback is the usual road
+  assert.equal(itemStateTransition(itemState('downloading'), 'audio-fallback').status, 'audio-fallback')
 })
 
 test('itemStateTransition: multi-entry playlist keeps processing → processing between ffmpeg merges', () => {
