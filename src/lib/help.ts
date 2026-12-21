@@ -35,6 +35,7 @@ function SpanishHelp(categories: string, paths: HelpPaths): string {
     $ herlink retry [--all]
     $ herlink doctor
     $ herlink completions <bash|zsh|fish>
+    $ herlink watch <add|list|remove|check>
     $ herlink engine status
     $ herlink engine update [--channel stable|nightly|master]
     $ herlink backup export <archivo>
@@ -144,6 +145,7 @@ function EnglishHelp(categories: string, paths: HelpPaths): string {
     $ herlink retry [--all]
     $ herlink doctor
     $ herlink completions <bash|zsh|fish>
+    $ herlink watch <add|list|remove|check>
     $ herlink engine status
     $ herlink engine update [--channel stable|nightly|master]
     $ herlink backup export <file>

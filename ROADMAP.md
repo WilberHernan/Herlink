@@ -1280,6 +1280,16 @@ people where they are.
   argv. Captured from a real run: the download invocation carries the flag at 50K.
 - **8.4 Subscriptions.** Channel/playlist watching with scheduled checks (Tartube's
   core). The largest gap; needs scoping before it is scheduled.
+  **Status:** done (2026-12-21), scoped from Tartube's model (add a channel, check what
+  is new against a seen-set, download only the unseen). `herlink watch add <url>` probes
+  the list flat and seeds the seen ids, so the first check only reports what arrives
+  later; `watch check` reports news without marking it, `watch check --download` fetches
+  the fresh entries at best quality and marks each seen only when its download settles
+  done, so failures are news again next time. The store is one more json-store document
+  (`subscriptions.json`, seen capped at 5000 per watch) and it rides along in backups as
+  an optional section. No built-in scheduler — cron pointing at `watch check --download`
+  is the schedule, same as retry --all. Deferred, deliberately: a TUI screen, per-watch
+  format choice, and an unseeded backfill mode
 - **8.5 Packaging.** winget/scoop manifests once releases carry a portable asset
   (Stacher ships on winget). Candidate — depends on a release-asset decision.
 

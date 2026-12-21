@@ -641,6 +641,97 @@ export type SearchResult = {
 export const DEFAULT_SEARCH_LIMIT = 10
 const MAX_SEARCH_LIMIT = 50
 
+export type PlaylistEntryInfo = {id: string; title?: string; url: string}
+
+/**
+ * The download address of one flat-playlist entry. I prefer webpage_url
+ * (the full watch address); a bare id only becomes one for YouTube, whose
+ * flat entries carry the id in `url` — other extractors hand back a real
+ * address or nothing I should guess at.
+ */
+export function playlistEntryUrl(entry: {
+  url?: unknown
+  webpage_url?: unknown
+  id?: unknown
+  extractor_key?: unknown
+}): string | undefined {
+  if (typeof entry.webpage_url === 'string' && entry.webpage_url.length > 0) return entry.webpage_url
+  if (typeof entry.url !== 'string' || entry.url.length === 0) return undefined
+  if (/^https?:\/\//.test(entry.url)) return entry.url
+  if (entry.extractor_key === 'Youtube' && typeof entry.id === 'string' && entry.id.length > 0) {
+    return `https://www.youtube.com/watch?v=${entry.id}`
+  }
+  return entry.url
+}
+
+/**
+ * List a channel or playlist without extracting every entry. I cap the
+ * listing at 1000: a channel with decades of uploads would otherwise make
+ * the whole document a memory problem for a check that only asks what is
+ * new — and new uploads are at the front of every listing I have seen.
+ * Returns undefined when the URL is not a list at all (a single video).
+ */
+export async function probePlaylistEntries(
+  ytdlp: string,
+  url: string,
+  extra: {jsRuntime?: string; noUpdate?: boolean; signal?: AbortSignal} = {},
+): Promise<{title?: string; entries: PlaylistEntryInfo[]} | undefined> {
+  const argv = ['-J', '--flat-playlist', '--no-warnings', '--playlist-end', '1000']
+  if (extra.jsRuntime) argv.push('--js-runtimes', extra.jsRuntime)
+  if (extra.noUpdate) argv.push('--no-update')
+  argv.push(url)
+  const stdout = await new Promise<string>((resolve, reject) => {
+    const child = spawn(ytdlp, argv, {signal: extra.signal})
+    activeChildren.add(child)
+    let out = ''
+    let err = ''
+    child.stdout.on('data', (chunk: Buffer) => {
+      out += chunk.toString()
+    })
+    child.stderr.on('data', (chunk: Buffer) => {
+      err += chunk.toString()
+    })
+    child.on('error', error => {
+      activeChildren.delete(child)
+      reject(error)
+    })
+    child.on('close', code => {
+      activeChildren.delete(child)
+      if (code !== 0) {
+        const firstLine = err.trim().split('\n')[0]?.trim()
+        reject(new Error(firstLine && firstLine.length > 0 ? firstLine : `yt-dlp exited with code ${String(code)}`))
+        return
+      }
+      resolve(out)
+    })
+  })
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(stdout)
+  } catch {
+    return undefined
+  }
+  if (typeof parsed !== 'object' || parsed === null || !Array.isArray((parsed as {entries?: unknown}).entries)) {
+    return undefined
+  }
+  const info = parsed as {title?: unknown; entries: Array<Record<string, unknown>>}
+  const entries: PlaylistEntryInfo[] = []
+  for (const entry of info.entries) {
+    const id = typeof entry.id === 'string' && entry.id.length > 0 ? entry.id : undefined
+    const entryUrl = playlistEntryUrl(entry)
+    if (id === undefined || entryUrl === undefined) continue
+    entries.push({
+      id,
+      ...(typeof entry.title === 'string' && entry.title.length > 0 ? {title: entry.title} : {}),
+      url: entryUrl,
+    })
+  }
+  return {
+    ...(typeof info.title === 'string' && info.title.length > 0 ? {title: info.title} : {}),
+    entries,
+  }
+}
+
 export type SearchExtra = {
   limit?: number
   signal?: AbortSignal

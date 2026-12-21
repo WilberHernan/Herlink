@@ -6,6 +6,7 @@ import {readEngineStatus} from './engine.js'
 import {failedFilePath} from './failed.js'
 import {logFilePath, readRecentErrors} from './log.js'
 import {queueFilePath} from './queue-store.js'
+import {subscriptionsFilePath} from './subscriptions.js'
 import {isTermux} from './termux.js'
 import {findFfmpeg, resolveJsRuntime} from './ytdlp.js'
 import {t, type Locale} from './i18n.js'
@@ -82,6 +83,7 @@ export async function collectDoctorReport(locale: Locale, version: string): Prom
   lines.push(`${t('doctor.config')}: ${configPath}`)
   lines.push(`${t('doctor.queue')}: ${queuePath}`)
   lines.push(`${t('doctor.failed')}: ${failedPath}`)
+  lines.push(`${t('doctor.subscriptions')}: ${subscriptionsFilePath()}`)
   lines.push(`${t('doctor.log')}: ${logPath}`)
   lines.push(`${t('doctor.configWritable')}: ${yesNo(configWritable)}`)
   lines.push(`${t('doctor.stateWritable')}: ${yesNo(stateWritable)}`)

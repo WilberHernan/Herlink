@@ -15,11 +15,12 @@ const LARGEST_BUDGET = 160 * 1024
 // the CLI branch (~2 KB). 7.4 adds the aria2c readout parser (~1 KB). 8.1
 // adds the completion generator and its flag inventory (~3 KB). 8.2 adds JS
 // runtime resolution and its wiring through every driver (~1 KB). 8.3 adds
-// the rate-limit flag and its threading (~2 KB). Each
+// the rate-limit flag and its threading (~2 KB). 8.4 adds the subscriptions
+// store, the watch CLI and the flat-playlist probe (~9 KB). Each
 // change ate the previous cap's
 // headroom, so the cap follows the baseline in steps. 248 KB keeps the guard
 // meaningful with room for the next real feature.
-const TOTAL_BUDGET = 252 * 1024
+const TOTAL_BUDGET = 262 * 1024
 
 function kb(bytes: number): string {
   return `${Math.ceil(bytes / 1024)} KB`
