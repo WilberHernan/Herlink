@@ -671,6 +671,14 @@ test('--retries validates non-negative integers', async () => {
   assert.match((await parseArgs(['--socket-timeout', 'x', 'https://example.com/v'])).error ?? '', /entero no negativo/)
 })
 
+test('--impersonate bare means any target, a word means that client (8.6)', async () => {
+  assert.equal((await parseArgs(['--impersonate', 'https://example.com/v'])).impersonate, '', 'bare before the url impersonates any')
+  assert.equal((await parseArgs(['--impersonate', 'chrome', 'https://example.com/v'])).impersonate, 'chrome')
+  assert.equal((await parseArgs(['--impersonate=chrome-136:windows', 'https://example.com/v'])).impersonate, 'chrome-136:windows')
+  assert.equal((await parseArgs(['--impersonate=', 'https://example.com/v'])).impersonate, '')
+  assert.match((await parseArgs(['--impersonate', 'not a client', 'https://example.com/v'])).error ?? '', /not a client|inválido|invalid/)
+})
+
 test('--rate-limit parses plain and suffixed speeds, and rejects junk (8.3)', async () => {
   assert.equal((await parseArgs(['--rate-limit', '50K', 'https://example.com/v'])).limitRate, '50K')
   assert.equal((await parseArgs(['--rate-limit=2M', 'https://example.com/v'])).limitRate, '2M')

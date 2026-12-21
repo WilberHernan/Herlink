@@ -8,7 +8,7 @@ import {logFilePath, readRecentErrors} from './log.js'
 import {queueFilePath} from './queue-store.js'
 import {subscriptionsFilePath} from './subscriptions.js'
 import {isTermux} from './termux.js'
-import {findFfmpeg, resolveJsRuntime} from './ytdlp.js'
+import {findFfmpeg, listImpersonateTargets, resolveJsRuntime} from './ytdlp.js'
 import {t, type Locale} from './i18n.js'
 
 export type DoctorReport = {lines: string[]}
@@ -77,6 +77,14 @@ export async function collectDoctorReport(locale: Locale, version: string): Prom
         : jsRuntime.arg
           ? t('doctor.jsNode', {version: process.version})
           : t('doctor.jsNone')
+    }`,
+  )
+  const impersonateTargets = await listImpersonateTargets(engine.active?.binary ?? 'yt-dlp')
+  lines.push(
+    `${t('doctor.impersonate')}: ${
+      impersonateTargets.length > 0
+        ? t('doctor.impersonateHas', {count: impersonateTargets.length})
+        : t('doctor.impersonateNone')
     }`,
   )
 

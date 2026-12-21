@@ -32,6 +32,7 @@ import {
   parseProgressLine,
   parseAria2cProgressLine,
   resolveJsRuntime,
+  parseImpersonateTargets,
   prepareAria2cShim,
   type DownloadChoice,
   type DownloadProgress,
@@ -612,6 +613,37 @@ test('buildDownloadArgs passes the resolved JS runtime, unless the user picked o
   assert.equal(buildDownloadArgs(base).includes('--js-runtimes'), false, 'no resolved runtime, no flag')
 })
 
+test('buildDownloadArgs passes --impersonate, empty string included (8.6)', () => {
+  const base = {
+    url: 'https://example.com/v',
+    choice,
+    outDir: '/tmp/Downloads',
+    ffmpeg: {available: false},
+  }
+  const any = buildDownloadArgs({...base, impersonate: ''})
+  const atAny = any.indexOf('--impersonate')
+  assert.notEqual(atAny, -1, 'bare impersonate must reach yt-dlp as an empty value')
+  assert.equal(any[atAny + 1], '')
+  const chrome = buildDownloadArgs({...base, impersonate: 'chrome'})
+  assert.equal(chrome[chrome.indexOf('--impersonate') + 1], 'chrome')
+  assert.equal(buildDownloadArgs(base).includes('--impersonate'), false, 'no flag requested, nothing passed')
+})
+
+test('parseImpersonateTargets reads the table the binary prints (8.6)', () => {
+  const stdout = [
+    '[info] Available impersonate targets',
+    'Client          OS           Source',
+    '--------------------------------------',
+    'Chrome-133      Macos-15     curl_cffi',
+    'Safari-18.4     Ios-18.4     curl_cffi',
+    'Firefox-144     Macos-26     curl_cffi',
+    '',
+  ].join('\n')
+  assert.deepEqual(parseImpersonateTargets(stdout), ['Chrome-133', 'Safari-18.4', 'Firefox-144'])
+  assert.deepEqual(parseImpersonateTargets('nope'), [])
+  assert.deepEqual(parseImpersonateTargets(''), [])
+})
+
 test('buildDownloadArgs passes --rate-limit untouched (8.3)', () => {
   const base = {
     url: 'https://example.com/v',
@@ -655,6 +687,13 @@ test('resolveJsRuntime stays out when the binary predates the flag or node is ol
     nodePath: '/x/node',
   })
   assert.deepEqual(oldNode, {kind: 'none'})
+})
+
+test('searchArgs passes --impersonate when one was resolved (8.6)', () => {
+  const mine = searchArgs('gatos', {impersonate: 'chrome'})
+  assert.equal(mine.argv[mine.argv.indexOf('--impersonate') + 1], 'chrome')
+  const any = searchArgs('gatos', {impersonate: ''})
+  assert.equal(any.argv[any.argv.indexOf('--impersonate') + 1], '')
 })
 
 test('searchArgs passes the JS runtime unless the user picked one (8.2)', () => {
@@ -1736,9 +1775,11 @@ test('probe() passes --js-runtimes when a runtime was resolved (8.2)', {skip: po
     try {
       const {infoJsonPath} = await probe(path.join(bin, 'fake-ytdlp'), 'https://example.com/v', undefined, undefined, false, {
         jsRuntime: 'node:/x/node',
+        impersonate: 'chrome',
       })
       const argv = fs.readFileSync(argsOut, 'utf8').trim().split('\n')
       assert.equal(argv[argv.indexOf('--js-runtimes') + 1], 'node:/x/node')
+      assert.equal(argv[argv.indexOf('--impersonate') + 1], 'chrome')
       await fs.promises.rm(infoJsonPath, {force: true})
     } finally {
       if (prev === undefined) delete process.env.FAKE_ARGS_OUT

@@ -855,6 +855,7 @@ type AppProps = {
   embedSubs?: boolean
   aria2c?: boolean
   limitRate?: string
+  impersonate?: string
   filenameTemplate?: string
   /** 3.4: cut specs and the opt-in precise cut, per download. */
   sections?: string[]
@@ -1019,6 +1020,7 @@ function AppContent({
   embedSubs,
   aria2c,
   limitRate,
+  impersonate,
   filenameTemplate,
   sections,
   preciseCut,
@@ -1060,6 +1062,7 @@ function AppContent({
   embedSubs?: boolean
   aria2c?: boolean
   limitRate?: string
+  impersonate?: string
   filenameTemplate?: string
   /** 3.4: cut specs and the opt-in precise cut, per download. */
   sections?: string[]
@@ -1491,6 +1494,7 @@ function AppContent({
           aria2cShimDir: init.aria2cShimDir,
           jsRuntime: init.jsRuntime,
           limitRate,
+          impersonate,
           resume,
           access,
           embedMetadata,
@@ -1765,6 +1769,7 @@ function AppContent({
             noUpdate: init.noUpdate,
             extraArgs,
             jsRuntime: init.jsRuntime,
+            impersonate,
             signal: controller.signal,
           })
           if (controller.signal.aborted) return

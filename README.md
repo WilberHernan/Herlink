@@ -574,6 +574,7 @@ run through `cmd.exe`. It never runs an unrecognised install. Restart herlink af
 | --- | --- |
 | `--aria2c` / `--no-aria2c` | Use aria2c for the transfer |
 | `--rate-limit <speed>` | Cap the download speed (bytes/s, or `50K`, `2M`) |
+| `--impersonate <client>` | Impersonate a browser (`chrome`, `safari`, …; alone = any) |
 
 Passing `--downloader aria2c` is all herlink does. yt-dlp's own `Aria2cFD` already builds a
 tuned aria2c command line — 16 connections per server, 16 splits, 1M minimum split, no file
@@ -686,7 +687,9 @@ Stated plainly, because a tool you trust is one that tells you where it breaks.
   output is recompressed. Without it, section cuts land on the nearest keyframe.
 - **Cookies often do not fix a bot check.** Cookies answer *who are you*; the check asks *where
   did this request come from*. Herlink can hand you the right flags, but it cannot mint a
-  proof-of-origin token.
+  proof-of-origin token. `--impersonate chrome` (or any target `herlink doctor` lists) also
+  impersonates the browser's TLS fingerprint, which is what those checks read; official
+  yt-dlp builds bundle curl_cffi, package builds may not.
 - **Windows is supported, but still best-effort.** CI now covers Windows (typecheck/build/docs), but Termux and Linux remain the most battle-tested environments. Clipboard/open/doctor flows have Windows branches; report gaps with `herlink doctor` output.
 - **`--arg` can still surprise you.** The blocklist covers the options that would silently break
   herlink's own behaviour, but it is a list, not a sandbox. `--exec` is deliberately allowed.
