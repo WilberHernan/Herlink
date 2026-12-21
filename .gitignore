@@ -10,3 +10,4 @@ dist/
 
 # local CodeGraph index (machine-specific, rebuilt on each checkout)
 .codegraph/
+/video-*.mp4
