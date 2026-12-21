@@ -30,6 +30,7 @@ import {
   parseSearchEntries,
   createProgressState,
   parseProgressLine,
+  parseAria2cProgressLine,
   type DownloadChoice,
   type DownloadProgress,
   type VideoInfo,
@@ -520,7 +521,7 @@ test('REQ-032: --aria2c hands the download to aria2c, and does not duplicate yt-
     // and the progress contract is stated, because ExternalFD only hooks
     // progress once at the end
     const said = writeMock.mock.calls.map(call => String(call.arguments[0])).join('')
-    assert.match(said, /no hay barra de progreso en vivo/, 'the frozen bar must be announced, not discovered')
+    assert.match(said, /el avance lo reporta aria2c/, 'the readout-paced bar must be announced, not discovered')
   } finally {
     writeMock.mock.restore()
     restoreTermux()
@@ -2980,6 +2981,55 @@ test('download() resolves a still-existing destination when the printed path was
   }
 })
 
+test('download() folds aria2c readout ticks into live progress (7.4)', {skip: posixShell}, async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-out-'))
+  const final = path.join(outDir, 'video.mp4')
+  try {
+    fs.writeFileSync(final, 'data')
+    fs.writeFileSync(
+      path.join(bin, 'fake-ytdlp'),
+      [
+        '#!/bin/sh',
+        `printf "[#abc123 35MiB/160MiB(22%%) CN:16 DL:16MiB ETA:7s]\n"`,
+        `printf "[#abc123 70MiB/160MiB(43%%) CN:16 DL:20MiB ETA:4s]\n"`,
+        `printf "${final}\n"`,
+        'exit 0',
+      ].join('\n'),
+      {mode: 0o755},
+    )
+    const seen: DownloadProgress[] = []
+    const filepath = await download(
+      {
+        ytdlp: path.join(bin, 'fake-ytdlp'),
+        url: 'https://example.com/v',
+        choice,
+        outDir,
+        ffmpeg: {available: false},
+      },
+      {onProgress: prog => seen.push(prog), onProcessing: noop},
+    )
+    assert.equal(filepath, final)
+    assert.ok(
+      seen.some(
+        prog =>
+          prog.downloadedBytes === 35 * 1024 * 1024 &&
+          prog.totalBytes === 160 * 1024 * 1024 &&
+          prog.speed === 16 * 1024 * 1024 &&
+          prog.eta === 7,
+      ),
+      `the first readout tick must surface as progress, got ${JSON.stringify(seen)}`,
+    )
+    assert.ok(
+      seen.some(prog => prog.downloadedBytes === 70 * 1024 * 1024),
+      'the buffered second tick flushes instead of being lost',
+    )
+  } finally {
+    fs.rmSync(bin, {recursive: true, force: true})
+    fs.rmSync(outDir, {recursive: true, force: true})
+  }
+})
+
 test('download() leaves no subtitle, thumbnail or intermediate sidecar after a successful merge (2.2)', {skip: posixShell}, async () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-bin-'))
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-out-'))
@@ -3291,6 +3341,35 @@ test('parseProgressLine ignores lines that are not progress ticks (2.5)', () => 
   const state = createProgressState(1)
   assert.equal(parseProgressLine('[download] Destination: /x/v.mp4', state), undefined)
   assert.equal(parseProgressLine('HERLINK|137|NA|12000000|NA|100|5', state), undefined)
+})
+
+test('parseAria2cProgressLine reads a full readout tick (7.4)', () => {
+  assert.deepEqual(parseAria2cProgressLine('[#2e838f 35MiB/160MiB(22%) CN:16 DL:16MiB ETA:7s]'), {
+    gid: '2e838f',
+    downloadedBytes: 35 * 1024 * 1024,
+    totalBytes: 160 * 1024 * 1024,
+    speed: 16 * 1024 * 1024,
+    eta: 7,
+  })
+})
+
+test('parseAria2cProgressLine handles bytes, fractions and a missing ETA (7.4)', () => {
+  assert.deepEqual(parseAria2cProgressLine('[#abc123 512B/2KiB(25%) CN:4 DL:0B]'), {
+    gid: 'abc123',
+    downloadedBytes: 512,
+    totalBytes: 2048,
+    speed: 0,
+  })
+  const big = parseAria2cProgressLine('[#abc123 1.5GiB/4GiB(37%) CN:16 DL:1.5MiB ETA:1m18s]')
+  assert.equal(big?.downloadedBytes, Math.round(1.5 * 1024 ** 3))
+  assert.equal(big?.eta, 78)
+})
+
+test('parseAria2cProgressLine ignores everything that is not a readout tick (7.4)', () => {
+  assert.equal(parseAria2cProgressLine('[download] Destination: /x/v.mp4'), undefined)
+  assert.equal(parseAria2cProgressLine('[#abc123 nope]'), undefined)
+  assert.equal(parseAria2cProgressLine('[#abc123 35MiB/160MiB(22%)]'), undefined, 'a truncated tick is not progress')
+  assert.equal(parseAria2cProgressLine(''), undefined)
 })
 
 test('parseProgressLine rolls a new format into the next part (2.5)', () => {

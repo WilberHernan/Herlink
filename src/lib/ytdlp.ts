@@ -1046,6 +1046,62 @@ export function parseProgressLine(
   }
 }
 
+/**
+ * aria2c's own console readout reaches herlink untouched: yt-dlp's
+ * ExternalFD inherits the downloader's stdout (only stderr is captured),
+ * and aria2c prints `[#gid done/total(pct%) CN:n DL:speed ETA:...]` about
+ * once a second even under yt-dlp's `--console-log-level=warn`. The
+ * progress template fires once at the end for an external downloader, so
+ * this readout is the only live signal (7.4). Sizes are aria2c's rounded
+ * binary units; a token that does not parse rejects the whole line, so a
+ * future format change degrades to the old static bar instead of breaking.
+ */
+export type Aria2cProgress = {
+  gid: string
+  downloadedBytes: number
+  totalBytes: number
+  speed?: number
+  eta?: number
+}
+
+const ARIA2C_SIZE_UNITS: Record<string, number> = {B: 0, KiB: 1, MiB: 2, GiB: 3, TiB: 4, PiB: 5, EiB: 6}
+
+/** `35MiB`, `512B`, `1.5GiB/s` — aria2c's human sizes, back to bytes. */
+function aria2SizeToBytes(token: string): number | undefined {
+  const match = /^([\d.]+)([KMGTPE]?iB|B)(?:\/s)?$/.exec(token)
+  if (!match) return undefined
+  const value = Number.parseFloat(match[1]!)
+  const unit = ARIA2C_SIZE_UNITS[match[2]!]
+  if (!Number.isFinite(value) || unit === undefined) return undefined
+  return Math.round(value * 1024 ** unit)
+}
+
+/** `7s`, `1m18s`, `2h3m4s` — aria2c's ETA token, back to seconds. */
+function aria2EtaToSeconds(token: string | undefined): number | undefined {
+  if (!token) return undefined
+  const match = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(token)
+  if (!match || match.slice(1).every(part => part === undefined)) return undefined
+  const seconds = (part: string | undefined): number => (part === undefined ? 0 : Number.parseInt(part, 10))
+  return seconds(match[1]) * 3600 + seconds(match[2]) * 60 + seconds(match[3])
+}
+
+export function parseAria2cProgressLine(line: string): Aria2cProgress | undefined {
+  const match = /^\[#([0-9a-f]+) (\S+)\/(\S+)\((\d+(?:\.\d+)?)%\) CN:\d+ DL:(\S+?)(?: ETA:(\S+))?\]$/.exec(line)
+  if (!match) return undefined
+  const downloadedBytes = aria2SizeToBytes(match[2]!)
+  const totalBytes = aria2SizeToBytes(match[3]!)
+  if (downloadedBytes === undefined || totalBytes === undefined) return undefined
+  const speed = aria2SizeToBytes(match[5]!)
+  const eta = aria2EtaToSeconds(match[6])
+  return {
+    gid: match[1]!,
+    downloadedBytes,
+    totalBytes,
+    ...(speed === undefined ? {} : {speed}),
+    ...(eta === undefined ? {} : {eta}),
+  }
+}
+
 // every probe/download child tracked so process exit can kill ALL of them,
 // not just the last one (REQ-par-018) — closed children are removed from the
 // Set so a dead pid is never SIGTERM'd again (REQ-par-018 s2)
@@ -1316,12 +1372,14 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
         '\n',
     )
   } else if (opts.aria2c?.available) {
-    // REQ-032: available → the cost. ExternalFD calls _hook_progress ONCE, at the end
-    // (yt_dlp/downloader/external.py:63-75, status 'finished'), and Aria2cFD adds
-    // no incremental hook of its own, so --progress-template fires once at the
-    // end rather than continuously. The bar will sit still and then jump. Saying
-    // so up front is the difference between a known trade and a broken-looking UI.
-    process.stderr.write(`${t('ytdlp.aria2cNoProgress')}\n`)
+    // REQ-032 cost, restated by 7.4: ExternalFD calls _hook_progress ONCE, at
+    // the end (yt_dlp/downloader/external.py, status 'finished'), so the
+    // template ticks once; the live bar is fed by aria2c's own console
+    // readout, which download() parses from the inherited stdout. It updates
+    // about once a second — coarser than the native template, but honest.
+    // Saying so up front is the difference between a known trade and a
+    // broken-looking UI.
+    process.stderr.write(`${t('ytdlp.aria2cProgress')}\n`)
   }
   // REQ-029: asked for, but dropped — name the real reason (P3)
   if ((opts.sponsorblockRemove || opts.sponsorblockMark) && !sponsorblockActive(opts)) {
@@ -1370,6 +1428,9 @@ export function download(
     // the finished part's reported bytes forward instead of restarting the
     // aggregate at zero.
     let progressState = createProgressState()
+    // 7.4: once a template tick arrives, yt-dlp is driving progress itself
+    // (native or fragment downloads) and aria2c readout must not fight it
+    let sawTemplateProgress = false
     let buffer = ''
     // C1: set on spawn 'error' so 'close' never masks the real cause (an aborted
     // signal or null exit code must not overwrite a genuine spawn failure)
@@ -1390,9 +1451,24 @@ export function download(
         const line = rawLine.trim()
         if (!line) continue
         const stage = postprocessStage(line)
+        let next: ProgressParserState | undefined
         if (line.startsWith(PROGRESS_PREFIX)) {
-          const next = parseProgressLine(line, progressState)
+          next = parseProgressLine(line, progressState)
           if (!next) continue
+          sawTemplateProgress = true
+        } else if (!sawTemplateProgress) {
+          // 7.4: fold an aria2c readout tick through the same state machine,
+          // gid standing in for the format id so a second format rolls over
+          // exactly like a template part change
+          const aria = parseAria2cProgressLine(line)
+          if (aria) {
+            next = parseProgressLine(
+              `${PROGRESS_PREFIX}${aria.gid}|${aria.downloadedBytes}|${aria.totalBytes}|NA|${aria.speed ?? 'NA'}|${aria.eta ?? 'NA'}`,
+              progressState,
+            )
+          }
+        }
+        if (next) {
           progressState = next
           const prog: DownloadProgress = {
             downloadedBytes: next.downloadedBytes,

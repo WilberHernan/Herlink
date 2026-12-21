@@ -58,7 +58,7 @@ are labelled below so you know what you are testing.
 | Embed switches | **Beta** | Recently split into independent flags |
 | Filename templates | **Beta** | Ships with the default that worked before |
 | `--arg` / templates | **Beta** | Power tool, with a deliberate blocklist |
-| `aria2c` external downloader | **Experimental** | Works, but **kills the live progress bar** |
+| `aria2c` external downloader | **Experimental** | Works; progress comes from aria2c's own readout (~1 update/s) |
 
 CI runs on every pull request and on every push to `main`: the full suite, the typechecker,
 the build and the Markdown link check, on Node 22, 24 and 26. `npm run verify` runs the same gates
@@ -631,10 +631,11 @@ is not an error.
 
 Stated plainly, because a tool you trust is one that tells you where it breaks.
 
-- **`--aria2c` freezes the progress bar.** yt-dlp's external downloader reports progress exactly
-  once, when the file is finished, so herlink's bar sits still and then jumps to 100%. The speed
-  is real; the feedback is not. Herlink says so every time you enable it. This is the single
-  biggest trade-off in the project.
+- **`--aria2c` progress is coarser.** yt-dlp's external downloader reports progress to its
+  template exactly once, when the file finishes, so herlink parses aria2c's own console
+  readout instead: the bar updates about once a second, with aria2c's rounded sizes. Honest,
+  just less precise than the native downloader's template. Herlink says so every time you
+  enable it.
 - **`--precise-cut` re-encodes the video.** An exact cut is slower than a keyframe cut and the
   output is recompressed. Without it, section cuts land on the nearest keyframe.
 - **Cookies often do not fix a bot check.** Cookies answer *who are you*; the check asks *where

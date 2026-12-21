@@ -390,8 +390,8 @@ const es = {
   'ytdlp.sponsorblockMarkFeature': 'el marcado de SponsorBlock',
   'ytdlp.infoUnreadable': 'No se pudo leer la información que yt-dlp devolvió para este video.',
   'ytdlp.aria2cMissingTermux': 'aria2 no encontrado. Instalalo con: pkg install aria2',
-  'ytdlp.aria2cNoProgress':
-    'Con aria2c no hay barra de progreso en vivo: va más rápido, pero el avance aparece al final.',
+  'ytdlp.aria2cProgress':
+    'Con aria2c el avance lo reporta aria2c: se actualiza aproximadamente una vez por segundo.',
   'ytdlp.sectionsNeedFfmpeg': 'Cortar secciones necesita ffmpeg — instalalo antes de iniciar la descarga',
   'ytdlp.sectionsAria2cOff':
     'Las secciones usan el descargador de ffmpeg: aria2c queda desactivado en esta descarga',
@@ -842,8 +842,8 @@ const en: Record<MessageKey, string> = {
   'ytdlp.sponsorblockMarkFeature': 'SponsorBlock marking',
   'ytdlp.infoUnreadable': 'Could not read the information yt-dlp returned for this video.',
   'ytdlp.aria2cMissingTermux': 'aria2 not found. Install it with: pkg install aria2',
-  'ytdlp.aria2cNoProgress':
-    'With aria2c there is no live progress bar: it is faster, but the progress only appears at the end.',
+  'ytdlp.aria2cProgress':
+    'With aria2c, aria2c itself reports progress: it updates about once a second.',
   'ytdlp.sectionsNeedFfmpeg': 'Cutting sections needs ffmpeg — install it before starting the download',
   'ytdlp.sectionsAria2cOff': 'Section downloads use ffmpeg’s downloader: aria2c is disabled for this download',
   'ytdlp.preciseCutReencode': 'A precise cut re-encodes the video and can take a while',

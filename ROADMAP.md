@@ -1143,6 +1143,21 @@ yt-dlp's current release is 2026.12.12.
   `.aria2` control file/file growth) without unreliable heuristics. **Exit:** either live
   progress works with a fake-downloader test, or the question is closed in `ROADMAP.md` and
   README with the evidence and the UI keeps saying why the bar is static.
+  **Status:** done (2026-12-21) — live progress works, from a source neither branch
+  expected: aria2c's own console readout. yt-dlp 2026.12.12's `ExternalFD` inherits the
+  downloader's stdout (only stderr is captured) and calls `_hook_progress` once at the end,
+  but aria2c prints `[#gid done/total(pct%) CN:n DL:speed ETA:...]` about once a second
+  even under yt-dlp's `--console-log-level=warn`. `parseAria2cProgressLine` reads those
+  ticks and folds them through the same progress state as a template tick (gid as format
+  id), only while no template tick has been seen, so native and fragment downloads keep
+  their own driver. Measured with aria2c 1.37.0 against a local range server using yt-dlp's
+  exact command line: ~1 tick/s through a pipe, and the TUI bar moving (8% · 2.0 MB of
+  15 MB · 13 MB/s) with the real yt-dlp + aria2c. Rejected with measurements: watching the
+  `.part` size (with `--file-allocation=none` it jumps to the full total within ~1.25 s as
+  out-of-order segment writes extend the file), the `.aria2` control file (saved every 10 s
+  by `--auto-save-interval=10`, in an internal binary format), and per-instance RPC
+  (precise, but a localhost port lifecycle per download for no truer number than the
+  readout). A tick that stops matching degrades to the old static bar, never to garbage.
 - **7.5 Interface polish audit.** Walk every screen and state against one set of rules, from
   a 40x24 phone terminal to a wide desktop: one alignment model (titles, body and commands
   share the same left edge or are centred as a block, never both by accident), one spacing
