@@ -1269,8 +1269,15 @@ people where they are.
   the entry point, which resolves it correctly in both layouts. Managed-deno install
   stays rejected: node already satisfies yt-dlp, and a second binary to download, verify
   and update buys nothing node lacks.
-- **8.3 `--limit-rate`.** A first-class speed limit flag instead of `--arg` folklore
+- **8.3 `--rate-limit`.** A first-class speed limit flag instead of `--arg` folklore
   (Parabolic and JDownloader both expose one). Candidate.
+  **Status:** done (2026-12-21) — named `--rate-limit` because that is yt-dlp's canonical
+  flag today (`--limit-rate` survives upstream only as a deprecated alias; `parse_bytes`
+  in 2026.12.12 accepts a float with a K/M/G/T/P/E/Z/Y suffix at 1024x, and Aria2cFD maps
+  the same value to `--max-overall-download-limit`, so one flag caps both downloaders).
+  I validate with that grammar plus > 0 at parse time, thread it through both drivers and
+  the headless paths, and let a user `--arg --rate-limit` win by landing later in the
+  argv. Captured from a real run: the download invocation carries the flag at 50K.
 - **8.4 Subscriptions.** Channel/playlist watching with scheduled checks (Tartube's
   core). The largest gap; needs scoping before it is scheduled.
 - **8.5 Packaging.** winget/scoop manifests once releases carry a portable asset

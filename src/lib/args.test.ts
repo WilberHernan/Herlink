@@ -671,6 +671,16 @@ test('--retries validates non-negative integers', async () => {
   assert.match((await parseArgs(['--socket-timeout', 'x', 'https://example.com/v'])).error ?? '', /entero no negativo/)
 })
 
+test('--rate-limit parses plain and suffixed speeds, and rejects junk (8.3)', async () => {
+  assert.equal((await parseArgs(['--rate-limit', '50K', 'https://example.com/v'])).limitRate, '50K')
+  assert.equal((await parseArgs(['--rate-limit=2M', 'https://example.com/v'])).limitRate, '2M')
+  assert.equal((await parseArgs(['--rate-limit', '1048576', 'https://example.com/v'])).limitRate, '1048576')
+  assert.match((await parseArgs(['--rate-limit'])).error ?? '', /Falta el valor/)
+  assert.match((await parseArgs(['--rate-limit', 'fast', 'https://example.com/v'])).error ?? '', /inválido/)
+  assert.match((await parseArgs(['--rate-limit', '0', 'https://example.com/v'])).error ?? '', /inválido/)
+  assert.match((await parseArgs(['--rate-limit', '-5', 'https://example.com/v'])).error ?? '', /inválido/)
+})
+
 test('--retry-sleep parses number and fragment:exp forms', async () => {
   const simple = await parseArgs(['--retry-sleep', '1', 'https://example.com/v'])
   assert.equal(simple.retrySleep, '1')
