@@ -16,8 +16,9 @@ const doctorMode = rawArgs[0] === 'doctor'
 const searchMode = rawArgs[0] === 'search'
 const backupMode = rawArgs[0] === 'backup'
 const updateMode = rawArgs[0] === 'update'
+const completionsMode = rawArgs[0] === 'completions'
 const args = await parseArgs(
-  engineMode || doctorMode || backupMode || updateMode
+  engineMode || doctorMode || backupMode || updateMode || completionsMode
     ? []
     : retryMode || searchMode
       ? rawArgs.slice(1)
@@ -62,6 +63,20 @@ if (doctorMode) {
   const {collectDoctorReport} = await import('./lib/doctor.js')
   const report = await collectDoctorReport(locale)
   for (const line of report.lines) console.log(line)
+  process.exit(0)
+}
+
+if (completionsMode) {
+  // I print the script instead of shipping files to keep in sync: generated
+  // from the parser's own inventory (see lib/completions.ts), it is current
+  // the moment it is printed
+  const {completionScript} = await import('./lib/completions.js')
+  const script = completionScript(rawArgs[1] ?? '')
+  if (!script) {
+    console.error(`herlink: ${t('cli.completionsUsage')}`)
+    process.exit(1)
+  }
+  process.stdout.write(script)
   process.exit(0)
 }
 

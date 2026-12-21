@@ -40,7 +40,8 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 | **4** | **Product** | Docs, layout matrix, backup, first run | **closed** (4.1–4.5 closed by maintainer decisions) |
 | 5 | Hardening | Diagnostics, security review, cross-platform, performance | **closed** (5.1–5.5 closed by maintainer decisions) |
 | **6** | **Confidence** | Verify the suite on Windows, document Termux, finish metadata editing | **closed** (2026-12-17) |
-| **7** | **Frontier** | Modern toolchain, scrollable lists, headless retry, aria2c progress answer | **planned** (proposal awaiting maintainer) |
+| **7** | **Frontier** | Modern toolchain, scrollable lists, headless retry, aria2c progress answer | **ready to close** (7.1–7.5 done; awaiting the maintainer) |
+| **8** | **Reach** | Shell completions, JS runtime awareness, rate limit, subscriptions, packaging | **active** (8.1) |
 
 **Current status (2026-12-17):** Phases 1–6 are closed with merged evidence on `main`. Phase 6 (Confidence) closed by maintainer decision on 2026-12-17: 6.1 Windows CI suite (PR #53), 6.2 Termux verification checklist in `docs/termux-checklist.md` (accepted at closure), and 6.3 title/author metadata editing (PR #55). Phase 7 (Frontier) is proposed below and waits for the maintainer's authorization. v0.5.1 is the latest release (GitHub Release `v0.5.1`, 2026-12-16, source of truth = GitHub releases/tags): the first release that fixes install-method detection for the documented `git clone` + `npm link` install and the Windows update path; v0.5.0 was the first release carrying the in-app update check. **5.5 App update check + `/update`** is closed: the background check (PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the repository is public, so the check reads `releases/latest` without a token (see 5.5).
 
@@ -1076,7 +1077,7 @@ failure, CI green on Node 22/24/26 Ubuntu+Windows).
 
 ## Phase 7 — Frontier (proposed)
 
-**Status:** proposed (2026-12-17); not active until the maintainer approves the scope.
+**Status:** ready to close (2026-12-21; 7.1–7.5 done — closing is the maintainer's call).
 
 **Objective:** keep the foundation current as the ecosystem moves, turn the stated
 limitations into either a solved behaviour or a closed decision, and give the whole
@@ -1217,8 +1218,42 @@ release cost for no measured user gain. Revisit only if a profiled bottleneck pr
 cannot meet a budget. macOS CI is not claimed as a target and stays out of scope unless the
 maintainer asks for it.
 
-**Phase exit criteria:** 7.1–7.4 are done or explicitly closed with evidence, and the
+**Phase exit criteria:** 7.1–7.5 are done or explicitly closed with evidence, and the
 maintainer closes the phase.
+
+---
+
+## Phase 8 — Reach
+
+**Status:** active (opened 2026-12-21 by maintainer instruction to continue with the
+researched candidates; Phase 7 stays ready-to-close above until he closes it).
+
+**Objective:** be effortless to adopt and to live with: completions in the shell, the JS
+runtime yt-dlp increasingly needs, a first-class rate limit, and packaging that meets
+people where they are.
+
+- **8.1 Shell completions.** `herlink completions <bash|zsh|fish>` prints a completion
+  script: every flag the parser accepts and every subcommand completes, generated from
+  the same inventory so it cannot go stale. **Exit:** sourcing the bash output registers
+  completion for herlink, and a test pins the generator's inventory to `parseArgs` exactly.
+  **Status:** done (2026-12-21). `herlink completions <bash|zsh|fish>` prints the script
+  from one inventory in `src/lib/completions.ts`; the drift test extracts the accepted
+  flag set from `args.ts` itself and compares. I verified the bash output by sourcing it
+  (`complete -p herlink` registers); zsh and fish are covered by structure tests. An
+  unknown or missing shell exits 1 with the usage line.
+- **8.2 deno in doctor/engine.** yt-dlp's YouTube extractor increasingly needs a JS
+  runtime; `doctor` should say whether one is reachable and `engine` should be able to
+  install it. Candidate — needs its own scoping (what current yt-dlp actually requires,
+  per platform) before it is scheduled.
+- **8.3 `--limit-rate`.** A first-class speed limit flag instead of `--arg` folklore
+  (Parabolic and JDownloader both expose one). Candidate.
+- **8.4 Subscriptions.** Channel/playlist watching with scheduled checks (Tartube's
+  core). The largest gap; needs scoping before it is scheduled.
+- **8.5 Packaging.** winget/scoop manifests once releases carry a portable asset
+  (Stacher ships on winget). Candidate — depends on a release-asset decision.
+
+**Phase exit criteria:** each subphase is done or explicitly closed with evidence, and
+the maintainer closes the phase.
 
 ---
 
@@ -1242,4 +1277,5 @@ maintainer closes the phase.
 | 2026-12-16 | On Windows print the git update steps one per line and run `--apply` tokens through `cmd.exe` | PowerShell 5.1 has no `&&`, and Node refuses to spawn npm's `.cmd` shim without a shell; whitelisting the fixed tokens keeps shell syntax out |
 | 2026-12-16 | Phase 6 runs the suite on Windows and skips only POSIX-only harnesses | "Works everywhere" needs the same tests on Windows; a shell-script fake or a POSIX permission bit is a harness limit, not a product exemption |
 | 2026-12-17 | Title/author editing uses leading-space literal `--parse-metadata` with `%` and `:` escaping, setting `title` + `meta_title` and `meta_artist` | yt-dlp treats any non-field FROM side as an output template; escaping `%` prevents template expansion and `:` prevents splitting, while meta_* guarantees the embedded tag wins over source fields without changing the filename for author |
+| 2026-12-21 | Phase 7 ready to close (7.1–7.5 done); Phase 8 opened with shell completions first | The maintainer told me to continue with the researched candidates rather than stop at a ready-to-close report; completions is the cheapest candidate that touches every shell user, and its inventory can be drift-guarded against the parser itself |
 | 2026-12-17 | Phase 6 closed; Phase 7 proposed with toolchain upgrades, scrollable lists, headless retry and an aria2c decision | Ink 8 directly supplies scrollable views for the `+N more` limitation and TypeScript 7 speeds the gate; the headless retry and aria2c questions are the remaining stated limitations worth closing before claiming a complete product |

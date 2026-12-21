@@ -228,6 +228,7 @@ const es = {
   'locale.nameEn': 'inglés',
 
   // ── CLI ───────────────────────────────────────────────────────────────────
+  'cli.completionsUsage': 'Uso: herlink completions <bash|zsh|fish>',
   'cli.helpHint': 'Probá con “herlink --help” para ver el uso.',
   'cli.noTty':
     'herlink: no hay terminal interactiva — agregá --best (video, mejor calidad) o --mp3 (solo audio) para ejecutar sin interfaz.',
@@ -683,6 +684,7 @@ const en: Record<MessageKey, string> = {
   'locale.nameEs': 'Spanish',
   'locale.nameEn': 'English',
 
+  'cli.completionsUsage': 'Usage: herlink completions <bash|zsh|fish>',
   'cli.helpHint': 'Try “herlink --help” to see the usage.',
   'cli.noTty':
     'herlink: no interactive terminal — add --best (video, best quality) or --mp3 (audio only) to run without the interface.',
