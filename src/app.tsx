@@ -446,14 +446,16 @@ export function doneSummary(done: DoneInfo, locale: Locale = getActiveLocale()):
 // SECOND retry announcing itself again (DEFAULT_MAX_RETRY_ATTEMPTS is 3, and
 // onRetry fires once per attempt — without this edge the second retry crashed
 // the whole app); refreshing → audio-fallback is the DRM-blocked video stream
-// retrying once as audio-only. probing → downloading is a restored queue item:
+// retrying once as audio-only; downloading → audio-fallback is the same edge
+// taken on the first failure, where MED-3 skips the refresh entirely.
+// probing → downloading is a restored queue item:
 // its stored choice survives the restart, so the probe skips the picker and
 // goes straight to the download.
 const VALID_TRANSITIONS: Record<ItemStateStatus, readonly ItemStateStatus[]> = {
   queued: ['queued', 'probing', 'cancelled'],
   probing: ['picking', 'downloading', 'done', 'error', 'cancelled'],
   picking: ['downloading', 'done', 'error', 'cancelled'],
-  downloading: ['processing', 'refreshing', 'done', 'error', 'cancelled'],
+  downloading: ['processing', 'refreshing', 'audio-fallback', 'done', 'error', 'cancelled'],
   processing: ['processing', 'refreshing', 'downloading', 'done', 'error', 'cancelled'],
   refreshing: ['refreshing', 'downloading', 'processing', 'audio-fallback', 'done', 'error', 'cancelled'],
   'audio-fallback': ['processing', 'done', 'error', 'cancelled'],
