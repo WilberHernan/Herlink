@@ -126,6 +126,7 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
           aria2c: aria2cStatus,
           aria2cShimDir,
           jsRuntime,
+          limitRate: args.limitRate,
           sections: args.sections,
           preciseCut: args.preciseCut,
         },
@@ -177,6 +178,7 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
         aria2c: aria2cStatus,
         aria2cShimDir,
         jsRuntime,
+        limitRate: args.limitRate,
         sections: args.sections,
         preciseCut: args.preciseCut,
         failures: fileFailurePersistence,
@@ -280,6 +282,7 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
       embedSubs={args.embedSubs}
       filenameTemplate={args.filenameTemplate}
       aria2c={args.aria2c}
+      limitRate={args.limitRate}
       appVersion={appVersion}
       initialSeenVersion={seenVersion}
       sections={args.sections}
@@ -339,6 +342,7 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
             embedSubs={args.embedSubs}
             filenameTemplate={args.filenameTemplate}
             aria2c={args.aria2c}
+      limitRate={args.limitRate}
             appVersion={appVersion}
             initialSeenVersion={seenVersion}
             sections={args.sections}

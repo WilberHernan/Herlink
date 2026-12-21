@@ -119,6 +119,7 @@ export type QueueRunOptions = {
   aria2cShimDir?: string
   /** --js-runtimes value (see resolveJsRuntime); undefined lets yt-dlp default. */
   jsRuntime?: string
+  limitRate?: string
   filenameTemplate?: string
   /** REQ-030: raw yt-dlp args from --arg/--template. */
   extraArgs?: string[]
@@ -301,6 +302,7 @@ export async function runItem(
       aria2c: opts.aria2c,
       aria2cShimDir: opts.aria2cShimDir,
       jsRuntime: opts.jsRuntime,
+      limitRate: opts.limitRate,
       filenameTemplate: opts.filenameTemplate,
       extraArgs: opts.extraArgs,
       sections: opts.sections,
@@ -434,6 +436,7 @@ export async function runItem(
     aria2c: opts.aria2c,
     aria2cShimDir: opts.aria2cShimDir,
     jsRuntime: opts.jsRuntime,
+    limitRate: opts.limitRate,
     filenameTemplate: opts.filenameTemplate,
     extraArgs: opts.extraArgs,
     sections: opts.sections,
@@ -672,6 +675,7 @@ export type ParallelQueueOptions = {
   aria2cShimDir?: string
   /** --js-runtimes value (see resolveJsRuntime); undefined lets yt-dlp default. */
   jsRuntime?: string
+  limitRate?: string
   filenameTemplate?: string
   /** REQ-030: raw yt-dlp args from --arg/--template. */
   extraArgs?: string[]
@@ -782,6 +786,7 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
     aria2c: opts.aria2c,
     aria2cShimDir: opts.aria2cShimDir,
     jsRuntime: opts.jsRuntime,
+    limitRate: opts.limitRate,
     filenameTemplate: opts.filenameTemplate,
     extraArgs: opts.extraArgs,
     sections: opts.sections,
@@ -1076,6 +1081,7 @@ export type ScriptableOptions = {
   aria2cShimDir?: string
   /** --js-runtimes value (see resolveJsRuntime); undefined lets yt-dlp default. */
   jsRuntime?: string
+  limitRate?: string
   filenameTemplate?: string
   /** REQ-030: raw yt-dlp args from --arg/--template. */
   extraArgs?: string[]
@@ -1151,6 +1157,7 @@ export async function runScriptable(
       signal: opts.signal,
       choiceFor: info => (opts.scriptable === 'mp3' ? audioChoice(info) : bestChoice(info)),
       jsRuntime: opts.jsRuntime,
+      limitRate: opts.limitRate,
       onItemSettled: opts.onItemSettled,
       onStatus: message => process.stderr.write(message + '\n'),
     },

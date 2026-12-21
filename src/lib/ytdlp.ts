@@ -1297,6 +1297,8 @@ export type DownloadArgs = {
   aria2c?: Aria2cStatus
   /** --js-runtimes value (see resolveJsRuntime); undefined lets yt-dlp default. */
   jsRuntime?: string
+  /** --rate-limit value in yt-dlp's grammar; a --rate-limit in extraArgs wins (it lands later). */
+  limitRate?: string
   /** shim dir that line-buffers aria2c (see prepareAria2cShim); prepended to PATH. */
   aria2cShimDir?: string
   /** 3.4: chapter regex or *time-range specs, already validated at parse. */
@@ -1346,6 +1348,7 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
     ...(opts.jsRuntime && !userSetJsRuntime(opts.extraArgs)
       ? ['--js-runtimes', opts.jsRuntime]
       : []),
+    ...(opts.limitRate ? ['--rate-limit', opts.limitRate] : []),
     ...(opts.aria2c?.available && !wantsSections ? ['--downloader', 'aria2c'] : []),
     // subs block (REQ-014, REQ-031)
     //

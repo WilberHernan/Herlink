@@ -853,6 +853,7 @@ test('runScriptable threads aria2c, embed switches, template and jsRuntime into 
         sponsorblockMark: 'sponsor',
         filenameTemplate: '%(title)s',
         jsRuntime: 'node:/x/node',
+        limitRate: '50K',
       },
       {
         probe: async () => ({info: info(), infoJsonPath: '/tmp/info.json'}),
@@ -870,6 +871,7 @@ test('runScriptable threads aria2c, embed switches, template and jsRuntime into 
     assert.equal(seen.sponsorblockMark, 'sponsor')
     assert.equal(seen.filenameTemplate, '%(title)s')
     assert.equal(seen.jsRuntime, 'node:/x/node')
+    assert.equal(seen.limitRate, '50K')
   } finally {
     log.mock.restore()
     err.mock.restore()
@@ -1110,6 +1112,7 @@ type PqOverrides = Partial<{
   embedSubs: ParallelQueueOptions['embedSubs']
   sponsorblockMark: ParallelQueueOptions['sponsorblockMark']
   jsRuntime: ParallelQueueOptions['jsRuntime']
+  limitRate: ParallelQueueOptions['limitRate']
   onNetworkHold: ParallelQueueOptions['onNetworkHold']
   held: boolean
   maxRetryAttempts: number
@@ -1149,6 +1152,7 @@ test('parallelQueue threads aria2c, embed switches, sponsorblock mark and jsRunt
       embedSubs: false,
       sponsorblockMark: 'sponsor',
       jsRuntime: 'node:/x/node',
+      limitRate: '50K',
     },
   )
   queue.start({url: 'https://a.example/v'})
@@ -1159,6 +1163,7 @@ test('parallelQueue threads aria2c, embed switches, sponsorblock mark and jsRunt
   assert.equal(seen.embedSubs, false)
   assert.equal(seen.sponsorblockMark, 'sponsor')
   assert.equal(seen.jsRuntime, 'node:/x/node')
+  assert.equal(seen.limitRate, '50K')
 })
 
 test('parallelQueue reports the reason per item, not only at the end of the run', async () => {

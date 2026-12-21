@@ -545,6 +545,7 @@ run through `cmd.exe`. It never runs an unrecognised install. Restart herlink af
 | Flag | Description |
 | --- | --- |
 | `--aria2c` / `--no-aria2c` | Use aria2c for the transfer |
+| `--rate-limit <speed>` | Cap the download speed (bytes/s, or `50K`, `2M`) |
 
 Passing `--downloader aria2c` is all herlink does. yt-dlp's own `Aria2cFD` already builds a
 tuned aria2c command line — 16 connections per server, 16 splits, 1M minimum split, no file

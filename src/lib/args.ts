@@ -60,6 +60,8 @@ export type CliArgs = {
   retries: number
   fragmentRetries: number
   retrySleep: string
+  /** --rate-limit (8.3): yt-dlp's value grammar, passed through untouched. */
+  limitRate?: string
   socketTimeout: number
   // P0-2: yt-dlp --download-archive passthrough — avoids re-downloading playlist entries
   downloadArchive?: string
@@ -93,6 +95,16 @@ function parsePositiveInt(value: string | undefined, flag: string): number | str
   const n = Number(value)
   if (!Number.isFinite(n)) return t('args.needsNonNegativeInt', {flag, value})
   return n
+}
+
+// I validate with yt-dlp's own grammar (parse_bytes: a number, optional
+// K/M/G/T/P/E/Z/Y suffix at 1024x) because a typo here should fail at parse
+// time, not as a silently unlimited download
+function parseRateLimit(value: string | undefined): {value: string} | {error: string} {
+  if (value === undefined || value === '') return {error: t('args.rateLimitNeedsValue')}
+  const match = /^(\d+(?:\.\d+)?)([KMGTPEZY]?)$/i.exec(value)
+  if (!match || Number.parseFloat(match[1]!) <= 0) return {error: t('args.rateLimit', {value})}
+  return {value}
 }
 
 function parseRetrySleep(value: string | undefined): {value: string} | {error: string} {
@@ -345,6 +357,16 @@ export async function parseArgs(args: string[], opts: {search?: boolean} = {}): 
       const parsed = parseRetrySleep(value)
       if ('error' in parsed) return {...result, error: parsed.error}
       result.retrySleep = parsed.value
+    } else if (arg === '--rate-limit') {
+      const value = args[++index]
+      const parsed = parseRateLimit(value)
+      if ('error' in parsed) return {...result, error: parsed.error}
+      result.limitRate = parsed.value
+    } else if (arg.startsWith('--rate-limit=')) {
+      const value = arg.slice('--rate-limit='.length)
+      const parsed = parseRateLimit(value)
+      if ('error' in parsed) return {...result, error: parsed.error}
+      result.limitRate = parsed.value
     } else if (arg === '--download-archive') {
       const next = args[index + 1]
       if (next && !next.startsWith('-') && !isProbablyUrl(next)) {

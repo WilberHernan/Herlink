@@ -612,6 +612,18 @@ test('buildDownloadArgs passes the resolved JS runtime, unless the user picked o
   assert.equal(buildDownloadArgs(base).includes('--js-runtimes'), false, 'no resolved runtime, no flag')
 })
 
+test('buildDownloadArgs passes --rate-limit untouched (8.3)', () => {
+  const base = {
+    url: 'https://example.com/v',
+    choice,
+    outDir: '/tmp/Downloads',
+    ffmpeg: {available: false},
+  }
+  const capped = buildDownloadArgs({...base, limitRate: '50K'})
+  assert.equal(capped[capped.indexOf('--rate-limit') + 1], '50K')
+  assert.equal(buildDownloadArgs(base).includes('--rate-limit'), false, 'no cap requested, no flag')
+})
+
 test('resolveJsRuntime prefers a deno already on PATH', async () => {
   const rt = await resolveJsRuntime('yt-dlp', {denoWorks: async () => true})
   assert.equal(rt.kind, 'deno')
