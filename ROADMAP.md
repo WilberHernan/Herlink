@@ -1322,8 +1322,12 @@ people where they are.
   the manifest itself once a tagged release carries the zip — until the first such
   release it stays at the current version and installs nothing, which is exactly the
   quiet state a bucket should sit in. A test pins the manifest version to `package.json`
-  and the URL to the asset name the workflow publishes. Step 3 (winget) still waits for
-  that first zip URL to exist
+  and the URL to the asset name the workflow publishes. Step 3 done as far as opening it goes (2026-12-21): the first winget PR is open
+  against microsoft/winget-pkgs (#513456) with a 1.28 singleton manifest pointing at
+  the published zip; Microsoft's pipeline validates it there, and merging it is
+  Microsoft's call, not ours. Later releases need one such PR each (or a
+  `wingetcreate` run) — same loosened cadence as the excavator, on the other side
+  of the fence
 
 - **8.6 `--impersonate`.** yt-dlp can impersonate a browser's TLS fingerprint via
   curl_cffi — the defence sites with bot checks actually read, and the missing half of
