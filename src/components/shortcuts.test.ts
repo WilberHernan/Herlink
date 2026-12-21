@@ -46,6 +46,24 @@ test('then it drops the convenience row, never the first one', () => {
   assert.ok(shortcutsWidth(fitted) <= 34)
 })
 
+test('at phone width the convenience row goes before ^c keeps its hint', () => {
+  // the input footer at 40 columns: buscar is the convenience row, salir is
+  // the exit every other screen also offers — the exit hint stays visible
+  const items: Array<[string, string]> = [
+    ['↵', 'descargar'],
+    ['^g', 'buscar'],
+    ['↑', 'historial'],
+    ['^c', 'salir'],
+  ]
+  const fitted = fitShortcuts(items, 40)
+  assert.deepEqual(fitted, [
+    ['↵', 'descargar'],
+    ['↑', 'historial'],
+    ['^c', 'salir'],
+  ])
+  assert.ok(shortcutsWidth(fitted) <= 40)
+})
+
 test('two rows are the floor: no width makes the primary action disappear', () => {
   const items: Array<[string, string]> = [
     ['↵', 'descargar'],

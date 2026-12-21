@@ -65,7 +65,10 @@ export function ListScreen({
 }) {
   const theme = useTheme()
   return (
-    <Box flexDirection="column" width={width} alignItems="center">
+    // one left spine: title, subtitle and rows all start at the same edge,
+    // the way the about document already worked — centring the title over
+    // left-aligned rows put three axes on one screen
+    <Box flexDirection="column" width={width}>
       <Text bold color={theme.text}>
         {title}
       </Text>
@@ -76,7 +79,9 @@ export function ListScreen({
       <Text color={theme.muted}>{subtitle}</Text>
       <Text> </Text>
       {items.length === 0 ? (
-        <Text color={theme.muted}>{emptyText}</Text>
+        <Box alignItems="center" width={width}>
+          <Text color={theme.muted}>{emptyText}</Text>
+        </Box>
       ) : (
         <Box flexDirection="column" width={width}>
           <ScrollableList

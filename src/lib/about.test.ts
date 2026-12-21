@@ -23,7 +23,7 @@ const WIDTH = 64
 test('aboutDocWidth: a readable column, never a line across the pane', () => {
   assert.equal(aboutDocWidth(120), 64)
   assert.equal(aboutDocWidth(80), 64)
-  assert.equal(aboutDocWidth(40), 36)
+  assert.equal(aboutDocWidth(40), 34, 'the same column the input and lists use (columns - 6)')
   assert.equal(aboutDocWidth(24), 28, 'even a 24-column pane keeps a usable column')
 })
 

@@ -108,28 +108,28 @@ function wrapHard(text: string, width: number): string[] {
  * letting its lines run together turns prose into a list.
  */
 export function updateLines(view: UpdateView, width: number, notice?: string): UpdateLine[] {
-  const rows: UpdateLine[] = [
-    {text: view.title, role: 'title', bold: true},
-    {text: '', role: 'text'},
-    {text: view.current, role: 'muted'},
-    {text: '', role: 'text'},
-    {text: view.message, role: view.tone},
-  ]
-
-  const push = (text: string, role: UpdateRole) => {
-    rows.push({text: '', role: 'text'})
-    for (const line of wrapHard(text, width)) rows.push({text: line, role})
+  const rows: UpdateLine[] = []
+  // every block wraps at the column width — title and message included: an
+  // unwrapped line does not wrap at all, it truncates mid-word at phone width
+  const addBlock = (text: string, role: UpdateRole, bold = false) => {
+    if (rows.length > 0) rows.push({text: '', role: 'text'})
+    for (const line of wrapHard(text, width)) {
+      rows.push({text: line, role, ...(bold ? {bold: true} : {})})
+    }
   }
 
-  if (view.method) push(view.method, 'muted')
+  addBlock(view.title, 'title', true)
+  addBlock(view.current, 'muted')
+  addBlock(view.message, view.tone)
+  if (view.method) addBlock(view.method, 'muted')
   if (view.command) {
     rows.push({text: '', role: 'text'})
     for (const raw of view.command.split('\n')) {
       for (const line of wrapHard(raw, width)) rows.push({text: line, role: 'accent'})
     }
   }
-  if (view.release) push(view.release, 'muted')
-  if (view.note) push(view.note, 'muted')
-  if (notice) push(`✗ ${notice}`, 'error')
+  if (view.release) addBlock(view.release, 'muted')
+  if (view.note) addBlock(view.note, 'muted')
+  if (notice) addBlock(`✗ ${notice}`, 'error')
   return rows
 }
