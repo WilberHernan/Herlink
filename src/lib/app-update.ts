@@ -17,7 +17,9 @@ import {checkOnline, connectionKind, networkGate, type ConnectionKind} from './n
 
 export const APP_REPO = 'WilberHernan/Herlink'
 export const LATEST_RELEASE_URL = `https://api.github.com/repos/${APP_REPO}/releases/latest`
-export const APP_UPDATE_TTL_MS = 24 * 60 * 60 * 1000
+// I check at most once an hour: often enough that a release keepsake shows up the same
+// morning instead of the next day, rare enough that GitHub's rate limit never notices
+export const APP_UPDATE_TTL_MS = 60 * 60 * 1000
 const RELEASE_TIMEOUT_MS = 5_000
 const USER_AGENT = 'herlink-app-update'
 
@@ -160,8 +162,8 @@ export type CheckOptions = {
   nowMs?: () => number
   /**
    * Bypass the fresh cache and ask GitHub again. Used by the explicit `/update`
-   * screen and `herlink update`, where the user asked for an answer now and a
-   * 24-hour-old result is not one.
+   * screen and `herlink update`, where the user asked for an answer now and an
+   * hour-old result is not one.
    */
   force?: boolean
   /** Injected network facts: a run that already checked does not check again. */
@@ -193,7 +195,9 @@ export async function checkAppUpdate(options: CheckOptions): Promise<CheckResult
         : {kind: 'current'}
     }
     if (cached.kind === 'none') return {kind: 'current'}
-    return {kind: 'skipped', reason: 'failed'}
+    // a failed check is never served fresh: the usual cause (no signal where
+    // the user stands) fixes itself fast, so the next run asks again instead
+    // of repeating "failed" for the rest of the TTL
   }
 
   const kind = options.connection ?? (await connectionKind())
@@ -267,6 +271,19 @@ export function detectInstallMethod(
   cliPath: string = process.argv[1] ?? '',
 ): InstallMethod {
   const candidates = cliPath ? [realPathOrSelf(cliPath), cliPath] : []
+  // npm link puts two symlinks in the chain: bin -> ../lib/node_modules/herlink
+  // -> the checkout. When the full path cannot be resolved (or argv[1] stops
+  // at the bin shim), resolving the package-link segment alone still lands
+  // the walk inside the checkout.
+  for (const candidate of [...candidates]) {
+    const parts = candidate.split(path.sep)
+    const at = parts.findIndex(segment => segment === 'node_modules')
+    if (at >= 0 && parts[at + 1] === 'herlink') {
+      const pkgDir = parts.slice(0, at + 2).join(path.sep) || path.sep
+      const resolved = realPathOrSelf(pkgDir)
+      candidates.push(path.join(resolved, 'dist', 'cli.js'))
+    }
+  }
   for (const candidate of candidates) {
     let dir = path.dirname(path.resolve(candidate))
     for (;;) {
@@ -289,6 +306,14 @@ export function detectInstallMethod(
 export const npmUpdateCommand = (version: string): string => `npm i -g herlink@${version}`
 
 /**
+ * Herlink is not published on npm yet, so I never hand out the npm command:
+ * it would only 404 (measured on a real Termux device). An npm-shaped
+ * install gets the manual path until the maintainer publishes — flip this
+ * in the release that first publishes to npm.
+ */
+export const HERLINK_ON_NPM = false
+
+/**
  * No guessed command for an unknown install: it is told how to update by hand.
  *
  * Windows PowerShell 5.1 (the default on Windows 10/11) has no `&&`, so there
@@ -299,7 +324,7 @@ export function updateCommand(
   version: string,
   platform: NodeJS.Platform = process.platform,
 ): string | undefined {
-  if (method === 'unknown') return undefined
+  if (method === 'unknown' || (method === 'npm-global' && !HERLINK_ON_NPM)) return undefined
   const lines = updateSteps(method, version).map(step => [step.command, ...step.args].join(' '))
   return platform === 'win32' ? lines.join('\n') : lines.join(' && ')
 }
@@ -319,5 +344,5 @@ export function updateSteps(
 }
 
 export function canAutoUpdate(method: InstallMethod): method is 'git' | 'npm-global' {
-  return method === 'git' || method === 'npm-global'
+  return method === 'git' || (method === 'npm-global' && HERLINK_ON_NPM)
 }
