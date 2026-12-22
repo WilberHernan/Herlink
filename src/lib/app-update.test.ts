@@ -228,7 +228,7 @@ test('a failed check is cached and never breaks the caller', async () => {
     }
     assert.deepEqual(await checkAppUpdate({...base, fetchImpl}), {kind: 'skipped', reason: 'failed'})
     assert.deepEqual(await checkAppUpdate({...base, fetchImpl}), {kind: 'skipped', reason: 'failed'})
-    assert.equal(calls, 1, 'a cached failure is not retried inside the TTL')
+    assert.equal(calls, 2, 'a failed check is retried on the next run, never served from cache')
     assert.equal((await loadUpdateCache(file))?.kind, 'failed')
   })
 })
@@ -289,6 +289,28 @@ test('a linked checkout is recognized from any directory and through a bin symli
   })
 })
 
+test('a Termux npm-link prefix resolves through both symlinks to the checkout', async () => {
+  // the shape npm link leaves on Termux: bin/herlink -> ../lib/node_modules/herlink
+  // (itself a symlink to the checkout) -> dist/cli.js, run from $HOME
+  await withTempDir(async dir => {
+    const checkout = path.join(dir, 'Herlink')
+    await fs.mkdir(path.join(checkout, '.git'), {recursive: true})
+    await fs.mkdir(path.join(checkout, 'dist'), {recursive: true})
+    await fs.writeFile(path.join(checkout, 'package.json'), JSON.stringify({name: 'herlink', version: '0.6.0'}))
+    await fs.writeFile(path.join(checkout, 'dist', 'cli.js'), '// built cli\n')
+    const pkgLink = path.join(dir, 'usr', 'lib', 'node_modules', 'herlink')
+    await fs.mkdir(path.dirname(pkgLink), {recursive: true})
+    if (process.platform !== 'win32') await fs.symlink(checkout, pkgLink, 'dir')
+    const binDir = path.join(dir, 'usr', 'bin')
+    await fs.mkdir(binDir, {recursive: true})
+    const bin = path.join(binDir, 'herlink')
+    if (process.platform !== 'win32') await fs.symlink(path.join(pkgLink, 'dist', 'cli.js'), bin, 'file')
+    assert.equal(detectInstallMethod(dir, bin), 'git')
+    assert.equal(detectInstallMethod(dir, path.join(pkgLink, 'dist', 'cli.js')), 'git')
+    assert.equal(detectInstallMethod(dir, path.join(checkout, 'dist', 'cli.js')), 'git')
+  })
+})
+
 test('the update plan is explicit and never uses a shell in --apply', () => {
   assert.equal(updateCommand('git', '0.5.0', 'linux'), 'git pull --ff-only && npm install && npm run build')
   assert.equal(
@@ -296,8 +318,10 @@ test('the update plan is explicit and never uses a shell in --apply', () => {
     'git pull --ff-only\nnpm install\nnpm run build',
     'Windows lists one step per line so PowerShell 5.1 accepts it',
   )
-  assert.equal(updateCommand('npm-global', '0.5.0', 'linux'), 'npm i -g herlink@0.5.0')
-  assert.equal(updateCommand('npm-global', '0.5.0', 'win32'), 'npm i -g herlink@0.5.0')
+  // herlink is not on npm yet: an npm-shaped install gets the manual path,
+  // never a command that would only 404
+  assert.equal(updateCommand('npm-global', '0.5.0', 'linux'), undefined)
+  assert.equal(updateCommand('npm-global', '0.5.0', 'win32'), undefined)
   assert.equal(updateCommand('unknown', '0.5.0'), undefined, 'an unknown install never gets a guessed npm command')
   assert.deepEqual(updateSteps('git', '0.5.0'), [
     {command: 'git', args: ['pull', '--ff-only']},
@@ -308,6 +332,6 @@ test('the update plan is explicit and never uses a shell in --apply', () => {
     {command: 'npm', args: ['i', '-g', 'herlink@0.5.0']},
   ])
   assert.equal(canAutoUpdate('git'), true)
-  assert.equal(canAutoUpdate('npm-global'), true)
+  assert.equal(canAutoUpdate('npm-global'), false, 'not auto-applied until herlink is actually published to npm')
   assert.equal(canAutoUpdate('unknown'), false)
 })

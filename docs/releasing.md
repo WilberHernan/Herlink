@@ -213,7 +213,7 @@ The sequence reads one version from end to end. Run it from a clean `main`.
 - Never move, delete or re-point a published tag. If the release is wrong, fix forward
   with the next patch and say what it fixes.
 - Never re-publish the same version with different contents. A version is immutable.
-- npm publishing is optional, separate and never part of the tag flow. It runs the same
+- npm publishing is optional, separate and never part of the tag flow. When herlink is first published, flip `HERLINK_ON_NPM` in `src/lib/app-update.ts` so npm-shaped installs are handed the npm command again — until then they get the manual path, because the command would only 404. It runs the same
   gates through `prepublishOnly`.
 
 ## What the gates enforce
