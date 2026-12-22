@@ -10,6 +10,7 @@ import {
   listDownloads,
   MEDIA_EXTENSIONS,
   deleteDownload,
+  doneOpenTarget,
 } from './downloads.js'
 
 const withTempDir = (run: (dir: string) => void) => {
@@ -72,6 +73,13 @@ test('listDownloads: extensions are matched case-insensitively', () => {
       ['MOVIE.MP4', 'Track.Mp3'],
     )
   })
+})
+
+test('doneOpenTarget: one folder for a batch, the file itself otherwise (8.8)', () => {
+  assert.equal(doneOpenTarget([]), undefined)
+  assert.equal(doneOpenTarget(['/dl/a.mp4']), '/dl/a.mp4')
+  assert.equal(doneOpenTarget(['/dl/a.mp4', '/dl/b.mp4', '/dl/c.mp4']), '/dl')
+  assert.equal(doneOpenTarget(['/dl/a.mp4', '/elsewhere/b.mp4']), '/dl/a.mp4')
 })
 
 test('isMediaFile and MEDIA_EXTENSIONS: the dotted, lowercase set', () => {

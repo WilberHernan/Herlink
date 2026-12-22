@@ -33,7 +33,7 @@ import {
   t,
   type Locale,
 } from './lib/i18n.js'
-import {deleteDownload, formatDownloadRow, listDownloads, type DownloadFile} from './lib/downloads.js'
+import {deleteDownload, doneOpenTarget, formatDownloadRow, listDownloads, type DownloadFile} from './lib/downloads.js'
 import {checkOnline, connectionKind, networkGate, type ConnectionKind} from './lib/network.js'
 import {formatBytes, formatDuration, formatSpeed, shortenPath, truncate, wrapText} from './lib/format.js'
 import {
@@ -2378,7 +2378,7 @@ function AppContent({
         return
       }
       if (screen === 'done' && _input === 'o' && !key.ctrl && !key.meta) {
-        openFirstDoneFile()
+        openDoneTarget()
         return
       }
       if (key.return) {
@@ -2578,9 +2578,9 @@ function AppContent({
     const selected = files[Math.min(listIndex, files.length - 1)]
     if (selected) openChosenFile(selected.path)
   }
-  const openFirstDoneFile = () => {
-    const first = doneInfo?.filepaths[0]
-    if (first) openChosenFile(first)
+  const openDoneTarget = () => {
+    const target = doneInfo ? doneOpenTarget(doneInfo.filepaths) : undefined
+    if (target) openChosenFile(target)
   }
 
   const hintAction = (key: string): (() => void) | undefined => {
@@ -2588,7 +2588,7 @@ function AppContent({
     if (key === 'p' && screen === 'downloads') return togglePause
     if (key === 'r' && screen === 'done') return () => { void retryFailed() }
     if (key === 'o' && screen === 'files') return openSelectedFile
-    if (key === 'o' && screen === 'done') return openFirstDoneFile
+    if (key === 'o' && screen === 'done') return openDoneTarget
     if (key === 'return' && screen === 'welcome') return startDemoDownload
     if (key === '^f') {
       if (screen === 'downloads') return detachRun
