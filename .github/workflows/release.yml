@@ -77,6 +77,9 @@ jobs:
           cp -r node_modules portable/herlink/node_modules
           cp package.json LICENSE portable/herlink/
           printf '@echo off\r\nnode "%%~dp0dist\\cli.js" %%*\r\n' > portable/herlink/herlink.cmd
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64
+          x86_64-w64-mingw32-gcc -O2 -s -o portable/herlink/herlink.exe tools/windows-launcher.c -lshell32
           (cd portable && python3 -m zipfile -c "../herlink-${version}-windows-x64.zip" herlink)
           echo "ZIP=herlink-${version}-windows-x64.zip" >> "$GITHUB_ENV"
 

@@ -77,6 +77,17 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends tmux
           tmux -V
 
+      # The portable zip's Windows launcher must keep compiling: the only
+      # other place it builds is the tag workflow, which is exactly where a
+      # break would hurt most. One compile on the current LTS is enough.
+      - name: Compile the Windows launcher (Node 26, Linux)
+        if: matrix.node-version == '26.x' && matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64
+          x86_64-w64-mingw32-gcc -O2 -s -o /tmp/herlink-launcher-check.exe tools/windows-launcher.c -lshell32
+          test -s /tmp/herlink-launcher-check.exe
+
       # `npm run verify` above already built dist/cli.js, which is what the
       # checker runs inside each pane. This is the same command the maintainer
       # runs by hand, so a footer regression fails the pull request here.
