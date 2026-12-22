@@ -1289,7 +1289,10 @@ people where they are.
   (`subscriptions.json`, seen capped at 5000 per watch) and it rides along in backups as
   an optional section. No built-in scheduler — cron pointing at `watch check --download`
   is the schedule, same as retry --all. Deferred, deliberately: a TUI screen, per-watch
-  format choice, and an unseeded backfill mode
+  format choice, and an unseeded backfill mode. The TUI screen was re-evaluated on
+  2026-12-22 against actual use and stays unbuilt: watch users live in cron and the CLI,
+  and the app's centre of gravity is downloading, not browsing — revisit only if usage
+  says otherwise.
 - **8.5 Packaging.** winget/scoop manifests once releases carry a portable asset
   (Stacher ships on winget). Candidate — depends on a release-asset decision.
   **Researched (2026-12-21):** releases today carry no assets and the package is not on
@@ -1348,6 +1351,12 @@ people where they are.
   Termux), and a failure to open surfaces as a transient footer notice instead of
   silence. Status: done (2026-12-21); verified in tmux with a logging opener on both
   screens.
+
+- **8.8 Done screen opens the folder.** When a finished run produced several files in
+  one place, `o` on the done screen opens that folder instead of only the first file;
+  single downloads still open the file itself. Status: done (2026-12-22) — the target
+  choice is a pure helper over the run's filepaths, verified in tmux with a logging
+  opener (three files, one folder opened).
 
 **Phase exit criteria:** each subphase is done or explicitly closed with evidence, and
 the maintainer closes the phase.

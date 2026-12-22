@@ -24,6 +24,21 @@ export function isMediaFile(name: string): boolean {
 }
 
 /**
+ * What `o` opens from the done screen. A multi-file run almost always lands
+ * in one folder, and that folder is what the user wants to look at; a single
+ * download (or files scattered by a custom template) opens the file itself.
+ */
+export function doneOpenTarget(filepaths: readonly string[]): string | undefined {
+  const first = filepaths[0]
+  if (first === undefined) return undefined
+  if (filepaths.length > 1) {
+    const dir = path.dirname(first)
+    if (filepaths.every(file => path.dirname(file) === dir)) return dir
+  }
+  return first
+}
+
+/**
  * Media files in `dir`, newest first. Listing the download folder is a
  * convenience, never a download path, so every fs failure degrades to an
  * empty list instead of surfacing an error in the palette.

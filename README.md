@@ -188,8 +188,9 @@ The main loop:
    commands.
 6. In `/descargas`, <kbd>d</kbd> arms the highlighted file and <kbd>↵</kbd> deletes it
    (one file at a time — there is no delete-all); <kbd>Esc</kbd> backs out of the confirm.
-   <kbd>o</kbd> opens the highlighted file with your system player — on that screen and
-   on the done screen, where it opens the newest download.
+   <kbd>o</kbd> opens the highlighted file with your system player — on that screen, and
+   on the done screen, where a multi-file run opens its folder and a single download
+   opens the file itself.
 7. `/acerca` is the about screen: why herlink exists, what it is built with, which
    sites it names and where the repo lives. It scrolls with <kbd>↑</kbd>/<kbd>↓</kbd>,
    <kbd>j</kbd>/<kbd>k</kbd> or <kbd>PgUp</kbd>/<kbd>PgDn</kbd>, and <kbd>o</kbd> opens the
