@@ -40,6 +40,8 @@ export type FooterState = {
   retryable?: boolean
   /** the update screen found a release, so `o` has notes to open */
   updateAvailable?: boolean
+  /** files the done run produced, so `o` has something to open */
+  fileCount?: number
 }
 
 /** "cancelar todo" only when there is more than one thing to cancel. */
@@ -88,6 +90,9 @@ export function footerHints(state: FooterState): Array<[string, string]> {
     if ((state.rowCount ?? 0) > (state.listRows ?? 0)) {
       doneRows.push(['↑↓', t('hint.move', undefined, locale)])
     }
+    if ((state.fileCount ?? 0) > 0) {
+      doneRows.push(['o', t('hint.open', undefined, locale)])
+    }
     return [...doneRows, ...rows]
   }
 
@@ -126,10 +131,15 @@ export function footerHints(state: FooterState): Array<[string, string]> {
     out.unshift(['↑↓', t('hint.move', undefined, locale)])
   }
 
-  // a file row can be deleted one at a time — and only while there is a row to
-  // delete. There is no "delete all" on purpose.
+  // a file row can be opened or deleted one at a time — and only while there
+  // is a row to act on. There is no "open all" or "delete all" on purpose.
   if (screen === 'files' && (state.rowCount ?? 0) > 0) {
-    out.splice(overflows ? 1 : 0, 0, ['d', t('hint.delete', undefined, locale)])
+    out.splice(
+      overflows ? 1 : 0,
+      0,
+      ['d', t('hint.delete', undefined, locale)],
+      ['o', t('hint.open', undefined, locale)],
+    )
   }
 
   if (screen === 'input') {

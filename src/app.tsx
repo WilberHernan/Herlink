@@ -48,7 +48,7 @@ import {
 } from './lib/about.js'
 import {isFinished} from './lib/status.js'
 import {backgroundLimit, splitViews} from './lib/tray.js'
-import {openUrl} from './lib/open-url.js'
+import {openFile, openUrl} from './lib/open-url.js'
 import {addToHistory, loadHistory} from './lib/history.js'
 import {detectPlatform, isProbablyUrl} from './lib/platforms.js'
 import {sanitizeAnsi} from './lib/sanitize.js'
@@ -1138,6 +1138,9 @@ function AppContent({
   // here, so the second step is not optional. (There is no delete-all.)
   const [armedDelete, setArmedDelete] = useState<string>()
   const [deleteNotice, setDeleteNotice] = useState<string>()
+  // opening a file can fail where there is no visible footer leading to say
+  // so (files/done): one transient notice, cleared by the next keypress
+  const [openNotice, setOpenNotice] = useState<string>()
   // about: a document, so it scrolls instead of selecting rows
   const [aboutScroll, setAboutScroll] = useState(0)
   const [repoNotice, setRepoNotice] = useState<string>()
@@ -2257,6 +2260,7 @@ function AppContent({
         return
       }
       if (exitArmed) setExitArmed(false)
+      if (openNotice) setOpenNotice(undefined)
       // one gesture, both directions: ^f sends the run behind the home screen
       // and opens it from there. ↵ on the progress screen does the same, but
       // this one works from home, where the run is otherwise unreachable.
@@ -2367,6 +2371,14 @@ function AppContent({
           setArmedDelete(selected.path)
           setDeleteNotice(undefined)
         }
+        return
+      }
+      if (screen === 'files' && _input === 'o' && !key.ctrl && !key.meta && !armedDelete) {
+        openSelectedFile()
+        return
+      }
+      if (screen === 'done' && _input === 'o' && !key.ctrl && !key.meta) {
+        openFirstDoneFile()
         return
       }
       if (key.return) {
@@ -2550,6 +2562,7 @@ function AppContent({
                   ? updateDocLines.length
                   : 0,
         retryable: screen === 'done' && Boolean(doneInfo && doneSummary(doneInfo).errors.length > 0),
+        fileCount: screen === 'done' ? (doneInfo?.filepaths.length ?? 0) : 0,
         // `o` on the update screen exists only when there is a release to read
         updateAvailable: screen === 'update' && updateState.kind === 'available',
       })
@@ -2557,10 +2570,25 @@ function AppContent({
   // Anything a mouse user would expect to press is clickable. Targets are
   // found by their text in the rendered frame (see lib/click-map.ts), so
   // there is no layout math to keep in sync.
+  const openChosenFile = (filePath: string) => {
+    const result = openFile(filePath, {termux: isTermux()})
+    if (!result.ok) setOpenNotice(t('files.openFailed', undefined, language))
+  }
+  const openSelectedFile = () => {
+    const selected = files[Math.min(listIndex, files.length - 1)]
+    if (selected) openChosenFile(selected.path)
+  }
+  const openFirstDoneFile = () => {
+    const first = doneInfo?.filepaths[0]
+    if (first) openChosenFile(first)
+  }
+
   const hintAction = (key: string): (() => void) | undefined => {
     if (key === '^c') return requestExit
     if (key === 'p' && screen === 'downloads') return togglePause
     if (key === 'r' && screen === 'done') return () => { void retryFailed() }
+    if (key === 'o' && screen === 'files') return openSelectedFile
+    if (key === 'o' && screen === 'done') return openFirstDoneFile
     if (key === 'return' && screen === 'welcome') return startDemoDownload
     if (key === '^f') {
       if (screen === 'downloads') return detachRun
@@ -2788,6 +2816,8 @@ function AppContent({
             <Text color={deleteNotice ? theme.error : theme.warning}>
               {deleteNotice ? `✗ ${deleteNotice}` : `⌫ ${truncate(armedFile.name, 24)}`}
             </Text>
+          ) : openNotice ? (
+            <Text color={theme.error}>{`✗ ${openNotice}`}</Text>
           ) : repoNotice ? (
             <Text color={theme.error}>{`✗ ${repoNotice}`}</Text>
           ) : undefined

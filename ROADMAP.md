@@ -1342,6 +1342,13 @@ people where they are.
   from a real run: the probe argv carries the flag, and a binary without curl_cffi
   fails cleanly with the doctor line as the explanation.
 
+- **8.7 Open the finished file.** `o` on the files screen opens the highlighted file
+  with the system player; `o` on the done screen opens the newest download. I reuse
+  the platform opener `o` already had for URLs (termux-open with its am fallback on
+  Termux), and a failure to open surfaces as a transient footer notice instead of
+  silence. Status: done (2026-12-21); verified in tmux with a logging opener on both
+  screens.
+
 **Phase exit criteria:** each subphase is done or explicitly closed with evidence, and
 the maintainer closes the phase.
 
