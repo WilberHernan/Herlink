@@ -2,12 +2,13 @@
 // the system node, forwarding every argument untouched. All the real work
 // stays in the JavaScript this launches — winget needs a real .exe for a
 // portable package, and a .cmd shim is not one (its validator says so).
+// windows.h first: shellapi.h needs the macros it defines
+#include <windows.h>
 #include <process.h>
 #include <shellapi.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <windows.h>
 
 int main(void) {
     char exePath[MAX_PATH];
