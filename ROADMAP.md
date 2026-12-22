@@ -1330,7 +1330,12 @@ people where they are.
   the published zip; Microsoft's pipeline validates it there, and merging it is
   Microsoft's call, not ours. Later releases need one such PR each (or a
   `wingetcreate` run) — same loosened cadence as the excavator, on the other side
-  of the fence
+  of the fence. The first attempt also taught two schema facts the hard way: the
+  community repo no longer accepts singleton manifests, and `.cmd` is not a valid
+  portable file — winget needs a real .exe, so the zip now carries a tiny compiled
+  launcher (`tools/windows-launcher.c`, built in the release workflow and
+  compile-checked in CI) next to `herlink.cmd`, and the winget PR lands with the
+  first release that ships it; the 0.6.0 attempt was closed instead of staying red
 
 - **8.6 `--impersonate`.** yt-dlp can impersonate a browser's TLS fingerprint via
   curl_cffi — the defence sites with bot checks actually read, and the missing half of
