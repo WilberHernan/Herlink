@@ -300,11 +300,13 @@ test('a Termux npm-link prefix resolves through both symlinks to the checkout', 
     await fs.writeFile(path.join(checkout, 'dist', 'cli.js'), '// built cli\n')
     const pkgLink = path.join(dir, 'usr', 'lib', 'node_modules', 'herlink')
     await fs.mkdir(path.dirname(pkgLink), {recursive: true})
-    if (process.platform !== 'win32') await fs.symlink(checkout, pkgLink, 'dir')
+    // a junction on Windows needs no privilege and realpathSync resolves it
+    // the same way; elsewhere a plain directory symlink does the job
+    await fs.symlink(checkout, pkgLink, process.platform === 'win32' ? 'junction' : 'dir')
     const binDir = path.join(dir, 'usr', 'bin')
     await fs.mkdir(binDir, {recursive: true})
     const bin = path.join(binDir, 'herlink')
-    if (process.platform !== 'win32') await fs.symlink(path.join(pkgLink, 'dist', 'cli.js'), bin, 'file')
+    await fs.symlink(path.join(pkgLink, 'dist', 'cli.js'), bin, 'file')
     assert.equal(detectInstallMethod(dir, bin), 'git')
     assert.equal(detectInstallMethod(dir, path.join(pkgLink, 'dist', 'cli.js')), 'git')
     assert.equal(detectInstallMethod(dir, path.join(checkout, 'dist', 'cli.js')), 'git')
