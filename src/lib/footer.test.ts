@@ -6,6 +6,14 @@ const keys = (rows: Array<[string, string]>) => rows.map(([key]) => key)
 const labels = (rows: Array<[string, string]>) => rows.map(([, label]) => label)
 const labelOf = (rows: Array<[string, string]>, key: string) => rows.find(([k]) => k === key)?.[1]
 
+test('done announces opening only when the run produced files (8.7)', () => {
+  const withFiles = footerHints({screen: 'done', locale: 'es', fileCount: 3})
+  assert.equal(labelOf(withFiles, 'o'), 'abrir')
+  assert.equal(labelOf(footerHints({screen: 'done', locale: 'en', fileCount: 1}), 'o'), 'open')
+  assert.equal(labelOf(footerHints({screen: 'done', locale: 'es'}), 'o'), undefined)
+  assert.equal(labelOf(footerHints({screen: 'done', locale: 'es', fileCount: 0}), 'o'), undefined)
+})
+
 test('done announces scrolling only when files sit below the window (7.2)', () => {
   const overflowing = footerHints({screen: 'done', locale: 'es', rowCount: 40, listRows: 5})
   assert.equal(labelOf(overflowing, '↑↓'), 'mover')
@@ -131,6 +139,7 @@ test('the palette describes itself and nothing else', () => {
 test('files offers the one-file delete, and only when there is a file', () => {
   const withFiles = footerHints({screen: 'files', locale: 'es', listRows: 8, rowCount: 3})
   assert.equal(labelOf(withFiles, 'd'), 'borrar')
+  assert.equal(labelOf(withFiles, 'o'), 'abrir', 'the selected file can be opened with the system player')
   // it is a per-row action: Enter confirms, so ↵ is never advertised as a
   // generic "open" — the screen has nothing to open
   assert.equal(withFiles.some(([key]) => key === '↵'), false)
@@ -139,6 +148,7 @@ test('files offers the one-file delete, and only when there is a file', () => {
 
   const empty = footerHints({screen: 'files', locale: 'es', listRows: 8, rowCount: 0})
   assert.equal(keys(empty).includes('d'), false, 'nothing to delete, nothing to promise')
+  assert.equal(keys(empty).includes('o'), false, 'nothing to open, nothing to promise')
 })
 
 
