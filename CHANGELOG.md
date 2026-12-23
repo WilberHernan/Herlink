@@ -4,6 +4,29 @@ All notable changes to herlink are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.1] - 2026-12-23
+
+I fixed the updater on Termux and made finished downloads openable without leaving
+the app.
+
+### Added
+
+- `o` opens the highlighted file with your system player on the downloads screen;
+  on the done screen it opens the newest download, or the folder when a run
+  produced several files in one place.
+
+### Fixed
+
+- Installer detection now recognizes a Termux `git clone` + `npm link` install
+  through both of its symlinks, so `herlink update` offers the git steps instead
+  of reporting the method as not recognized.
+- The update screen no longer suggests `npm i -g herlink@...` while herlink is
+  not published on npm — that command only returned 404. Unrecognized installs
+  get manual instructions until an npm release exists.
+- The update check now runs at most once an hour instead of once a day, and a
+  failed check retries on the next open instead of being cached for a day, so a
+  release that drops this morning shows up today.
+
 ## [0.6.0] - 2026-12-21
 
 I spent this cycle on the long tail: runs that finish unattended, screens that stay
