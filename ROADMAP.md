@@ -1373,6 +1373,11 @@ people where they are.
   player, and a missing binary fails as a visible footer notice, checked
   synchronously before spawning.
 
+- **8.10 Doctor reports aria2c.** `herlink doctor` now answers whether the optional
+  external downloader is reachable, next to ffmpeg and the JS runtime — the three
+  things a "why is this not working" session actually asks about. Status: done
+  (2026-12-24).
+
 **Phase exit criteria:** each subphase is done or explicitly closed with evidence, and
 the maintainer closes the phase.
 
