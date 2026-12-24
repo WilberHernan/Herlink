@@ -640,6 +640,11 @@ test('parseImpersonateTargets reads the table the binary prints (8.6)', () => {
     '',
   ].join('\n')
   assert.deepEqual(parseImpersonateTargets(stdout), ['Chrome-133', 'Safari-18.4', 'Firefox-144'])
+  assert.deepEqual(
+    parseImpersonateTargets('[info] Available impersonate targets\nClient  OS  Source\n---\nTor  -  curl_cffi>=0.11 (unavailable)\n'),
+    [],
+    'rows marked unavailable are not targets a user can pick (8.11 sweep)',
+  )
   assert.deepEqual(parseImpersonateTargets('nope'), [])
   assert.deepEqual(parseImpersonateTargets(''), [])
 })
