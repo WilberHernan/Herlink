@@ -1330,7 +1330,10 @@ people where they are.
   the published zip; Microsoft's pipeline validates it there, and merging it is
   Microsoft's call, not ours. Later releases need one such PR each (or a
   `wingetcreate` run) — same loosened cadence as the excavator, on the other side
-  of the fence. The first attempt also taught two schema facts the hard way: the
+  of the fence. The reopened submission against the 0.6.1 zip (which carries the exe)
+  passed every pipeline stage — manifest, URLs, domain, policy, catalog, installer scan,
+  installation and metadata validation all green on 2026-12-23 — so the only thing left
+  is the maintainer's CLA signature and Microsoft's merge. The first attempt also taught two schema facts the hard way: the
   community repo no longer accepts singleton manifests, and `.cmd` is not a valid
   portable file — winget needs a real .exe, so the zip now carries a tiny compiled
   launcher (`tools/windows-launcher.c`, built in the release workflow and
