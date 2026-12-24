@@ -46,14 +46,13 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 **Current status (2026-12-24):** Phases 1–7 are closed with merged evidence on `main`
 (Phase 7 closed by maintainer decision on 2026-12-24). Phase 8 (Reach) is active:
 8.1 completions, 8.2 JS-runtime lending, 8.3 rate limit, 8.4 subscriptions, 8.6
-impersonation, 8.7–8.8 open file/folder, 8.9 custom player and 8.10 doctor aria2c are
-done; 8.5 steps 1–2 (portable zip in every release, Scoop bucket with excavator) are
-done and step 3 (winget) is open upstream awaiting the maintainer's CLA signature and
-Microsoft's merge. Releases: v0.6.1 (2026-12-23) is the latest, the first carrying the
-portable zip; `main` is ahead of it with the Termux updater fix (#78), open-file/folder
-(#79, #80), the launcher compile check (#81), the Scoop 0.6.1 hash (#83), the custom
-player (#84) and the doctor aria2c line (#85), so the next tag is a patch the maintainer
-cuts when ready. **5.5 App update check + `/update`** is closed: the background check
+impersonation, 8.7–8.8 open file/folder, 8.9 custom player, 8.10 doctor aria2c and
+8.11 concurrent fragments are done; 8.5 steps 1–2 (portable zip in every release,
+Scoop bucket with excavator) are done and step 3 (winget) is open upstream as PR
+#516219 — the maintainer signed the CLA on 2026-12-24, every pipeline stage passed
+for the 0.6.2 manifests, and the manifests now carry 0.6.3 while awaiting Microsoft's
+merge. Releases: v0.6.3 (2026-12-24) is the latest, carrying the portable zip with
+the compiled launcher, `--concurrent-fragments` and the doctor impersonation fix. **5.5 App update check + `/update`** is closed: the background check
 (PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the
 repository is public, so the check reads `releases/latest` without a token (see 5.5).
 
@@ -1338,7 +1337,7 @@ people where they are.
   release it stays at the current version and installs nothing, which is exactly the
   quiet state a bucket should sit in. A test pins the manifest version to `package.json`
   and the URL to the asset name the workflow publishes. Step 3 done as far as opening it goes (2026-12-24): the live winget PR is #516219
-  (0.6.2 multi-file manifests, herlink.exe portable alias) and every pipeline stage is
+  (0.6.3 multi-file manifests, herlink.exe portable alias) and every pipeline stage is
   green, including installation validation on a Microsoft agent; the maintainer signed the CLA on
   2026-12-24 and every stage is green, so only Microsoft's merge remains Two schema facts were learned the
   hard way en route: the community repo no longer accepts singleton manifests, and
