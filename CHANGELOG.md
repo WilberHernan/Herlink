@@ -4,6 +4,23 @@ All notable changes to herlink are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.3] - 2026-12-24
+
+I made fragment downloads parallel and made doctor tell the truth about
+impersonation.
+
+### Added
+
+- `--concurrent-fragments <n>` downloads HLS/DASH fragments in parallel
+  instead of strictly one at a time.
+
+### Fixed
+
+- `herlink doctor` no longer counts impersonation targets the binary itself
+  marks unavailable as available.
+- The Scoop manifest now walks in step with releases, so installs verify
+  against the published zip instead of failing on a stale hash.
+
 ## [0.6.2] - 2026-12-24
 
 I fixed the updater where it actually runs — Termux first — and made finished
