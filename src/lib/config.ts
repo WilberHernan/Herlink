@@ -35,6 +35,12 @@ export type HerlinkConfig = {
   /** 2.6: hold the run on cellular/tethered links. Absent means off. */
   wifiOnly?: boolean
   /**
+   * Command that opens a finished file when the user presses `o` (extra
+   * arguments ride along, the file path goes last). Absent means the
+   * system opener for the platform.
+   */
+  player?: string
+  /**
    * Interface theme chosen in the palette. Absent means 'warm', the matte
    * charcoal palette herlink ships with; --theme still wins for a single run.
    */
@@ -81,7 +87,7 @@ export function parseConfig(value: unknown, file: string): {config: HerlinkConfi
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return {error: t('config.notObject', {file})}
   }
-  const {filenameTemplate, cobalt, language, theme, wifiOnly, userAgent, seenVersion} =
+  const {filenameTemplate, cobalt, language, theme, wifiOnly, userAgent, seenVersion, player} =
     value as Record<string, unknown>
   if (filenameTemplate !== undefined && typeof filenameTemplate !== 'string') {
     return {error: t('config.filenameTemplateType', {file})}
@@ -94,6 +100,9 @@ export function parseConfig(value: unknown, file: string): {config: HerlinkConfi
   }
   if (wifiOnly !== undefined && typeof wifiOnly !== 'boolean') {
     return {error: t('config.wifiOnlyType', {file})}
+  }
+  if (player !== undefined && typeof player !== 'string') {
+    return {error: t('config.playerType', {file})}
   }
   if (language !== undefined && !isLocale(language)) {
     return {error: t('config.languageType', {file})}
@@ -124,6 +133,7 @@ export function parseConfig(value: unknown, file: string): {config: HerlinkConfi
       ...(language === undefined ? {} : {language: language as Locale}),
       ...(parsedTheme === undefined ? {} : {theme: parsedTheme}),
       ...(wifiOnly === undefined ? {} : {wifiOnly: wifiOnly as boolean}),
+      ...(player === undefined ? {} : {player: player as string}),
       ...(seenVersion === undefined ? {} : {seenVersion: seenVersion as string}),
       ...(parsedCobalt === undefined ? {} : {cobalt: parsedCobalt}),
     },

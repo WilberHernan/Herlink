@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {openFile, openFileCommands, openUrl, openUrlCommands} from './open-url.js'
+import {openFile, openFileCommands, openUrl, openUrlCommands, splitPlayerCommand} from './open-url.js'
 
 const URL_ = 'https://github.com/WilberHernan/Herlink'
 
@@ -66,6 +66,34 @@ test('openFile: stops at the first opener that does not error', () => {
   })
   assert.deepEqual(result, {ok: true})
   assert.deepEqual(tried, ['termux-open', 'am'])
+})
+
+test('splitPlayerCommand honours quotes so paths with spaces survive (8.9)', () => {
+  assert.deepEqual(splitPlayerCommand('mpv'), ['mpv'])
+  assert.deepEqual(splitPlayerCommand('mpv --fs --really-quiet'), ['mpv', '--fs', '--really-quiet'])
+  assert.deepEqual(splitPlayerCommand('"C:\\Program Files\\mpv\\mpv.exe" --fs'), [
+    'C:\\Program Files\\mpv\\mpv.exe',
+    '--fs',
+  ])
+  assert.deepEqual(splitPlayerCommand("mpv '--no-cache'"), ['mpv', '--no-cache'])
+  assert.deepEqual(splitPlayerCommand('   '), [])
+})
+
+test('openFile with a configured player spawns it detached with the file last (8.9)', () => {
+  const seen: Array<[string, string[]]> = []
+  const spawnDetached = ((command: string, args: string[]) => {
+    seen.push([command, args])
+    return {unref: () => {}} as never
+  }) as never
+  const result = openFile('/tmp/v.mp4', {player: 'node --flag=value', spawnDetached})
+  assert.deepEqual(result, {ok: true})
+  assert.deepEqual(seen, [['node', ['--flag=value', '/tmp/v.mp4']]])
+})
+
+test('openFile with a missing player binary says so instead of spawning blind (8.9)', () => {
+  const result = openFile('/tmp/v.mp4', {player: 'herlink-no-such-player-xyz --fs'})
+  assert.equal(result.ok, false)
+  assert.match(result.ok === false ? result.reason : '', /herlink-no-such-player-xyz/)
 })
 
 test('openUrl: reports the last error instead of pretending it opened', () => {

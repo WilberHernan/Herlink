@@ -32,6 +32,7 @@ the keys Herlink actually reads.
 | `language` | `es` or `en` | `es` | Interface voice. `/idioma` writes this key. |
 | `theme` | `warm`, `light` or `dark` | `warm` | Palette. `/tema` writes this key; `auto` is accepted as an alias for `warm`. |
 | `wifiOnly` | boolean | `false` | Holds a run on cellular or tethered connections. |
+| `player` | string | unset (system opener) | Command that opens a finished file when you press `o`; extra arguments ride along, the file goes last. |
 | `cobalt` | object | unset | Facebook fallback extractor. `instance` defaults to `https://api.cobalt.tools/`; `token` enables the fallback. |
 
 ### `filenameTemplate`
@@ -63,6 +64,16 @@ is Wi-Fi; `eth` and `en` are Ethernet. With `wifiOnly: true`, cellular and tethe
 Wi-Fi, Ethernet and unknown interfaces pass. Separately, one bounded TCP connect to
 `youtube.com:443` decides whether the machine is online; an offline result holds every run,
 whatever the transport. Unknown interfaces are intentionally allowed.
+
+### `player`
+
+A command line, split with simple quote awareness: `mpv`, `mpv --fs`, or a quoted path
+like `"C:\Program Files\mpv\mpv.exe"`. Pressing `o` on a finished file spawns it
+detached with the file appended, so the TUI keeps running. Unset means the system
+opener (termux-open's Android intent on Termux, xdg-open/open/start elsewhere), which
+is usually what you want there — a custom player earns its place mainly on desktop
+Termux setups with mpv installed (`pkg install mpv`). A player that is not on PATH
+fails loudly in the footer instead of silently doing nothing.
 
 ### `cobalt`
 

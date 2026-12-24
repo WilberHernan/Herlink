@@ -856,6 +856,7 @@ type AppProps = {
   aria2c?: boolean
   limitRate?: string
   impersonate?: string
+  player?: string
   filenameTemplate?: string
   /** 3.4: cut specs and the opt-in precise cut, per download. */
   sections?: string[]
@@ -1021,6 +1022,7 @@ function AppContent({
   aria2c,
   limitRate,
   impersonate,
+  player,
   filenameTemplate,
   sections,
   preciseCut,
@@ -1063,6 +1065,7 @@ function AppContent({
   aria2c?: boolean
   limitRate?: string
   impersonate?: string
+  player?: string
   filenameTemplate?: string
   /** 3.4: cut specs and the opt-in precise cut, per download. */
   sections?: string[]
@@ -2571,7 +2574,7 @@ function AppContent({
   // found by their text in the rendered frame (see lib/click-map.ts), so
   // there is no layout math to keep in sync.
   const openChosenFile = (filePath: string) => {
-    const result = openFile(filePath, {termux: isTermux()})
+    const result = openFile(filePath, {termux: isTermux(), player})
     if (!result.ok) setOpenNotice(t('files.openFailed', undefined, language))
   }
   const openSelectedFile = () => {

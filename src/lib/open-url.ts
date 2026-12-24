@@ -1,4 +1,6 @@
-import {spawnSync} from 'node:child_process'
+import {spawn, spawnSync, type ChildProcess} from 'node:child_process'
+import {accessSync, constants, existsSync} from 'node:fs'
+import path from 'node:path'
 
 /**
  * Opening a URL without pretending it worked.
@@ -76,11 +78,94 @@ export function openUrl(
   )
 }
 
+/** Split a configured player command into argv, honoring simple quoting. */
+export function splitPlayerCommand(player: string): string[] {
+  const parts: string[] = []
+  let current = ''
+  let quote: string | undefined
+  let escaped = false
+  let started = false
+  const chars = [...player]
+  for (let index = 0; index < chars.length; index++) {
+    const ch = chars[index]!
+    if (escaped) {
+      current += ch
+      escaped = false
+      started = true
+      continue
+    }
+    if (ch === '\\' && quote === '"') {
+      // inside double quotes a backslash only escapes ", \, $ and ` (shell
+      // rules); before anything else it stays literal, so Windows paths
+      // like "C:\Program Files\mpv" survive intact
+      const next = chars[index + 1]
+      if (next === '"' || next === '\\' || next === '$' || next === '`') {
+        escaped = true
+      } else {
+        current += ch
+        started = true
+      }
+      continue
+    }
+    if (quote !== undefined) {
+      if (ch === quote) quote = undefined
+      else current += ch
+      started = true
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch
+      started = true
+      continue
+    }
+    if (ch === ' ' || ch === '\t') {
+      if (started) {
+        parts.push(current)
+        current = ''
+        started = false
+      }
+      continue
+    }
+    current += ch
+    started = true
+  }
+  if (started) parts.push(current)
+  return parts
+}
+
+function executableExistsSync(command: string): boolean {
+  const candidates = [command]
+  if (process.platform === 'win32' && !/\.(exe|cmd|bat)$/i.test(command)) {
+    candidates.push(`${command}.exe`, `${command}.cmd`)
+  }
+  for (const candidate of candidates) {
+    if (candidate.includes('/') || candidate.includes('\\')) {
+      try {
+        accessSync(candidate, constants.X_OK)
+        return true
+      } catch {
+        continue
+      }
+    }
+    for (const dir of (process.env.PATH ?? '').split(path.delimiter)) {
+      if (dir && existsSync(path.join(dir, candidate))) return true
+    }
+  }
+  return false
+}
+
 /** Open a downloaded file with the system player/viewer. Same honesty as openUrl. */
 export function openFile(
   filePath: string,
-  options: {platform?: NodeJS.Platform; termux?: boolean; run?: typeof spawnSync} = {},
+  options: {
+    platform?: NodeJS.Platform
+    termux?: boolean
+    run?: typeof spawnSync
+    player?: string
+    spawnDetached?: typeof spawn
+  } = {},
 ): OpenResult {
+  if (options.player) return openWithPlayer(filePath, options.player, options.spawnDetached ?? spawn)
   return tryOpen(
     openFileCommands(filePath, {
       platform: options.platform ?? process.platform,
@@ -88,4 +173,31 @@ export function openFile(
     }),
     options.run ?? spawnSync,
   )
+}
+
+/**
+ * I spawn the configured player detached: a real video player owns the
+ * screen for longer than this TUI should freeze for, so I only confirm
+ * the binary exists (synchronously, so the failure notice still works)
+ * and then let go.
+ */
+function openWithPlayer(
+  filePath: string,
+  player: string,
+  spawnDetached: typeof spawn,
+): OpenResult {
+  const [command, ...preArgs] = splitPlayerCommand(player)
+  if (command === undefined) return {ok: false, reason: 'no player command'}
+  if (!executableExistsSync(command)) return {ok: false, reason: `player not found: ${command}`}
+  try {
+    const child: ChildProcess = spawnDetached(command, [...preArgs, filePath], {
+      stdio: 'ignore',
+      detached: true,
+      windowsHide: false,
+    })
+    child.unref()
+    return {ok: true}
+  } catch (error) {
+    return {ok: false, reason: error instanceof Error ? error.message : String(error)}
+  }
 }

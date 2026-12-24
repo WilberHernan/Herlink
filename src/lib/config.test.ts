@@ -84,6 +84,18 @@ test('loadConfig: a non-string userAgent is a typed error, not a crash', async (
   })
 })
 
+test('loadConfig: player survives a save and a non-string player is a typed error (8.9)', async () => {
+  await withTempHome(async () => {
+    await saveConfig({player: 'mpv --fs'})
+    assert.deepEqual(await loadConfig(), {config: {player: 'mpv --fs'}})
+    fs.mkdirSync(path.dirname(configFilePath()), {recursive: true})
+    fs.writeFileSync(configFilePath(), JSON.stringify({player: 42}), 'utf8')
+    const loaded = await loadConfig()
+    assert.ok('error' in loaded)
+    assert.match(loaded.error, /"player"/)
+  })
+})
+
 test('loadConfig: a language other than es/en is a typed error, not a crash', async () => {
   await withTempHome(async () => {
     fs.mkdirSync(path.dirname(configFilePath()), {recursive: true})
