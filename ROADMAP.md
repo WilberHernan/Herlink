@@ -1337,20 +1337,16 @@ people where they are.
   the manifest itself once a tagged release carries the zip — until the first such
   release it stays at the current version and installs nothing, which is exactly the
   quiet state a bucket should sit in. A test pins the manifest version to `package.json`
-  and the URL to the asset name the workflow publishes. Step 3 done as far as opening it goes (2026-12-21): the first winget PR is open
-  against microsoft/winget-pkgs (#513456) with a 1.28 singleton manifest pointing at
-  the published zip; Microsoft's pipeline validates it there, and merging it is
-  Microsoft's call, not ours. Later releases need one such PR each (or a
-  `wingetcreate` run) — same loosened cadence as the excavator, on the other side
-  of the fence. The reopened submission against the 0.6.1 zip (which carries the exe)
-  passed every pipeline stage — manifest, URLs, domain, policy, catalog, installer scan,
-  installation and metadata validation all green on 2026-12-23 — so the only thing left
-  is the maintainer's CLA signature and Microsoft's merge. The first attempt also taught two schema facts the hard way: the
-  community repo no longer accepts singleton manifests, and `.cmd` is not a valid
-  portable file — winget needs a real .exe, so the zip now carries a tiny compiled
-  launcher (`tools/windows-launcher.c`, built in the release workflow and
-  compile-checked in CI) next to `herlink.cmd`, and the winget PR lands with the
-  first release that ships it; the 0.6.0 attempt was closed instead of staying red
+  and the URL to the asset name the workflow publishes. Step 3 done as far as opening it goes (2026-12-24): the live winget PR is #516219
+  (0.6.2 multi-file manifests, herlink.exe portable alias) and every pipeline stage is
+  green, including installation validation on a Microsoft agent; what remains is the
+  maintainer's CLA signature and Microsoft's merge. Two schema facts were learned the
+  hard way en route: the community repo no longer accepts singleton manifests, and
+  `.cmd` is not a valid portable file — winget needs a real .exe, so the zip carries a
+  tiny compiled launcher (`tools/windows-launcher.c`, built in the release workflow and
+  compile-checked in CI) next to `herlink.cmd`. Later releases need one such PR each
+  (or a `wingetcreate` run) — same loosened cadence as the excavator, on the other side
+  of the fence
 
 - **8.6 `--impersonate`.** yt-dlp can impersonate a browser's TLS fingerprint via
   curl_cffi — the defence sites with bot checks actually read, and the missing half of
