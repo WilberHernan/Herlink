@@ -1339,8 +1339,8 @@ people where they are.
   quiet state a bucket should sit in. A test pins the manifest version to `package.json`
   and the URL to the asset name the workflow publishes. Step 3 done as far as opening it goes (2026-12-24): the live winget PR is #516219
   (0.6.2 multi-file manifests, herlink.exe portable alias) and every pipeline stage is
-  green, including installation validation on a Microsoft agent; what remains is the
-  maintainer's CLA signature and Microsoft's merge. Two schema facts were learned the
+  green, including installation validation on a Microsoft agent; the maintainer signed the CLA on
+  2026-12-24 and every stage is green, so only Microsoft's merge remains Two schema facts were learned the
   hard way en route: the community repo no longer accepts singleton manifests, and
   `.cmd` is not a valid portable file — winget needs a real .exe, so the zip carries a
   tiny compiled launcher (`tools/windows-launcher.c`, built in the release workflow and
