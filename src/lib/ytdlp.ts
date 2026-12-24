@@ -267,6 +267,9 @@ export function parseImpersonateTargets(stdout: string): string[] {
   if (separator === -1) return []
   const targets: string[] = []
   for (const line of lines.slice(separator + 1)) {
+    // a binary without curl_cffi still prints rows, marked unavailable —
+    // counting those would report targets that cannot be used
+    if (line.includes('(unavailable)')) continue
     const first = line.trim().split(/\s+/)[0]
     if (first) targets.push(first)
   }
