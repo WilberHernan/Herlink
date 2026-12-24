@@ -4,7 +4,7 @@
     "homepage": "https://github.com/WilberHernan/Herlink",
     "license": "MIT",
     "url": "https://github.com/WilberHernan/Herlink/releases/download/v0.6.2/herlink-0.6.2-windows-x64.zip",
-    "hash": "",
+    "hash": "f6898bcf719b3f77c9d6825fb17c8a405e3a4b11a6578f0b087a8b2bca4d1ee2",
     "extract_dir": "herlink",
     "bin": "herlink.cmd",
     "checkver": "github",
