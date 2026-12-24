@@ -49,6 +49,7 @@ test('collectDoctorReport includes versions/paths and redacted recent errors', a
   assert.match(text, /Runtime JS:/)
   assert.match(text, /Impersonación:/)
   assert.match(text, /Reproductor:/)
+  assert.match(text, /aria2c:/)
   assert.match(text, /https:\/\/<host>\/\.\.\./)
   assert.doesNotMatch(text, /example\.com/)
   assert.doesNotMatch(text, /token=abc/)

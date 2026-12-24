@@ -8,7 +8,7 @@ import {logFilePath, readRecentErrors} from './log.js'
 import {queueFilePath} from './queue-store.js'
 import {subscriptionsFilePath} from './subscriptions.js'
 import {isTermux} from './termux.js'
-import {findFfmpeg, listImpersonateTargets, resolveJsRuntime} from './ytdlp.js'
+import {findAria2c, findFfmpeg, listImpersonateTargets, resolveJsRuntime} from './ytdlp.js'
 import {t, type Locale} from './i18n.js'
 
 export type DoctorReport = {lines: string[]}
@@ -89,7 +89,9 @@ export async function collectDoctorReport(locale: Locale, version: string): Prom
         : t('doctor.impersonateNone')
     }`,
   )
-  lines.push(`${t('doctor.player')}: ${configuredPlayer ?? t('doctor.playerDefault')}`)
+  lines.push(`${t('doctor.player')}: ${configuredPlayer?.trim() ? configuredPlayer : t('doctor.playerDefault')}`)
+  const aria2c = await findAria2c()
+  lines.push(`${t('doctor.aria2c')}: ${yesNo(aria2c.available)}`)
 
   lines.push(`${t('doctor.config')}: ${configPath}`)
   lines.push(`${t('doctor.queue')}: ${queuePath}`)
