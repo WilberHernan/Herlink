@@ -40,10 +40,22 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 | **4** | **Product** | Docs, layout matrix, backup, first run | **closed** (4.1–4.5 closed by maintainer decisions) |
 | 5 | Hardening | Diagnostics, security review, cross-platform, performance | **closed** (5.1–5.5 closed by maintainer decisions) |
 | **6** | **Confidence** | Verify the suite on Windows, document Termux, finish metadata editing | **closed** (2026-12-17) |
-| **7** | **Frontier** | Modern toolchain, scrollable lists, headless retry, aria2c progress answer | **ready to close** (7.1–7.5 done; awaiting the maintainer) |
+| **7** | **Frontier** | Modern toolchain, scrollable lists, headless retry, aria2c progress answer | **closed** (2026-12-24) |
 | **8** | **Reach** | Shell completions, JS runtime awareness, rate limit, subscriptions, packaging | **active** (8.1) |
 
-**Current status (2026-12-17):** Phases 1–6 are closed with merged evidence on `main`. Phase 6 (Confidence) closed by maintainer decision on 2026-12-17: 6.1 Windows CI suite (PR #53), 6.2 Termux verification checklist in `docs/termux-checklist.md` (accepted at closure), and 6.3 title/author metadata editing (PR #55). Phase 7 (Frontier) is proposed below and waits for the maintainer's authorization. v0.5.1 is the latest release (GitHub Release `v0.5.1`, 2026-12-16, source of truth = GitHub releases/tags): the first release that fixes install-method detection for the documented `git clone` + `npm link` install and the Windows update path; v0.5.0 was the first release carrying the in-app update check. **5.5 App update check + `/update`** is closed: the background check (PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the repository is public, so the check reads `releases/latest` without a token (see 5.5).
+**Current status (2026-12-24):** Phases 1–7 are closed with merged evidence on `main`
+(Phase 7 closed by maintainer decision on 2026-12-24). Phase 8 (Reach) is active:
+8.1 completions, 8.2 JS-runtime lending, 8.3 rate limit, 8.4 subscriptions, 8.6
+impersonation, 8.7–8.8 open file/folder, 8.9 custom player and 8.10 doctor aria2c are
+done; 8.5 steps 1–2 (portable zip in every release, Scoop bucket with excavator) are
+done and step 3 (winget) is open upstream awaiting the maintainer's CLA signature and
+Microsoft's merge. Releases: v0.6.1 (2026-12-23) is the latest, the first carrying the
+portable zip; `main` is ahead of it with the Termux updater fix (#78), open-file/folder
+(#79, #80), the launcher compile check (#81), the Scoop 0.6.1 hash (#83), the custom
+player (#84) and the doctor aria2c line (#85), so the next tag is a patch the maintainer
+cuts when ready. **5.5 App update check + `/update`** is closed: the background check
+(PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the
+repository is public, so the check reads `releases/latest` without a token (see 5.5).
 
 The order is deliberate. Phase 1 makes every later phase cheaper: a red test blocks the
 branch, a hardcoded string cannot ship, and a killed process no longer loses the queue. It
@@ -1077,7 +1089,7 @@ failure, CI green on Node 22/24/26 Ubuntu+Windows).
 
 ## Phase 7 — Frontier (proposed)
 
-**Status:** ready to close (2026-12-21; 7.1–7.5 done — closing is the maintainer's call).
+**Status:** closed (2026-12-24 by maintainer decision; 7.1 toolchain, 7.2 scrollable lists, 7.3 headless retry, 7.4 aria2c progress, 7.5 interface polish audit — all done with merged evidence).
 
 **Objective:** keep the foundation current as the ecosystem moves, turn the stated
 limitations into either a solved behaviour or a closed decision, and give the whole
@@ -1403,5 +1415,6 @@ the maintainer closes the phase.
 | 2026-12-16 | On Windows print the git update steps one per line and run `--apply` tokens through `cmd.exe` | PowerShell 5.1 has no `&&`, and Node refuses to spawn npm's `.cmd` shim without a shell; whitelisting the fixed tokens keeps shell syntax out |
 | 2026-12-16 | Phase 6 runs the suite on Windows and skips only POSIX-only harnesses | "Works everywhere" needs the same tests on Windows; a shell-script fake or a POSIX permission bit is a harness limit, not a product exemption |
 | 2026-12-17 | Title/author editing uses leading-space literal `--parse-metadata` with `%` and `:` escaping, setting `title` + `meta_title` and `meta_artist` | yt-dlp treats any non-field FROM side as an output template; escaping `%` prevents template expansion and `:` prevents splitting, while meta_* guarantees the embedded tag wins over source fields without changing the filename for author |
+| 2026-12-24 | Phase 7 closed by maintainer decision; Phase 8 continues with only the winget merge outstanding | 7.1–7.5 all shipped with evidence (toolchain #61, scrollable lists #62, headless retry #63, aria2c progress #64, polish audit #66 plus the audio-fallback crash fix #65 found during it); the winget submission passed every pipeline stage and now waits on the maintainer's CLA signature and Microsoft's merge, neither of which blocks closing Phase 7 |
 | 2026-12-21 | Phase 7 ready to close (7.1–7.5 done); Phase 8 opened with shell completions first | The maintainer told me to continue with the researched candidates rather than stop at a ready-to-close report; completions is the cheapest candidate that touches every shell user, and its inventory can be drift-guarded against the parser itself |
 | 2026-12-17 | Phase 6 closed; Phase 7 proposed with toolchain upgrades, scrollable lists, headless retry and an aria2c decision | Ink 8 directly supplies scrollable views for the `+N more` limitation and TypeScript 7 speeds the gate; the headless retry and aria2c questions are the remaining stated limitations worth closing before claiming a complete product |
