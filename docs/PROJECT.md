@@ -329,11 +329,13 @@ and settings search are on `main`.
 | 5.4 Performance budget | done | Measurable startup, memory and hot-path budgets enforced in CI |
 | 5.5 App update check | done | Background release check, `/update` screen, release indicator, `herlink update` |
 
-Phases 1–6 are closed. Phase 6 (Confidence) closed on 2026-12-17: 6.1 runs the full test
+Phases 1–7 are closed. Phase 6 (Confidence) closed on 2026-12-17: 6.1 runs the full test
 suite on Windows CI (PR #53, green on Node 22/24/26 with 54 documented POSIX-only harness
 skips); 6.2 is the Termux verification checklist (`docs/termux-checklist.md`); 6.3 adds
-title/author metadata editing via `--title`/`--author` (PR #55). Phase 7 (Frontier) is
-proposed in `ROADMAP.md` and waits for the maintainer's authorization.
+title/author metadata editing via `--title`/`--author` (PR #55). Phase 7 (Frontier) closed on 2026-12-24 (toolchain, scrollable lists, headless retry, aria2c progress, polish audit). Phase 8 (Reach) is active in `ROADMAP.md`: completions, JS-runtime lending, rate
+limit, subscriptions, impersonation, open-file/folder, custom player and doctor
+aria2c are done; the winget submission waits on the maintainer's CLA signature and
+Microsoft's merge.
 
 ---
 
@@ -341,7 +343,7 @@ proposed in `ROADMAP.md` and waits for the maintainer's authorization.
 
 - Windows is supported (best-effort) and covered by CI on Windows/Linux Node 22/24/26; Linux and Termux remain the most battle-tested targets.
 - `--aria2c` progress comes from aria2c's own readout (about once a second), coarser than the native template bar.
-- `herlink retry` is interactive; there is no headless retry yet.
+- `herlink retry` opens the picker; `herlink retry --all` is the headless shape for cron and scripts.
 - Very large filename lists show one window at a time on the done screen (↑↓, page keys and the mouse wheel move it); the error lines above them are not windowed.
 - The reference study is GPL-3.0-or-later; Herlink is MIT. Never copy code, assets, copy text or
   resources from it. See `docs/ideas.md`.
