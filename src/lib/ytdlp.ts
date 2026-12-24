@@ -1438,6 +1438,8 @@ export type DownloadArgs = {
   jsRuntime?: string
   /** --rate-limit value in yt-dlp's grammar; a --rate-limit in extraArgs wins (it lands later). */
   limitRate?: string
+  /** --concurrent-fragments (8.11): parallel HLS/DASH fragment downloads. */
+  concurrentFragments?: number
   /** --impersonate value; '' impersonates any available target (see --impersonate docs). */
   impersonate?: string
   /** shim dir that line-buffers aria2c (see prepareAria2cShim); prepended to PATH. */
@@ -1490,6 +1492,9 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
       ? ['--js-runtimes', opts.jsRuntime]
       : []),
     ...(opts.limitRate ? ['--rate-limit', opts.limitRate] : []),
+    ...(opts.concurrentFragments !== undefined
+      ? ['--concurrent-fragments', String(opts.concurrentFragments)]
+      : []),
     ...(opts.impersonate !== undefined ? ['--impersonate', opts.impersonate] : []),
     ...(opts.aria2c?.available && !wantsSections ? ['--downloader', 'aria2c'] : []),
     // subs block (REQ-014, REQ-031)

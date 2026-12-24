@@ -62,6 +62,8 @@ export type CliArgs = {
   retrySleep: string
   /** --rate-limit (8.3): yt-dlp's value grammar, passed through untouched. */
   limitRate?: string
+  /** --concurrent-fragments (8.11): parallel fragment downloads for HLS/DASH. */
+  concurrentFragments?: number
   /** --impersonate (8.6): browser client to impersonate; '' means any target. */
   impersonate?: string
   socketTimeout: number
@@ -378,6 +380,18 @@ export async function parseArgs(args: string[], opts: {search?: boolean} = {}): 
       const parsed = parseRateLimit(value)
       if ('error' in parsed) return {...result, error: parsed.error}
       result.limitRate = parsed.value
+    } else if (arg === '--concurrent-fragments') {
+      const value = args[++index]
+      const parsed = parsePositiveInt(value, '--concurrent-fragments')
+      if (typeof parsed === 'string') return {...result, error: parsed}
+      if (parsed === 0) return {...result, error: t('args.concurrentFragmentsZero')}
+      result.concurrentFragments = parsed
+    } else if (arg.startsWith('--concurrent-fragments=')) {
+      const value = arg.slice('--concurrent-fragments='.length)
+      const parsed = parsePositiveInt(value, '--concurrent-fragments')
+      if (typeof parsed === 'string') return {...result, error: parsed}
+      if (parsed === 0) return {...result, error: t('args.concurrentFragmentsZero')}
+      result.concurrentFragments = parsed
     } else if (arg === '--impersonate') {
       // bare means any target; a value follows only when the next word is
       // neither a flag nor the URL the user came to download

@@ -854,6 +854,7 @@ test('runScriptable threads aria2c, embed switches, template and jsRuntime into 
         filenameTemplate: '%(title)s',
         jsRuntime: 'node:/x/node',
         limitRate: '50K',
+        concurrentFragments: 4,
         impersonate: 'chrome',
       },
       {
@@ -873,6 +874,7 @@ test('runScriptable threads aria2c, embed switches, template and jsRuntime into 
     assert.equal(seen.filenameTemplate, '%(title)s')
     assert.equal(seen.jsRuntime, 'node:/x/node')
     assert.equal(seen.limitRate, '50K')
+    assert.equal(seen.concurrentFragments, 4)
     assert.equal(seen.impersonate, 'chrome')
   } finally {
     log.mock.restore()
@@ -1115,6 +1117,7 @@ type PqOverrides = Partial<{
   sponsorblockMark: ParallelQueueOptions['sponsorblockMark']
   jsRuntime: ParallelQueueOptions['jsRuntime']
   limitRate: ParallelQueueOptions['limitRate']
+  concurrentFragments: ParallelQueueOptions['concurrentFragments']
   impersonate: ParallelQueueOptions['impersonate']
   onNetworkHold: ParallelQueueOptions['onNetworkHold']
   held: boolean
@@ -1156,6 +1159,7 @@ test('parallelQueue threads aria2c, embed switches, sponsorblock mark and jsRunt
       sponsorblockMark: 'sponsor',
       jsRuntime: 'node:/x/node',
       limitRate: '50K',
+      concurrentFragments: 4,
       impersonate: 'chrome',
     },
   )
@@ -1168,6 +1172,7 @@ test('parallelQueue threads aria2c, embed switches, sponsorblock mark and jsRunt
   assert.equal(seen.sponsorblockMark, 'sponsor')
   assert.equal(seen.jsRuntime, 'node:/x/node')
   assert.equal(seen.limitRate, '50K')
+  assert.equal(seen.concurrentFragments, 4)
   assert.equal(seen.impersonate, 'chrome')
 })
 

@@ -644,6 +644,18 @@ test('parseImpersonateTargets reads the table the binary prints (8.6)', () => {
   assert.deepEqual(parseImpersonateTargets(''), [])
 })
 
+test('buildDownloadArgs passes --concurrent-fragments when set (8.11)', () => {
+  const base = {
+    url: 'https://example.com/v',
+    choice,
+    outDir: '/tmp/Downloads',
+    ffmpeg: {available: false},
+  }
+  const parallel = buildDownloadArgs({...base, concurrentFragments: 4})
+  assert.equal(parallel[parallel.indexOf('--concurrent-fragments') + 1], '4')
+  assert.equal(buildDownloadArgs(base).includes('--concurrent-fragments'), false, 'yt-dlp default (1) when unset')
+})
+
 test('buildDownloadArgs passes --rate-limit untouched (8.3)', () => {
   const base = {
     url: 'https://example.com/v',

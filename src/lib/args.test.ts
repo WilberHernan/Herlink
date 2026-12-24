@@ -679,6 +679,14 @@ test('--impersonate bare means any target, a word means that client (8.6)', asyn
   assert.match((await parseArgs(['--impersonate', 'not a client', 'https://example.com/v'])).error ?? '', /not a client|inválido|invalid/)
 })
 
+test('--concurrent-fragments parses a thread count and refuses zero (8.11)', async () => {
+  assert.equal((await parseArgs(['--concurrent-fragments', '4', 'https://example.com/v'])).concurrentFragments, 4)
+  assert.equal((await parseArgs(['--concurrent-fragments=8', 'https://example.com/v'])).concurrentFragments, 8)
+  assert.equal((await parseArgs(['https://example.com/v'])).concurrentFragments, undefined)
+  assert.match((await parseArgs(['--concurrent-fragments', '0', 'https://example.com/v'])).error ?? '', /1 o más|1 or more/)
+  assert.match((await parseArgs(['--concurrent-fragments'])).error ?? '', /valor|value|necesita|needs/)
+})
+
 test('--rate-limit parses plain and suffixed speeds, and rejects junk (8.3)', async () => {
   assert.equal((await parseArgs(['--rate-limit', '50K', 'https://example.com/v'])).limitRate, '50K')
   assert.equal((await parseArgs(['--rate-limit=2M', 'https://example.com/v'])).limitRate, '2M')
