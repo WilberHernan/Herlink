@@ -4,6 +4,33 @@ All notable changes to herlink are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.2] - 2026-12-24
+
+I fixed the updater where it actually runs — Termux first — and made finished
+downloads openable without leaving the terminal.
+
+### Added
+
+- `o` opens the highlighted file with your system player on the downloads screen;
+  on the done screen it opens the newest download, or the folder when a run
+  produced several files in one place. Set `player` in the config (for example
+  `mpv --fs`) to open with your own command instead.
+
+### Fixed
+
+- Installer detection now recognizes a Termux `git clone` + `npm link` install
+  through both of its symlinks, so `herlink update` offers the git steps instead
+  of reporting the method as not recognized.
+- The update screen no longer suggests `npm i -g herlink@...` while herlink is
+  not published on npm; unrecognized installs get manual instructions.
+- The update check now runs at most once an hour instead of once a day, and a
+  failed check retries on the next open instead of being cached for a day, so a
+  release that drops this morning shows up today.
+- `herlink doctor` now also reports whether aria2c, the optional external
+  downloader, is reachable.
+- Scoop installs verify against the published zip again; the manifest carried
+  the previous release's hash after the version bump.
+
 ## [0.6.1] - 2026-12-23
 
 I fixed the updater on Termux and made finished downloads openable without leaving
