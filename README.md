@@ -577,6 +577,7 @@ run through `cmd.exe`. It never runs an unrecognised install. Restart herlink af
 | --- | --- |
 | `--aria2c` / `--no-aria2c` | Use aria2c for the transfer |
 | `--rate-limit <speed>` | Cap the download speed (bytes/s, or `50K`, `2M`) |
+| `--concurrent-fragments <n>` | Fragments downloaded in parallel (HLS/DASH) |
 | `--impersonate <client>` | Impersonate a browser (`chrome`, `safari`, …; alone = any) |
 
 Passing `--downloader aria2c` is all herlink does. yt-dlp's own `Aria2cFD` already builds a

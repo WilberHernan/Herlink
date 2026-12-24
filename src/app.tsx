@@ -855,6 +855,7 @@ type AppProps = {
   embedSubs?: boolean
   aria2c?: boolean
   limitRate?: string
+  concurrentFragments?: number
   impersonate?: string
   player?: string
   filenameTemplate?: string
@@ -1021,6 +1022,7 @@ function AppContent({
   embedSubs,
   aria2c,
   limitRate,
+  concurrentFragments,
   impersonate,
   player,
   filenameTemplate,
@@ -1064,6 +1066,7 @@ function AppContent({
   embedSubs?: boolean
   aria2c?: boolean
   limitRate?: string
+  concurrentFragments?: number
   impersonate?: string
   player?: string
   filenameTemplate?: string
@@ -1500,6 +1503,7 @@ function AppContent({
           aria2cShimDir: init.aria2cShimDir,
           jsRuntime: init.jsRuntime,
           limitRate,
+          concurrentFragments,
           impersonate,
           resume,
           access,

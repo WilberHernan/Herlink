@@ -1390,6 +1390,10 @@ people where they are.
   things a "why is this not working" session actually asks about. Status: done
   (2026-12-24).
 
+- **8.11 `--concurrent-fragments`.** Parallel fragment downloads for HLS/DASH sources
+  (yt-dlp's `-N`, default 1) as a first-class flag, validated like the other numeric
+  flags and threaded through both drivers. Status: done (2026-12-24).
+
 **Phase exit criteria:** each subphase is done or explicitly closed with evidence, and
 the maintainer closes the phase.
 

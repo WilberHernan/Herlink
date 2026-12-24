@@ -129,6 +129,7 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
           aria2cShimDir,
           jsRuntime,
           limitRate: args.limitRate,
+          concurrentFragments: args.concurrentFragments,
           impersonate: args.impersonate,
           sections: args.sections,
           preciseCut: args.preciseCut,
@@ -182,6 +183,7 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
         aria2cShimDir,
         jsRuntime,
         limitRate: args.limitRate,
+        concurrentFragments: args.concurrentFragments,
         impersonate: args.impersonate,
         sections: args.sections,
         preciseCut: args.preciseCut,
@@ -287,6 +289,7 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
       filenameTemplate={args.filenameTemplate}
       aria2c={args.aria2c}
       limitRate={args.limitRate}
+      concurrentFragments={args.concurrentFragments}
       impersonate={args.impersonate}
       player={configuredPlayer}
       appVersion={appVersion}
@@ -349,6 +352,7 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
             filenameTemplate={args.filenameTemplate}
             aria2c={args.aria2c}
       limitRate={args.limitRate}
+      concurrentFragments={args.concurrentFragments}
       impersonate={args.impersonate}
       player={configuredPlayer}
             appVersion={appVersion}

@@ -18,6 +18,7 @@ const LONG_FLAGS = [
   '--author',
   '--best',
   '--break-on-existing',
+  '--concurrent-fragments',
   '--continue',
   '--cookies',
   '--cookies-from-browser',
@@ -65,6 +66,7 @@ const LONG_FLAGS = [
 const VALUE_FLAGS = new Set([
   '--arg',
   '--author',
+  '--concurrent-fragments',
   '--cookies',
   '--cookies-from-browser',
   '--download-sections',
