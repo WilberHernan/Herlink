@@ -308,6 +308,7 @@ const es = {
   'config.languageType': '{file}: "language" debe ser "es" o "en"',
   'config.themeType': '{file}: "theme" debe ser "warm", "light" o "dark"',
   'config.wifiOnlyType': '{file}: "wifiOnly" debe ser true o false',
+  'config.playerType': '{file}: "player" debe ser texto',
 
   // ── yt-dlp / download layer ───────────────────────────────────────────────
   'args.templatesInvalidJson': '{file} no es JSON válido ({reason})',
@@ -487,6 +488,8 @@ const es = {
   'doctor.impersonate': 'Impersonación',
   'doctor.impersonateHas': 'disponible ({count} objetivos)',
   'doctor.impersonateNone': 'no disponible (este yt-dlp no trae curl_cffi)',
+  'doctor.player': 'Reproductor',
+  'doctor.playerDefault': 'el del sistema',
   'doctor.config': 'Config',
   'doctor.queue': 'Cola',
   'doctor.failed': 'Fallos',
@@ -786,6 +789,7 @@ const en: Record<MessageKey, string> = {
   'config.languageType': '{file}: "language" must be "es" or "en"',
   'config.themeType': '{file}: "theme" must be "warm", "light" or "dark"',
   'config.wifiOnlyType': '{file}: "wifiOnly" must be true or false',
+  'config.playerType': '{file}: "player" must be a string',
 
   'args.templatesInvalidJson': '{file} is not valid JSON ({reason})',
   'extra.templatesNotObject': '{file} must be an object shaped like {"name": ["--flag", "value"]}',
@@ -968,6 +972,8 @@ const en: Record<MessageKey, string> = {
   'doctor.impersonate': 'Impersonation',
   'doctor.impersonateHas': 'available ({count} targets)',
   'doctor.impersonateNone': 'not available (this yt-dlp has no curl_cffi)',
+  'doctor.player': 'Player',
+  'doctor.playerDefault': 'system default',
   'doctor.config': 'Config',
   'doctor.queue': 'Queue',
   'doctor.failed': 'Failed',

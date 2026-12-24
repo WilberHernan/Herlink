@@ -18,11 +18,12 @@ const LARGEST_BUDGET = 160 * 1024
 // the rate-limit flag and its threading (~2 KB). 8.4 adds the subscriptions
 // store, the watch CLI and the flat-playlist probe (~9 KB). 8.6 adds the
 // impersonate flag, its plumbing and the doctor target probe (~2 KB). 8.7
-// adds open-file from the TUI (~1 KB). Each
+// adds open-file from the TUI (~1 KB). 8.9 adds the configured-player
+// spawn (~1 KB). Each
 // change ate the previous cap's
 // headroom, so the cap follows the baseline in steps. 248 KB keeps the guard
 // meaningful with room for the next real feature.
-const TOTAL_BUDGET = 266 * 1024
+const TOTAL_BUDGET = 268 * 1024
 
 function kb(bytes: number): string {
   return `${Math.ceil(bytes / 1024)} KB`

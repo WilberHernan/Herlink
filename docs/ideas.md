@@ -882,3 +882,22 @@ diff contains no unrelated edits.
 | CI | `.github/workflows/ci.yml`, `.github/workflows/README.md` |
 | Docs pipeline | `tools/site/build_site.py`, `pages/` |
 | Test practice | `app/src/test/**` (JVM tests, layout bounds, screenshot dumps) |
+
+
+---
+
+## 15. Terminal UI frameworks surveyed (2026-12-24)
+
+I looked at what else renders terminal interfaces well, because the maintainer saw
+Python TUI repos and asked what could be borrowed. Surveyed from each project's own
+README and docs:
+
+| Framework | Language | Notable | Verdict for herlink |
+| --- | --- | --- | --- |
+| Textual | Python | CSS-like styling, widget library, testing framework, optional browser mode | Rejected: adoption means a rewrite in Python. The widget-testing idea is worth stealing — herlink already render-tests its screens |
+| Bubble Tea | Go | Elm architecture, batteries-included components | Rejected: same rewrite objection, Go ecosystem |
+| OpenTUI | Zig core, TS/React/Solid bindings | Flexbox layout like Ink's, used in production by OpenCode | The only credible same-ecosystem alternative. Rejected for now: native per-platform binaries to ship and verify, and no measured pain — Ink passes the startup bench and the layout matrix today. Revisit only if a measured failure appears |
+
+Rule I keep from this: no second UI language and no renderer migration without a
+measured failure of the current one. Borrow ideas (component tests, theming tokens),
+not rewrites.

@@ -64,6 +64,7 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
 
   const seenConfig = await loadConfig()
   const seenVersion = 'config' in seenConfig ? seenConfig.config.seenVersion : undefined
+  const configuredPlayer = 'config' in seenConfig ? seenConfig.config.player : undefined
 
   // scriptable mode: headless, no Ink render, no alt-screen (D10, REQ-003).
   // C6: not only the pipe case — an interactive terminal also gets the headless
@@ -287,6 +288,7 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
       aria2c={args.aria2c}
       limitRate={args.limitRate}
       impersonate={args.impersonate}
+      player={configuredPlayer}
       appVersion={appVersion}
       initialSeenVersion={seenVersion}
       sections={args.sections}
@@ -348,6 +350,7 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
             aria2c={args.aria2c}
       limitRate={args.limitRate}
       impersonate={args.impersonate}
+      player={configuredPlayer}
             appVersion={appVersion}
             initialSeenVersion={seenVersion}
             sections={args.sections}

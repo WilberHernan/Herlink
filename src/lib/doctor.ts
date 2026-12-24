@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import {configFilePath} from './config.js'
+import {configFilePath, loadConfig} from './config.js'
 import {readEngineStatus} from './engine.js'
 import {failedFilePath} from './failed.js'
 import {logFilePath, readRecentErrors} from './log.js'
@@ -79,6 +79,8 @@ export async function collectDoctorReport(locale: Locale, version: string): Prom
           : t('doctor.jsNone')
     }`,
   )
+  const loadedConfig = await loadConfig()
+  const configuredPlayer = 'config' in loadedConfig ? loadedConfig.config.player : undefined
   const impersonateTargets = await listImpersonateTargets(engine.active?.binary ?? 'yt-dlp')
   lines.push(
     `${t('doctor.impersonate')}: ${
@@ -87,6 +89,7 @@ export async function collectDoctorReport(locale: Locale, version: string): Prom
         : t('doctor.impersonateNone')
     }`,
   )
+  lines.push(`${t('doctor.player')}: ${configuredPlayer ?? t('doctor.playerDefault')}`)
 
   lines.push(`${t('doctor.config')}: ${configPath}`)
   lines.push(`${t('doctor.queue')}: ${queuePath}`)

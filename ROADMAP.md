@@ -1366,6 +1366,13 @@ people where they are.
   choice is a pure helper over the run's filepaths, verified in tmux with a logging
   opener (three files, one folder opened).
 
+- **8.9 Custom player for `o`.** A `player` config key (command line, file appended
+  last) lets finished files open in the user's own player (mpv and friends) instead
+  of the system default; unset keeps today's opener behavior, Termux included.
+  Status: done (2026-12-24). The spawn is detached so the TUI never freezes behind a
+  player, and a missing binary fails as a visible footer notice, checked
+  synchronously before spawning.
+
 **Phase exit criteria:** each subphase is done or explicitly closed with evidence, and
 the maintainer closes the phase.
 
