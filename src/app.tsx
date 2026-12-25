@@ -1277,7 +1277,8 @@ function AppContent({
   const pickerListLimit = Math.max(3, Math.min(8, termRows - 30))
   // download rows: progress bar and title truncation scale with width
   const progressBarWidth = Math.max(10, Math.min(20, Math.round(columns * 0.18)))
-  const downloadTitleMax = Math.max(16, boxWidth - progressBarWidth - 6)
+  // title + two spaces + gauge + percent field always fit the box on one line
+  const downloadTitleMax = Math.max(16, boxWidth - progressBarWidth - 8)
 
   // a leading slash opens the palette below the input — except in search mode,
   // where the field is a query and slash is an ordinary character in it
@@ -3013,38 +3014,45 @@ function AppContent({
                        every downloading row is exactly two rows, so the list
                        never jumps as values tick */
                     <Box flexDirection="column" width={boxWidth}>
-                      <Box justifyContent="space-between">
-                        <Box>
-                          <Text color={theme.emphasized}>
-                            {truncate(item.title.replace(/_/g, ' '), downloadTitleMax)}
-                          </Text>
-                          {/* REQ-055: before the first byte the pulse is the
-                              row's only activity marker, so it sits one space
-                              after the title. Pinned to the far edge it read as
-                              a second, unrelated element — the gauge belongs
-                              right; a word-sized loader does not. */}
-                          {item.progress?.playlist || item.progress?.totalBytes ? null : (
-                            <>
-                              <Text>{PULSE_TEXT_GAP}</Text>
-                              <PulseDots color={rowColor(item.status)} />
-                            </>
-                          )}
-                        </Box>
-                        <Text>
-                          {item.progress?.playlist ? (
-                            /* REQ-033: a playlist bar tracks the whole run, not
+                      {/* Cinematography (maintainer rule, 2026-12-25): title,
+                          pulse and gauge are one phrase. REQ-055 glued the
+                          pulse to the title because at the far edge it read as
+                          an unrelated element; the gauge did the same under
+                          space-between, leaving a void between a short title
+                          and its own progress. Glued to the title, the row
+                          reads whole at any title length. */}
+                      <Box>
+                        <Text color={theme.emphasized}>
+                          {truncate(item.title.replace(/_/g, ' '), downloadTitleMax)}
+                        </Text>
+                        {/* REQ-055: before the first byte the pulse is the
+                            row's only activity marker, so it sits one space
+                            after the title. */}
+                        {item.progress?.playlist || item.progress?.totalBytes ? null : (
+                          <>
+                            <Text>{PULSE_TEXT_GAP}</Text>
+                            <PulseDots color={rowColor(item.status)} />
+                          </>
+                        )}
+                        {item.progress?.playlist ? (
+                          <>
+                            <Text>{'  '}</Text>
+                            {/* REQ-033: a playlist bar tracks the whole run, not
                                the entry that happens to be in flight — otherwise
                                a 300-video playlist showed 3% for 297 of its
                                videos. The byte text below still reports the real
-                               current entry. */
+                               current entry. */}
                             <ProgressBar
                               percent={(item.progress.playlist.done + item.progress.playlist.fraction) / item.progress.playlist.total}
                               width={progressBarWidth}
                             />
-                          ) : item.progress?.totalBytes ? (
+                          </>
+                        ) : item.progress?.totalBytes ? (
+                          <>
+                            <Text>{'  '}</Text>
                             <ProgressBar percent={item.progress.downloadedBytes / item.progress.totalBytes} width={progressBarWidth} />
-                          ) : null}
-                        </Text>
+                          </>
+                        ) : null}
                       </Box>
                       {/* REQ-051: a real blank line between the title row and the
                           numbers under it. They belong to different things — one
