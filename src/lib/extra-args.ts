@@ -93,6 +93,7 @@ const DANGEROUS_EXTRA = new Map<string, MessageKey>([
   ['--no-abort-on-error', 'extra.block.noAbortOnError'],
   ['--playlist-start', 'extra.block.playlistWindow'],
   ['--playlist-end', 'extra.block.playlistWindow'],
+  ['--playlist-items', 'extra.block.playlistWindow'],
   ['--print', 'extra.block.print'],
   ['--progress-template', 'extra.block.progressTemplate'],
   ['--no-quiet', 'extra.block.noQuiet'],

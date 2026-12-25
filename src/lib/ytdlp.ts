@@ -477,6 +477,15 @@ export function playlistOptions(info: VideoInfo, ffmpeg?: FfmpegStatus): Downloa
       args: audioArgs,
       playlist: true,
     },
+    {
+      // 9.2: not a download choice — the app intercepts it and opens the
+      // entry picker; the strategy picked there resolves with the selection.
+      kind: 'video',
+      label: t('ytdlp.playlistPick', {count: countShort}),
+      args: [],
+      playlist: true,
+      pickEntries: true,
+    },
   ]
 }
 
@@ -909,6 +918,11 @@ export type DownloadChoice = {
   args: string[]
   /** Marks a choice that expands the whole playlist (REQ-018). */
   playlist?: boolean
+  /** 9.2: 1-based entry indexes to download instead of the whole list. */
+  playlistItems?: number[]
+  /** 9.2: picker-only lead-in. The app intercepts this choice and opens the
+   * entry picker; the queue never downloads it directly. */
+  pickEntries?: boolean
 }
 
 const MAX_VIDEO_CHOICES = 8
@@ -1416,6 +1430,9 @@ export type DownloadArgs = {
    * entry window --playlist-start/end N scopes the run to one entry (D8). */
   playlist?: boolean
   playlistIndex?: number
+  /** 9.2: --playlist-items spec for the single-pass whole-list run (unknown
+   * or oversized counts); the per-entry window uses playlistIndex instead. */
+  playlistItems?: string
   /** --no-update: suppress yt-dlp's 90-day stale warning when herlink manages
    * freshness or the user asked for it (REQ-022). */
   noUpdate?: boolean
@@ -1609,6 +1626,7 @@ export function buildDownloadArgs(opts: DownloadArgs): string[] {
       : opts.playlist
         ? ['--no-abort-on-error']
         : ['--no-playlist']),
+    ...(opts.playlistItems ? ['--playlist-items', opts.playlistItems] : []),
     '--no-warnings',
     '--newline',
     // --print implies --quiet, which suppresses progress bars and the

@@ -127,6 +127,13 @@ export function footerHints(state: FooterState): Array<[string, string]> {
     return [...aboutRows, ...rows]
   }
 
+  // entries: marking IS the screen's action, so it leads and fitShortcuts'
+  // first-row rule protects it; the arrows/ranged hints are the convenience
+  // rows a 40-column footer may drop instead.
+  if (screen === 'entries') {
+    return [['␣', t('entries.toggle', undefined, locale)], ...rows.filter((_, index) => index !== 1)]
+  }
+
   if ((screen === 'history' || screen === 'files') && overflows) {
     out.unshift(['↑↓', t('hint.move', undefined, locale)])
   }

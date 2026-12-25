@@ -697,6 +697,14 @@ test('--rate-limit parses plain and suffixed speeds, and rejects junk (8.3)', as
   assert.match((await parseArgs(['--rate-limit', '-5', 'https://example.com/v'])).error ?? '', /inválido/)
 })
 
+test('--playlist-items parses yt-dlp selection grammar and rejects junk (9.2)', async () => {
+  assert.equal((await parseArgs(['--playlist-items', '1,3,5-7', 'https://example.com/pl'])).playlistItems, '1,3,5-7')
+  assert.equal((await parseArgs(['--playlist-items=2', 'https://example.com/pl'])).playlistItems, '2')
+  assert.match((await parseArgs(['--playlist-items'])).error ?? '', /Falta el valor/)
+  assert.match((await parseArgs(['--playlist-items', '0', 'https://example.com/pl'])).error ?? '', /inválida/)
+  assert.match((await parseArgs(['--playlist-items', '5-3', 'https://example.com/pl'])).error ?? '', /inválida/)
+})
+
 test('--retry-sleep parses number and fragment:exp forms', async () => {
   const simple = await parseArgs(['--retry-sleep', '1', 'https://example.com/v'])
   assert.equal(simple.retrySleep, '1')

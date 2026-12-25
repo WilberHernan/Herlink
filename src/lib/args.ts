@@ -10,6 +10,7 @@ import {
 import {configFilePath, loadConfig, type HerlinkConfig} from './config.js'
 import {validateFilenameTemplate} from './filename-template.js'
 import {isLocale, resolveLocale, setActiveLocale, t, type Locale} from './i18n.js'
+import {isValidPlaylistItemsSpec} from './playlist-selection.js'
 import {isProbablyUrl} from './platforms.js'
 import {buildMetadataEditArgs, validateMetadataValue} from './metadata-edit.js'
 import {checkSection, type SectionReason} from './sections.js'
@@ -62,6 +63,8 @@ export type CliArgs = {
   retrySleep: string
   /** --rate-limit (8.3): yt-dlp's value grammar, passed through untouched. */
   limitRate?: string
+  /** --playlist-items (9.2): which playlist entries to download, yt-dlp grammar. */
+  playlistItems?: string
   /** --concurrent-fragments (8.11): parallel fragment downloads for HLS/DASH. */
   concurrentFragments?: number
   /** --impersonate (8.6): browser client to impersonate; '' means any target. */
@@ -104,6 +107,14 @@ function parsePositiveInt(value: string | undefined, flag: string): number | str
 // I validate with yt-dlp's own grammar (parse_bytes: a number, optional
 // K/M/G/T/P/E/Z/Y suffix at 1024x) because a typo here should fail at parse
 // time, not as a silently unlimited download
+// I validate with the shared selection grammar (lib/playlist-selection.ts):
+// a typo must fail at parse time, not as a silently different download
+function parsePlaylistItemsValue(value: string | undefined): {value: string} | {error: string} {
+  if (value === undefined || value === '') return {error: t('args.playlistItemsNeedsValue')}
+  if (!isValidPlaylistItemsSpec(value)) return {error: t('args.playlistItemsInvalid', {value})}
+  return {value}
+}
+
 function parseRateLimit(value: string | undefined): {value: string} | {error: string} {
   if (value === undefined || value === '') return {error: t('args.rateLimitNeedsValue')}
   const match = /^(\d+(?:\.\d+)?)([KMGTPEZY]?)$/i.exec(value)
@@ -380,6 +391,16 @@ export async function parseArgs(args: string[], opts: {search?: boolean} = {}): 
       const parsed = parseRateLimit(value)
       if ('error' in parsed) return {...result, error: parsed.error}
       result.limitRate = parsed.value
+    } else if (arg === '--playlist-items') {
+      const value = args[++index]
+      const parsed = parsePlaylistItemsValue(value)
+      if ('error' in parsed) return {...result, error: parsed.error}
+      result.playlistItems = parsed.value
+    } else if (arg.startsWith('--playlist-items=')) {
+      const value = arg.slice('--playlist-items='.length)
+      const parsed = parsePlaylistItemsValue(value)
+      if ('error' in parsed) return {...result, error: parsed.error}
+      result.playlistItems = parsed.value
     } else if (arg === '--concurrent-fragments') {
       const value = args[++index]
       const parsed = parsePositiveInt(value, '--concurrent-fragments')
