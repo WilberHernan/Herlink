@@ -89,26 +89,26 @@ test('Signature draws the art rows in order and keeps every blank cell', async (
 
 test('section titles share the left spine with their prose', async () => {
   const lines = (await renderAbout(80)).split('\n')
-  const title = lines.find(line => line.includes('LA IDEA'))
-  const prose = lines.find(line => line.includes('herlink hace una sola cosa'))
+  const title = lines.find(line => line.includes('MI FILOSOFÍA'))
+  const prose = lines.find(line => line.includes('hacer bien lo poco'))
   assert.ok(title && prose, 'the section and its paragraph are both on screen')
   const indent = (line: string) => line.length - line.trimStart().length
   // one axis down the page: the title belongs to the text under it instead of
   // floating on the column's centre, which the prose never touches
   assert.equal(indent(title), indent(prose), 'title and prose start in the same column')
-  assert.equal(title.trimStart(), 'LA IDEA', 'the title is not wrapped or padded')
+  assert.equal(title.trimStart(), 'MI FILOSOFÍA', 'the title is not wrapped or padded')
   assert.ok(indent(prose) > 0, 'the column itself stays centred')
 })
 
 test('fact labels are right-aligned, so every value starts in one column', async () => {
   const lines = (await renderAbout(80)).split('\n')
   const language = lines.find(line => line.includes('TypeScript y Node'))
-  const media = lines.find(line => line.includes('ffmpeg') && !line.includes('une el audio'))
+  const media = lines.find(line => line.includes('ffmpeg: une audio y video'))
   assert.ok(language && media, 'two fact rows with labels of different lengths')
   const valueColumn = (line: string, value: string) => line.indexOf(value)
   assert.equal(
     valueColumn(language, 'TypeScript y Node'),
-    valueColumn(media, 'ffmpeg'),
+    valueColumn(media, 'ffmpeg: une audio y video'),
     'values line up even though "audio y video" is wider than "motor"',
   )
 })

@@ -68,15 +68,15 @@ const es = {
   'ui.backgroundEmpty': 'No hay descargas en curso.',
 
   // ── about screen ──────────────────────────────────────────────────────────
-  'about.ideaTitle': 'LA IDEA',
+  'about.ideaTitle': 'MI FILOSOFÍA',
   'about.ideaBody1':
-    'herlink hace una sola cosa: toma una dirección, descarga lo que hay detrás y lo deja en una carpeta. Sin biblioteca que ordenar, sin cuenta que crear, sin catálogo que recorrer: el archivo llega y la terminal queda como estaba.',
-  'about.howTitle': 'CÓMO TRABAJA',
+    'Mi filosofía cabe en una idea: hacer bien lo poco. herlink no pide biblioteca, ni cuenta, ni catálogo: toma una dirección, descarga lo que hay detrás y lo deja en una carpeta. El archivo llega, la terminal queda como estaba y seguís con lo tuyo, con amor por las cosas bien hechas.',
+  'about.howTitle': 'CÓMO FUNCIONA',
   'about.howBody1':
-    'Una dirección entra, yt-dlp la sondea y la descarga se suma a la cola: unas pocas a la vez, con reintentos que esperan cada vez más, y un estado por archivo que dice la verdad. Si el video viene en partes, ffmpeg une el audio y la imagen al final.',
+    'Una dirección entra y yt-dlp la sondea primero: herlink lee los formatos disponibles antes de gastar un solo byte. La descarga entra en una cola acotada —unas pocas a la vez— con reintentos que esperan cada vez más y un estado por archivo que dice la verdad. Si el video viene en partes separadas, ffmpeg une el audio y la imagen en un solo archivo, con los metadatos dentro.',
   'about.howBody2':
     'Cuando algo falla, el error se traduce a una línea que explica qué pasó —el enlace que no existe, el formato que falta, el disco lleno— en vez de volcar el registro entero.',
-  'about.piecesTitle': 'LAS PIEZAS',
+  'about.piecesTitle': 'TECNOLOGÍAS',
   'about.factLanguage': 'lenguaje',
   'about.valueLanguage': 'TypeScript y Node',
   'about.factUi': 'interfaz',
@@ -96,9 +96,9 @@ const es = {
   'about.valueLicense': 'MIT',
   'about.factState': 'estado',
   'about.valueState': 'en desarrollo activo — el núcleo ya es firme',
-  'about.signatureTitle': 'LA FIRMA',
+  'about.signatureTitle': 'AUTOR',
   'about.signatureBody':
-    'Mi firma está escrita en braille: la H de Hernán y la A de Anacona. herlink lo hice yo, Wilber Hernán Anacona, con amor y con oficio. El repositorio es abierto: el código, las decisiones y también los errores quedan a la vista.',
+    'Mi firma está escrita en braille: la H de Hernán y la A de Anacona. Soy Wilber Hernán Anacona, y herlink es mi proyecto, hecho con amor y con oficio. Esta es mi filosofía, y el repositorio es abierto: el código, las decisiones y también los errores quedan a la vista.',
 
 
   // ── first run / what's new ────────────────────────────────────────────────
@@ -566,15 +566,15 @@ const en: Record<MessageKey, string> = {
   'ui.backgroundEmpty': 'Nothing is downloading right now.',
 
   // ── about screen ──────────────────────────────────────────────────────────
-  'about.ideaTitle': 'THE IDEA',
+  'about.ideaTitle': 'MY PHILOSOPHY',
   'about.ideaBody1':
-    'herlink does one thing: it takes an address, downloads what is on the other side, and leaves it in a folder. No library to sort, no account to create, no catalog to browse: the file arrives and the terminal is as it was.',
+    'My philosophy fits in one idea: do the little things well. herlink asks for no library, no account, no catalog: it takes an address, downloads what is on the other side, and leaves it in a folder. The file arrives, the terminal is as it was, and you go on with your day — made with love for things well done.',
   'about.howTitle': 'HOW IT WORKS',
   'about.howBody1':
-    'An address comes in, yt-dlp probes it, and the download joins the queue: a few at a time, with retries that wait longer each time, and a per-file state that tells the truth. If the video arrives in parts, ffmpeg joins the audio and the picture at the end.',
+    'An address comes in and yt-dlp probes it first: herlink reads the available formats before spending a single byte. The download joins a bounded queue — a few at a time — with retries that wait longer each time and a per-file state that tells the truth. When a video arrives as separate parts, ffmpeg joins audio and picture into one file, metadata included.',
   'about.howBody2':
     'When something fails, the error becomes one line that explains what happened — the link that does not exist, the format that is missing, the disk that is full — instead of dumping the whole log.',
-  'about.piecesTitle': 'THE PIECES',
+  'about.piecesTitle': 'TECHNOLOGY',
   'about.factLanguage': 'language',
   'about.valueLanguage': 'TypeScript and Node',
   'about.factUi': 'interface',
@@ -585,7 +585,7 @@ const en: Record<MessageKey, string> = {
   'about.valueMedia': 'ffmpeg: it joins audio and video',
   'about.factRuntime': 'runs on',
   'about.valueRuntime': 'Termux · Node 22 or newer',
-  'about.sitesTitle': 'WHAT COMES DOWN',
+  'about.sitesTitle': 'WHAT IT DOWNLOADS',
   'about.sitesNote':
     'These are the sites herlink names. yt-dlp covers the rest of the world: the list says what is shown, not what is possible.',
   'about.whereTitle': 'WHERE IT LIVES',
@@ -594,9 +594,9 @@ const en: Record<MessageKey, string> = {
   'about.valueLicense': 'MIT',
   'about.factState': 'state',
   'about.valueState': 'in active development — the core is already firm',
-  'about.signatureTitle': 'THE SIGNATURE',
+  'about.signatureTitle': 'THE AUTHOR',
   'about.signatureBody':
-    'My signature is written in Braille: the H of Hernán and the A of Anacona. I made herlink — Wilber Hernán Anacona — with love and with craft. The repository is open: the code, the decisions and the mistakes are there to read.',
+    'My signature is written in Braille: the H of Hernán and the A of Anacona. I am Wilber Hernán Anacona, and herlink is my project, made with love and with craft. This is my philosophy, and the repository is open: the code, the decisions and the mistakes are there to read.',
 
   'status.queued': 'queued',
   'status.probing': 'loading…',
