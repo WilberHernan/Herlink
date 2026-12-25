@@ -41,18 +41,18 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 | 5 | Hardening | Diagnostics, security review, cross-platform, performance | **closed** (5.1–5.5 closed by maintainer decisions) |
 | **6** | **Confidence** | Verify the suite on Windows, document Termux, finish metadata editing | **closed** (2026-12-17) |
 | **7** | **Frontier** | Modern toolchain, scrollable lists, headless retry, aria2c progress answer | **closed** (2026-12-24) |
-| **8** | **Reach** | Shell completions, JS runtime awareness, rate limit, subscriptions, packaging | **active** (8.1) |
+| **8** | **Reach** | Shell completions, JS runtime awareness, rate limit, subscriptions, packaging | **closed** (2026-12-25) |
+| **9** | **Maturity** | Entry selection and the remaining researched candidates, in usage order | **proposed** (2026-12-25) |
 
-**Current status (2026-12-24):** Phases 1–7 are closed with merged evidence on `main`
-(Phase 7 closed by maintainer decision on 2026-12-24). Phase 8 (Reach) is active:
-8.1 completions, 8.2 JS-runtime lending, 8.3 rate limit, 8.4 subscriptions, 8.6
-impersonation, 8.7–8.8 open file/folder, 8.9 custom player, 8.10 doctor aria2c and
-8.11 concurrent fragments are done; 8.5 steps 1–2 (portable zip in every release,
-Scoop bucket with excavator) are done and step 3 (winget) is open upstream as PR
-#516219 — the maintainer signed the CLA on 2026-12-24, every pipeline stage passed
-for the 0.6.2 manifests, and the manifests now carry 0.6.3 while awaiting Microsoft's
-merge. Releases: v0.6.3 (2026-12-24) is the latest, carrying the portable zip with
-the compiled launcher, `--concurrent-fragments` and the doctor impersonation fix. **5.5 App update check + `/update`** is closed: the background check
+**Current status (2026-12-25):** Phases 1–8 are closed with merged evidence on `main`
+(Phase 8 closed by maintainer decision on 2026-12-25; 8.1–8.11 all done with merged
+evidence). The one external remainder is 8.5 step 3: winget PR #516219 carries the
+0.6.3 manifests with the CLA signed on 2026-12-24 and the pipeline green except
+stage 08 (NEUTRAL on the 0.6.3 run; the 0.6.2 run passed installation validation),
+awaiting Microsoft's merge. Releases: v0.6.3 (2026-12-24) is the latest, carrying
+the portable zip with the compiled launcher, `--concurrent-fragments` and the
+doctor impersonation fix. Phase 9 is proposed below in researched-candidate order;
+its first subphase awaits the maintainer's pick. **5.5 App update check + `/update`** is closed: the background check
 (PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the
 repository is public, so the check reads `releases/latest` without a token (see 5.5).
 
@@ -1245,8 +1245,8 @@ maintainer closes the phase.
 
 ## Phase 8 — Reach
 
-**Status:** active (opened 2026-12-21 by maintainer instruction to continue with the
-researched candidates; Phase 7 stays ready-to-close above until he closes it).
+**Status:** closed (2026-12-25 by maintainer decision; 8.1–8.11 all done with merged
+evidence. The only remainder is external: Microsoft's merge of winget PR #516219).
 
 **Objective:** be effortless to adopt and to live with: completions in the shell, the JS
 runtime yt-dlp increasingly needs, a first-class rate limit, and packaging that meets
@@ -1337,9 +1337,10 @@ people where they are.
   release it stays at the current version and installs nothing, which is exactly the
   quiet state a bucket should sit in. A test pins the manifest version to `package.json`
   and the URL to the asset name the workflow publishes. Step 3 done as far as opening it goes (2026-12-24): the live winget PR is #516219
-  (0.6.3 multi-file manifests, herlink.exe portable alias) and every pipeline stage is
-  green, including installation validation on a Microsoft agent; the maintainer signed the CLA on
-  2026-12-24 and every stage is green, so only Microsoft's merge remains Two schema facts were learned the
+  (0.6.3 multi-file manifests, herlink.exe portable alias); the 0.6.2 run passed every
+  stage including installation validation on a Microsoft agent, and the 0.6.3 run is
+  green except stage 08 (NEUTRAL). The maintainer signed the CLA on 2026-12-24, so
+  only Microsoft's merge remains. Two schema facts were learned the
   hard way en route: the community repo no longer accepts singleton manifests, and
   `.cmd` is not a valid portable file — winget needs a real .exe, so the zip carries a
   tiny compiled launcher (`tools/windows-launcher.c`, built in the release workflow and
@@ -1394,6 +1395,40 @@ the maintainer closes the phase.
 
 ---
 
+## Phase 9 — Maturity (proposed)
+
+**Status:** proposed (2026-12-25). The maintainer closed Phase 8 and asked to keep
+maturing the product; the order below follows the anti-bloat rule — only what real
+users will certainly use, each unit verified with a real-usage run as well as tests.
+The first subphase awaits his pick, because entry selection is a TUI design decision.
+
+- **9.1 Playlist entry selection.** Today a playlist paste offers whole-list quality
+  strategies (MAX, 360p, AUDIO) and a window, but never *which* entries: the user who
+  wants three videos out of forty must paste them one by one. The candidate: after
+  the flat probe, list the entries in the existing scrollable picker, let the user
+  mark a subset (and ranges by number), and queue only those at the chosen quality.
+  Headless form: `--playlist-items` passthrough is yt-dlp's own grammar
+  (`1,3,5-7`), so the TUI picker and the flag share one selection model.
+  **Exit:** a marked subset downloads exactly those entries, in a real run; the
+  unmarked ones never reach the queue.
+- **9.2 Per-watch format.** `watch add` takes the format the watch downloads at
+  (`--mp3` for music channels, best otherwise) instead of always best — the deferred
+  half of 8.4. Small, and it closes the cron use case end to end.
+- **9.3 npm publish.** Publishing the package and flipping `HERLINK_ON_NPM` (the
+  documented switch in `docs/releasing.md`) so `/update` can offer the npm command
+  to installs that detect as npm. Blocked on the maintainer's npm credentials and
+  decision, not on code.
+
+Explicitly not queued: a TUI screen for watches (rejected on usage evidence in
+8.4), bundling node or deno (rejected in 8.2/8.5), and a renderer migration (no
+measured Ink failure, §15 of `docs/ideas.md`).
+
+**Phase exit criteria:** each picked subphase ships with merged evidence and a
+real-usage verification, and the maintainer closes the phase.
+
+
+---
+
 ## Decision log
 
 | Date | Decision | Why |
@@ -1414,6 +1449,7 @@ the maintainer closes the phase.
 | 2026-12-16 | On Windows print the git update steps one per line and run `--apply` tokens through `cmd.exe` | PowerShell 5.1 has no `&&`, and Node refuses to spawn npm's `.cmd` shim without a shell; whitelisting the fixed tokens keeps shell syntax out |
 | 2026-12-16 | Phase 6 runs the suite on Windows and skips only POSIX-only harnesses | "Works everywhere" needs the same tests on Windows; a shell-script fake or a POSIX permission bit is a harness limit, not a product exemption |
 | 2026-12-17 | Title/author editing uses leading-space literal `--parse-metadata` with `%` and `:` escaping, setting `title` + `meta_title` and `meta_artist` | yt-dlp treats any non-field FROM side as an output template; escaping `%` prevents template expansion and `:` prevents splitting, while meta_* guarantees the embedded tag wins over source fields without changing the filename for author |
-| 2026-12-24 | Phase 7 closed by maintainer decision; Phase 8 continues with only the winget merge outstanding | 7.1–7.5 all shipped with evidence (toolchain #61, scrollable lists #62, headless retry #63, aria2c progress #64, polish audit #66 plus the audio-fallback crash fix #65 found during it); the winget submission passed every pipeline stage and now waits on the maintainer's CLA signature and Microsoft's merge, neither of which blocks closing Phase 7 |
+| 2026-12-24 | Phase 7 closed by maintainer decision; Phase 8 continues with only the winget merge outstanding |
+| 2026-12-25 | Phase 8 closed by maintainer decision; Phase 9 proposed with playlist entry selection first | 8.1–8.11 all shipped with merged evidence (completions, JS-runtime lending, rate limit, subscriptions, packaging, impersonation, open file/folder, custom player, doctor aria2c, concurrent fragments); the winget submission is fully ours-done — CLA signed, pipeline green bar a NEUTRAL stage 08 on the 0.6.3 run — and waits only on Microsoft's merge, which does not block closing. Playlist pastes still cannot pick *which* entries, only a whole-list strategy, so entry selection leads the proposed next phase, ahead of per-watch format and the maintainer-gated npm publish | 7.1–7.5 all shipped with evidence (toolchain #61, scrollable lists #62, headless retry #63, aria2c progress #64, polish audit #66 plus the audio-fallback crash fix #65 found during it); the winget submission passed every pipeline stage and now waits on the maintainer's CLA signature and Microsoft's merge, neither of which blocks closing Phase 7 |
 | 2026-12-21 | Phase 7 ready to close (7.1–7.5 done); Phase 8 opened with shell completions first | The maintainer told me to continue with the researched candidates rather than stop at a ready-to-close report; completions is the cheapest candidate that touches every shell user, and its inventory can be drift-guarded against the parser itself |
 | 2026-12-17 | Phase 6 closed; Phase 7 proposed with toolchain upgrades, scrollable lists, headless retry and an aria2c decision | Ink 8 directly supplies scrollable views for the `+N more` limitation and TypeScript 7 speeds the gate; the headless retry and aria2c questions are the remaining stated limitations worth closing before claiming a complete product |
