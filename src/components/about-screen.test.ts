@@ -102,12 +102,12 @@ test('section titles share the left spine with their prose', async () => {
 
 test('fact labels are right-aligned, so every value starts in one column', async () => {
   const lines = (await renderAbout(80)).split('\n')
-  const language = lines.find(line => line.includes('TypeScript 5.9'))
+  const language = lines.find(line => line.includes('TypeScript y Node'))
   const media = lines.find(line => line.includes('ffmpeg') && !line.includes('une el audio'))
   assert.ok(language && media, 'two fact rows with labels of different lengths')
   const valueColumn = (line: string, value: string) => line.indexOf(value)
   assert.equal(
-    valueColumn(language, 'TypeScript 5.9'),
+    valueColumn(language, 'TypeScript y Node'),
     valueColumn(media, 'ffmpeg'),
     'values line up even though "audio y video" is wider than "motor"',
   )
