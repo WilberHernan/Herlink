@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import {t} from './i18n.js'
 import {prepareStorageDir} from './storage.js'
 import {isNetworkDownError} from './network.js'
+import {parsePlaylistItems, playlistItemsSpec} from './playlist-selection.js'
 import {
   audioChoice,
   audioFallbackChoice,
@@ -11,6 +12,7 @@ import {
   ffmpegPreflightWarning,
   findFfmpeg,
   isPlaylistInfo,
+  playlistOptions,
   probe,
   type Access,
   type Aria2cStatus,
@@ -129,6 +131,9 @@ export type QueueRunOptions = {
   limitRate?: string
   concurrentFragments?: number
   impersonate?: string
+  /** 9.2: headless --playlist-items spec. The TUI carries its marks on the
+   * choice instead; either way only the selected entries download. */
+  playlistItems?: string
   filenameTemplate?: string
   /** REQ-030: raw yt-dlp args from --arg/--template. */
   extraArgs?: string[]
@@ -276,6 +281,23 @@ export async function runItem(
       errors.push(t('queue.playlistEmpty', {url: item.url}))
       return {filepaths, errors, cancelled}
     }
+    // 9.2: an entry selection narrows the run. The picker's marks ride on the
+    // choice; the headless flag arrives as a spec on the run options. The
+    // per-entry window iterates only what was asked for; the single-pass
+    // branch hands yt-dlp the same set as --playlist-items.
+    const requested =
+      choice.playlistItems ??
+      (opts.playlistItems ? parsePlaylistItems(opts.playlistItems) : undefined)
+    const selection =
+      requested === undefined
+        ? undefined
+        : [...new Set(requested)]
+            .sort((a, b) => a - b)
+            .filter(i => typeof count !== 'number' || (i >= 1 && i <= count))
+    if (selection !== undefined && selection.length === 0) {
+      errors.push(t('queue.playlistSelectionEmpty'))
+      return {filepaths, errors, cancelled}
+    }
     // Per-entry quality: the option's own args carry a per-entry selector that
     // yt-dlp re-evaluates for each video. If a playlist option ever lacks args,
     // fall back to a capped MAX selector — NEVER the probe's first-video choice,
@@ -319,6 +341,7 @@ export async function runItem(
       extraArgs: opts.extraArgs,
       sections: opts.sections,
       preciseCut: opts.preciseCut,
+      ...(selection ? {playlistItems: playlistItemsSpec(selection)} : {}),
     }
     if (typeof count === 'number' && count > 0 && count <= PLAYLIST_ENTRY_WINDOW_LIMIT) {
       // REQ-033: a playlist is ONE download unit. Every per-entry merge happens
@@ -328,6 +351,7 @@ export async function runItem(
       // the rest of the playlist — which is why "procesando" used to sit there
       // for minutes while it was plainly still downloading.
       let done = 0
+      const total = selection?.length ?? count
       const aggregateHandlers: DownloadHandlers = {
         ...handlers,
         onProcessing: () => {},
@@ -338,18 +362,20 @@ export async function runItem(
             // reuse the existing part/totalParts path so the row's existing
             // "parte X/Y" label reads "3/300" with no UI change
             part: done,
-            totalParts: count,
-            playlist: {done, total: count, fraction},
+            totalParts: total,
+            playlist: {done, total, fraction},
           })
         },
       }
-      for (let i = 1; i <= count; i++) {
+      const indexes =
+        selection ?? Array.from({length: count as number}, (_, k) => k + 1)
+      for (const i of indexes) {
         if (signal?.aborted) {
           cancelled = true
           break
         }
         try {
-          const filepath = await doDownload({...entryBase, url: item.url, playlist: true, playlistIndex: i}, aggregateHandlers, signal)
+          const filepath = await doDownload({...entryBase, url: item.url, playlist: true, playlistItems: undefined, playlistIndex: i}, aggregateHandlers, signal)
           if (filepath) filepaths.push(filepath)
           done++
         } catch (error) {
@@ -451,6 +477,7 @@ export async function runItem(
     limitRate: opts.limitRate,
     concurrentFragments: opts.concurrentFragments,
     impersonate: opts.impersonate,
+    playlistItems: opts.playlistItems,
     filenameTemplate: opts.filenameTemplate,
     extraArgs: opts.extraArgs,
     sections: opts.sections,
@@ -692,6 +719,9 @@ export type ParallelQueueOptions = {
   limitRate?: string
   concurrentFragments?: number
   impersonate?: string
+  /** 9.2: headless --playlist-items spec. The TUI carries its marks on the
+   * choice instead; either way only the selected entries download. */
+  playlistItems?: string
   filenameTemplate?: string
   /** REQ-030: raw yt-dlp args from --arg/--template. */
   extraArgs?: string[]
@@ -805,6 +835,7 @@ export function createParallelQueue(opts: ParallelQueueOptions): ParallelQueue {
     limitRate: opts.limitRate,
     concurrentFragments: opts.concurrentFragments,
     impersonate: opts.impersonate,
+    playlistItems: opts.playlistItems,
     filenameTemplate: opts.filenameTemplate,
     extraArgs: opts.extraArgs,
     sections: opts.sections,
@@ -1102,6 +1133,9 @@ export type ScriptableOptions = {
   limitRate?: string
   concurrentFragments?: number
   impersonate?: string
+  /** 9.2: headless --playlist-items spec. The TUI carries its marks on the
+   * choice instead; either way only the selected entries download. */
+  playlistItems?: string
   filenameTemplate?: string
   /** REQ-030: raw yt-dlp args from --arg/--template. */
   extraArgs?: string[]
@@ -1168,6 +1202,7 @@ export async function runScriptable(
       embedSubs: opts.embedSubs,
       aria2c: opts.aria2c,
       aria2cShimDir: opts.aria2cShimDir,
+      playlistItems: opts.playlistItems,
       filenameTemplate: opts.filenameTemplate,
       extraArgs: opts.extraArgs,
       sections: opts.sections,
@@ -1175,7 +1210,17 @@ export async function runScriptable(
       retryBackoffMs: opts.retryBackoffMs,
       maxRetryAttempts: opts.maxRetryAttempts,
       signal: opts.signal,
-      choiceFor: info => (opts.scriptable === 'mp3' ? audioChoice(info) : bestChoice(info)),
+      choiceFor: info => {
+        if (opts.scriptable === 'mp3') return audioChoice(info)
+        // 9.2: a headless selection on a playlist resolves to the playlist
+        // MAX choice carrying the marks (bestChoice would download one video)
+        const parsed = opts.playlistItems ? parsePlaylistItems(opts.playlistItems) : undefined
+        if (parsed && isPlaylistInfo(info)) {
+          const max = playlistOptions(info)[0]
+          if (max) return {...max, playlistItems: parsed}
+        }
+        return bestChoice(info)
+      },
       jsRuntime: opts.jsRuntime,
       limitRate: opts.limitRate,
       concurrentFragments: opts.concurrentFragments,

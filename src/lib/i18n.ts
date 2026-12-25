@@ -66,6 +66,15 @@ const es = {
   'ui.backgroundTitle': 'En curso',
   'ui.backgroundSubtitle': 'lo que sigue descargándose mientras usás la terminal',
   'ui.backgroundEmpty': 'No hay descargas en curso.',
+  'entries.title': 'Videos de la lista',
+  'entries.loading': 'Cargando la lista…',
+  'entries.error': 'No pude leer la lista de videos.',
+  'entries.markedCount': '{marked} de {total} marcados',
+  'entries.toggle': 'marcar',
+  'entries.confirm': 'seguir',
+  'entries.all': 'todas',
+  'entries.none': 'ninguna',
+  'entries.rangeHint': 'rango',
 
   // ── about screen ──────────────────────────────────────────────────────────
   'about.ideaTitle': 'MI FILOSOFÍA',
@@ -278,6 +287,8 @@ const es = {
   'args.retrySleepNeedsValue': '--retry-sleep necesita un valor (ej. 1 o fragment:exp=1:20)',
   'args.retrySleep': '--retry-sleep: valor inválido “{value}”',
   'args.rateLimitNeedsValue': 'Falta el valor de --rate-limit',
+  'args.playlistItemsNeedsValue': 'Falta el valor de --playlist-items (ej. 1,3,5-7)',
+  'args.playlistItemsInvalid': '--playlist-items: selección inválida “{value}” — usá números y rangos, por ejemplo 1,3,5-7',
   'args.concurrentFragmentsZero': '--concurrent-fragments 0 no descarga fragmentos: usá 1 o más',
   'args.rateLimit': '--rate-limit: valor inválido “{value}” — usá bytes/s o un sufijo K, M o G (ej. 50K, 2M)',
   'args.impersonate': '--impersonate: valor inválido “{value}” — usá un cliente como chrome, edge o safari, con :os opcional',
@@ -408,6 +419,7 @@ const es = {
   'ytdlp.playlistMax': 'Lista · MAX {count}',
   'ytdlp.playlistSd': 'Lista · 360p {count}',
   'ytdlp.playlistAudio': 'Lista · AUDIO {count}',
+  'ytdlp.playlistPick': 'Elegir videos {count}',
   'ytdlp.countAll': '(todos)',
   'ytdlp.sponsorblockFeature': 'SponsorBlock',
   'ytdlp.sponsorblockMarkFeature': 'el marcado de SponsorBlock',
@@ -513,6 +525,7 @@ const es = {
   'queue.pickUnavailable': '“{url}”: el selector interactivo no está disponible en este modo',
   'queue.playlistMissing': '“{url}”: no se pudo detectar una playlist',
   'queue.playlistEmpty': '“{url}”: la playlist no tiene videos',
+  'queue.playlistSelectionEmpty': 'La selección no incluye ningún video de la lista.',
   'queue.maxPerEntry': 'máxima por entrada',
 
   // ── backup ────────────────────────────────────────────────────────────────
@@ -570,6 +583,15 @@ const en: Record<MessageKey, string> = {
   'ui.backgroundTitle': 'In progress',
   'ui.backgroundSubtitle': 'what keeps downloading while you use the terminal',
   'ui.backgroundEmpty': 'Nothing is downloading right now.',
+  'entries.title': 'Videos in the list',
+  'entries.loading': 'Loading the list…',
+  'entries.error': 'Could not read the video list.',
+  'entries.markedCount': '{marked} of {total} marked',
+  'entries.toggle': 'mark',
+  'entries.confirm': 'continue',
+  'entries.all': 'all',
+  'entries.none': 'none',
+  'entries.rangeHint': 'range',
 
   // ── about screen ──────────────────────────────────────────────────────────
   'about.ideaTitle': 'MY PHILOSOPHY',
@@ -768,6 +790,8 @@ const en: Record<MessageKey, string> = {
   'args.retrySleepNeedsValue': '--retry-sleep needs a value (e.g. 1 or fragment:exp=1:20)',
   'args.retrySleep': '--retry-sleep invalid value “{value}”',
   'args.rateLimitNeedsValue': 'Missing value for --rate-limit',
+  'args.playlistItemsNeedsValue': 'Missing value for --playlist-items (e.g. 1,3,5-7)',
+  'args.playlistItemsInvalid': '--playlist-items: invalid selection “{value}” — use numbers and ranges, e.g. 1,3,5-7',
   'args.concurrentFragmentsZero': '--concurrent-fragments 0 downloads no fragments: use 1 or more',
   'args.rateLimit': '--rate-limit invalid value “{value}” — use bytes/s or a K, M or G suffix (e.g. 50K, 2M)',
   'args.impersonate': '--impersonate invalid value “{value}” — use a client like chrome, edge or safari, with optional :os',
@@ -896,6 +920,7 @@ const en: Record<MessageKey, string> = {
   'ytdlp.playlistMax': 'Playlist · MAX {count}',
   'ytdlp.playlistSd': 'Playlist · 360p {count}',
   'ytdlp.playlistAudio': 'Playlist · AUDIO {count}',
+  'ytdlp.playlistPick': 'Choose videos {count}',
   'ytdlp.countAll': '(all)',
   'ytdlp.sponsorblockFeature': 'SponsorBlock',
   'ytdlp.sponsorblockMarkFeature': 'SponsorBlock marking',
@@ -1002,6 +1027,7 @@ const en: Record<MessageKey, string> = {
   'queue.pickUnavailable': '“{url}”: the interactive picker is not available in this mode',
   'queue.playlistMissing': '“{url}”: no playlist could be detected',
   'queue.playlistEmpty': '“{url}”: the playlist has no videos',
+  'queue.playlistSelectionEmpty': 'The selection includes no videos from the list.',
   'queue.maxPerEntry': 'max per entry',
 
   'backup.usage': 'herlink backup export <file> | restore <file> [--apply]',
@@ -1065,7 +1091,7 @@ export function localeName(locale: Locale): string {
   return t(locale === 'es' ? 'locale.nameEs' : 'locale.nameEn')
 }
 
-export type HintScreen = 'input' | 'picker' | 'downloads' | 'done' | 'search' | 'history' | 'files' | 'background' | 'about' | 'update' | 'welcome'
+export type HintScreen = 'input' | 'picker' | 'downloads' | 'done' | 'search' | 'history' | 'files' | 'background' | 'about' | 'update' | 'welcome' | 'entries'
 
 /** Footer shortcut rows, translated. Keys (↵, esc, …) never change. */
 export function hints(locale: Locale = activeLocale): Record<HintScreen, Array<[string, string]>> {
@@ -1116,6 +1142,14 @@ export function hints(locale: Locale = activeLocale): Record<HintScreen, Array<[
     ],
     update: [
       ['r', t('hint.recheck', undefined, locale)],
+      ['esc', t('hint.back', undefined, locale)],
+      ['^c', t('hint.exit', undefined, locale)],
+    ],
+    entries: [
+      ['↑↓', t('hint.choose', undefined, locale)],
+      ['␣', t('entries.toggle', undefined, locale)],
+      ['r', t('entries.rangeHint', undefined, locale)],
+      ['↵', t('entries.confirm', undefined, locale)],
       ['esc', t('hint.back', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
     ],

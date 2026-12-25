@@ -419,11 +419,11 @@ test('pickerWheelStep: a click moves nothing — clicks use the text hit-testing
 test('pickerOptions: a playlist shows ONLY the playlist options, hiding single-video choices (REQ-018)', () => {
   const {choices, playlists} = pickerOptions({title: 'pl', playlist_id: 'PL123', playlist_count: 5})
   assert.equal(choices.length, 0, 'single-video choices (Actual · MAX (1), Audio · mp3) must be hidden')
-  assert.equal(playlists.length, 3, 'exactly the three playlist options')
+  assert.equal(playlists.length, 4, 'the three download options plus the 9.2 entry-picker lead-in')
   assert.ok(playlists.every(p => p.playlist === true), 'every playlist option carries the playlist flag')
   assert.deepEqual(
     playlists.map(p => p.label),
-    ['Lista · MAX (5)', 'Lista · 360p (5)', 'Lista · AUDIO (5)'],
+    ['Lista · MAX (5)', 'Lista · 360p (5)', 'Lista · AUDIO (5)', 'Elegir videos (5)'],
   )
 })
 

@@ -20,6 +20,7 @@ import {clickTargetAt, findFrameRow, frameRowSpan, type ClickTarget} from './lib
 import {footerHints} from './lib/footer.js'
 import {clampCommandIndex, isCommandQuery, matchCommands, nextCommandIndex, type Command} from './lib/commands.js'
 import {canAutoUpdate, checkAppUpdate, detectInstallMethod, installRootFor, type LatestRelease} from './lib/app-update.js'
+import {reduceEntriesKey, type EntriesKeyEvent} from './lib/playlist-selection.js'
 import {type UpdateScreenState, updateLines, updateView} from './lib/update-view.js'
 import {saveConfig} from './lib/config.js'
 import {
@@ -87,6 +88,8 @@ import {
   isBundledBinary,
   maybeSelfUpdate,
   playlistOptions,
+  probePlaylistEntries,
+  type PlaylistEntryInfo,
   type Access,
   type Aria2cStatus,
   type DownloadChoice,
@@ -106,8 +109,8 @@ const choiceValueFor = (playlistIndex: number) => -(playlistIndex + 1)
 const choiceLabel = (choice: DownloadChoice) => `${choice.kind === 'audio' ? '♪ ' : '▶ '}${choice.label}`
 
 /**
- * Picker options — REQ-018: a playlist URL shows ONLY the three playlist
- * options (MAX / 360p / AUDIO), hiding the single-video "Actual · MAX (1)” and
+ * Picker options — REQ-018: a playlist URL shows ONLY the playlist
+ * options (MAX / 360p / AUDIO plus the 9.2 entry-picker lead-in), hiding the single-video "Actual · MAX (1)” and
  * "Audio · mp3" rows (a playlist never matches the "1 video / 1 file" mental
  * model those labels promise). A plain video shows the single-video choices.
  * The two sets are never shown together.
@@ -207,7 +210,8 @@ export const isListScreen = (screen: Screen): boolean =>
   screen === 'files' ||
   screen === 'background' ||
   screen === 'about' ||
-  screen === 'update'
+  screen === 'update' ||
+  screen === 'entries'
 
 /**
  * Below this height a list screen drops the rose. The full layout needs the
@@ -386,6 +390,7 @@ export type Screen =
   | 'about'
   | 'update'
   | 'welcome'
+  | 'entries'
 
 /** One row of the downloads screen, keyed by itemId in insertion order (D5). */
 export type ItemState = {
@@ -855,6 +860,7 @@ type AppProps = {
   embedSubs?: boolean
   aria2c?: boolean
   limitRate?: string
+  playlistItems?: string
   concurrentFragments?: number
   impersonate?: string
   player?: string
@@ -1022,6 +1028,7 @@ function AppContent({
   embedSubs,
   aria2c,
   limitRate,
+  playlistItems,
   concurrentFragments,
   impersonate,
   player,
@@ -1066,6 +1073,7 @@ function AppContent({
   embedSubs?: boolean
   aria2c?: boolean
   limitRate?: string
+  playlistItems?: string
   concurrentFragments?: number
   impersonate?: string
   player?: string
@@ -1159,6 +1167,24 @@ function AppContent({
   // controlled picker cursor — drives the ScrollableList viewport from the
   // wheel and the keys; highlightRef mirrors it for the click/↵-hint paths
   const [pickerActiveIndex, setPickerActiveIndex] = useState(0)
+  // 9.2: the playlist entry picker. Its marks ride back to the strategy
+  // picker on entriesSelectionRef and attach to the resolved choice.
+  const [entriesItemId, setEntriesItemId] = useState<string>()
+  const [entriesState, setEntriesState] = useState<
+    | {phase: 'loading'}
+    | {phase: 'error'}
+    | {
+        phase: 'ready'
+        entries: PlaylistEntryInfo[]
+        marked: number[]
+        cursor: number
+        scroll: number
+        range: string | null
+        jump: string
+      }
+  >()
+  const entriesSelectionRef = useRef(new Map<string, number[]>())
+  const entriesLoadRef = useRef(0)
   const [warning, setWarning] = useState<string | undefined>(initialWarning)
   // 5.5: a newer release, if one exists. The check runs in the background after
   // the first frame; a slow or offline network never holds the interface. It
@@ -1507,6 +1533,7 @@ function AppContent({
           aria2cShimDir: init.aria2cShimDir,
           jsRuntime: init.jsRuntime,
           limitRate,
+          playlistItems,
           concurrentFragments,
           impersonate,
           resume,
@@ -2296,6 +2323,44 @@ function AppContent({
       }
       if (exitArmed) setExitArmed(false)
       if (openNotice) setOpenNotice(undefined)
+      // 9.2: the entry picker owns its keys wholesale while it is up. Input
+      // folds through the pure reducer one char at a time, so a pasted burst
+      // ("2-3" arriving as a single event) behaves exactly like slow typing.
+      if (screen === 'entries') {
+        if (entriesState?.phase === 'ready') {
+          const st = entriesState
+          const subset = {marked: st.marked, cursor: st.cursor, scroll: st.scroll, range: st.range, jump: st.jump}
+          const applyEntries = (event: EntriesKeyEvent) => {
+            const {state: next, action} = reduceEntriesKey(subset, event, st.entries.length, entriesVisibleRows)
+            if (action === 'confirm') confirmEntries()
+            else if (action === 'cancel') cancelEntries()
+            else setEntriesState({...st, ...next})
+          }
+          if (key.downArrow) { applyEntries({type: 'down'}); return }
+          if (key.upArrow) { applyEntries({type: 'up'}); return }
+          if (key.return) { applyEntries({type: 'enter'}); return }
+          if (key.escape) { applyEntries({type: 'esc'}); return }
+          if (key.backspace) { applyEntries({type: 'backspace'}); return }
+          if (!key.ctrl && !key.meta && _input.length > 0) {
+            let current = subset
+            for (const char of _input) {
+              current = reduceEntriesKey(current, {type: 'char', char}, st.entries.length, entriesVisibleRows).state
+            }
+            if (
+              current.marked !== st.marked ||
+              current.cursor !== st.cursor ||
+              current.scroll !== st.scroll ||
+              current.range !== st.range ||
+              current.jump !== st.jump
+            ) {
+              setEntriesState({...st, ...current})
+            }
+          }
+          return
+        }
+        if (key.escape) cancelEntries()
+        return
+      }
       // one gesture, both directions: ^f sends the run behind the home screen
       // and opens it from there. ↵ on the progress screen does the same, but
       // this one works from home, where the run is otherwise unreachable.
@@ -2532,7 +2597,15 @@ function AppContent({
       // playlist option at index -(value+1) (REQ-018)
       const playlistOpt = pickerPlaylists[-1 - item.value]
       if (!playlistOpt) return
-      choice = playlistOpt
+      if (playlistOpt.pickEntries) {
+        // 9.2: "Elegir cuáles bajar" never resolves directly — it opens the
+        // entry picker; the strategy picked afterwards carries the marks.
+        openEntries(itemId, pickerUrl)
+        return
+      }
+      const marked = entriesSelectionRef.current.get(itemId)
+      choice = marked ? {...playlistOpt, playlistItems: marked} : playlistOpt
+      entriesSelectionRef.current.delete(itemId)
     } else {
       const picked = pickerChoices[item.value]
       if (!picked) return
@@ -2546,12 +2619,75 @@ function AppContent({
     setScreen(screenAfterPickerClose(pickersRef.current.size, screen, pickerOriginRef.current))
   }
 
+  /** 9.2: flat-list the playlist so the user can mark which entries download. */
+  const openEntries = (itemId: string, url: string | undefined) => {
+    const load = ++entriesLoadRef.current
+    setEntriesItemId(itemId)
+    setEntriesState({phase: 'loading'})
+    setScreen('entries')
+    void (async () => {
+      try {
+        if (!url) throw new Error('no url')
+        const init = await getInit().get()
+        const listed = await probePlaylistEntries(init.ytdlp, url, {
+          jsRuntime: init.jsRuntime,
+          noUpdate: init.noUpdate,
+        })
+        if (entriesLoadRef.current !== load) return
+        if (!listed || listed.entries.length === 0) {
+          setEntriesState({phase: 'error'})
+          return
+        }
+        setEntriesState({
+          phase: 'ready',
+          entries: listed.entries,
+          marked: listed.entries.map((_, i) => i + 1),
+          cursor: 0,
+          scroll: 0,
+          range: null,
+          jump: '',
+        })
+      } catch {
+        if (entriesLoadRef.current === load) setEntriesState({phase: 'error'})
+      }
+    })()
+  }
+
+  const moveEntriesCursor = (delta: number) => {
+    setEntriesState(prev => {
+      if (!prev || prev.phase !== 'ready') return prev
+      let current = {marked: prev.marked, cursor: prev.cursor, scroll: prev.scroll, range: prev.range, jump: prev.jump}
+      for (let i = 0; i < Math.abs(delta); i++) {
+        current = reduceEntriesKey(current, {type: delta > 0 ? 'down' : 'up'}, prev.entries.length, entriesVisibleRows).state
+      }
+      return {...prev, ...current}
+    })
+  }
+
+  const confirmEntries = () => {
+    if (!entriesItemId || entriesState?.phase !== 'ready' || entriesState.marked.length === 0) return
+    entriesSelectionRef.current.set(entriesItemId, [...entriesState.marked].sort((a, b) => a - b))
+    // back at the strategies the cursor leads with MAX again: Enter means
+    // "download my marks at best quality", not "reopen the picker"
+    setPickerActiveIndex(0)
+    setScreen('picker')
+  }
+
+  const cancelEntries = () => {
+    entriesLoadRef.current++
+    if (entriesItemId) entriesSelectionRef.current.delete(entriesItemId)
+    setEntriesState(undefined)
+    setEntriesItemId(undefined)
+    setScreen('picker')
+  }
+
   // The theme lives in the palette now (/tema); the footer no longer carries a
   // theme key, so the shortcut is gone rather than merely hidden.
   // The footer is derived from what the current state can actually do: a row
   // for an action that does nothing (or that promises "all" over one link) is
   // worse than no row. See lib/footer.ts for the rules.
   const listRows = listLimit(termRows, usesCompactHeader(screen, termRows))
+  const entriesVisibleRows = Math.max(3, listLimit(termRows, usesCompactHeader('entries', termRows)))
   // 7.2: the done screen's file window — its size is what the footer compares
   // the file count against to decide whether ↑↓ exists on this screen
   const doneWin = doneInfo ? filepathWindow(doneInfo.filepaths, termRows, doneScroll) : undefined
@@ -2787,6 +2923,11 @@ function AppContent({
           }
           return
         }
+        if (screen === 'entries') {
+          const step = pickerWheelStep(event.kind)
+          if (step !== 0) moveEntriesCursor(step)
+          return
+        }
         // Only the visible picker consumes it otherwise (wheel-up → choice 0 side)
         if (screen !== 'picker' || !pickerItemId) return
         const total = pickerChoices.length + pickerPlaylists.length
@@ -3014,6 +3155,52 @@ function AppContent({
               <Text color={theme.muted}>{t('picker.ffmpegBroken', undefined, language)}</Text>
             ) : null}
           </Panel>
+        </Box>
+      )}
+
+      {screen === 'entries' && (
+        <Box flexDirection="column" alignItems="center" width={contentWidth}>
+          <Box flexDirection="column" width={boxWidth}>
+          <Text bold color={theme.accent}>
+            {t('entries.title')}
+          </Text>
+          {entriesState?.phase === 'ready' ? (
+            <>
+              <Text color={theme.muted}>
+                {t('entries.markedCount', {
+                  marked: entriesState.marked.length,
+                  total: entriesState.entries.length,
+                })}
+                {entriesState.range !== null
+                  ? ` · r: ${entriesState.range}`
+                  : entriesState.jump !== ''
+                    ? ` · ${entriesState.jump}`
+                    : ''}
+              </Text>
+              {entriesState.entries
+                .slice(entriesState.scroll, entriesState.scroll + entriesVisibleRows)
+                .map((entry, offset) => {
+                  const index = entriesState.scroll + offset
+                  const marked = entriesState.marked.includes(index + 1)
+                  const isCursor = index === entriesState.cursor
+                  return (
+                    <Text
+                      key={`${entry.id}-${index}`}
+                      bold={isCursor}
+                      color={isCursor ? theme.text : theme.muted}
+                      backgroundColor={isCursor ? theme.selection : undefined}
+                    >
+                      {truncate(`${marked ? '▣' : '▢'} ${index + 1}. ${entry.title ?? entry.id}`, boxWidth)}
+                    </Text>
+                  )
+                })}
+            </>
+          ) : entriesState?.phase === 'error' ? (
+            <Text color={theme.warning}>{t('entries.error')}</Text>
+          ) : (
+            <Text color={theme.muted}>{t('entries.loading')}</Text>
+          )}
+          </Box>
         </Box>
       )}
 

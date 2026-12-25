@@ -2306,3 +2306,113 @@ test('parallelQueue: a 403 still lands as an error row, not a network hold', asy
   assert.equal(queue.isHeld(), false)
   assert.equal(states[states.length - 1], 'error')
 })
+
+test('9.2: a choice selection downloads only the marked entries (per-entry window)', async () => {
+  const calls: string[] = []
+  const outcome = await runQueue(
+    [{url: 'https://example.com/pl'}],
+    {
+      ytdlp: 'yt-dlp',
+      outDir: '/tmp/Downloads',
+      ffmpeg: {available: false},
+      choiceFor: () => ({...playlistChoice, playlistItems: [1, 3]}),
+    },
+    {
+      probe: async () => ({
+        info: {title: 'pl', playlist_id: 'PL123', playlist_count: 3},
+        infoJsonPath: '/tmp/info.json',
+      }),
+      download: async (opts: DownloadArgs & {ytdlp: string}) => {
+        calls.push(`download:${opts.playlistIndex}`)
+        assert.equal(opts.playlistItems, undefined, 'the window scopes each entry; no spec rides along')
+        return `/tmp/Downloads/entry-${opts.playlistIndex}.mp4`
+      },
+    },
+  )
+  assert.deepEqual(calls, ['download:1', 'download:3'])
+  assert.equal(outcome.filepaths.length, 2)
+})
+
+test('9.2: the headless --playlist-items spec narrows the per-entry window', async () => {
+  const calls: string[] = []
+  await runQueue(
+    [{url: 'https://example.com/pl'}],
+    {
+      ytdlp: 'yt-dlp',
+      outDir: '/tmp/Downloads',
+      ffmpeg: {available: false},
+      choiceFor: () => playlistChoice,
+      playlistItems: '2',
+    },
+    {
+      probe: async () => ({
+        info: {title: 'pl', playlist_id: 'PL123', playlist_count: 3},
+        infoJsonPath: '/tmp/info.json',
+      }),
+      download: async (opts: DownloadArgs & {ytdlp: string}) => {
+        calls.push(`download:${opts.playlistIndex}`)
+        return `/tmp/Downloads/entry-${opts.playlistIndex}.mp4`
+      },
+    },
+  )
+  assert.deepEqual(calls, ['download:2'])
+})
+
+test('9.2: unknown count hands the selection to yt-dlp as --playlist-items', async () => {
+  const seen: Array<string | undefined> = []
+  const outcome = await runQueue(
+    [{url: 'https://example.com/pl'}],
+    {
+      ytdlp: 'yt-dlp',
+      outDir: '/tmp/Downloads',
+      ffmpeg: {available: false},
+      choiceFor: () => ({...playlistChoice, playlistItems: [2, 3]}),
+    },
+    {
+      probe: async () => ({
+        info: {title: 'pl', playlist_id: 'PL123'},
+        infoJsonPath: '/tmp/info.json',
+      }),
+      download: async (opts: DownloadArgs & {ytdlp: string}, handlers) => {
+        seen.push(opts.playlistItems)
+        handlers.onFile?.('/tmp/Downloads/entry-2.mp4')
+        handlers.onFile?.('/tmp/Downloads/entry-3.mp4')
+        return '/tmp/Downloads/entry-2.mp4'
+      },
+    },
+  )
+  assert.deepEqual(seen, ['2,3'])
+  assert.equal(outcome.filepaths.length, 2)
+})
+
+test('9.2: runScriptable with --playlist-items downloads only the selected entries', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'herlink-out-'))
+  const log = mock.method(console, 'log', () => {})
+  const err = mock.method(process.stderr, 'write', () => true)
+  try {
+    const outDir = path.join(tmp, 'videos')
+    const calls: string[] = []
+    const outcome = await runScriptable(
+      'yt-dlp',
+      [{url: 'https://example.com/pl'}],
+      {outDir, scriptable: 'best', playlistItems: '2'},
+      {
+        probe: async () => ({
+          info: {title: 'pl', playlist_id: 'PL123', playlist_count: 3},
+          infoJsonPath: '/tmp/info.json',
+        }),
+        download: async (opts: DownloadArgs & {ytdlp: string}) => {
+          calls.push(`download:${opts.playlistIndex}`)
+          return path.join(outDir, `entry-${opts.playlistIndex}.mp4`)
+        },
+        findFfmpeg: async () => ({available: false}),
+      },
+    )
+    assert.deepEqual(calls, ['download:2'])
+    assert.equal(outcome.filepaths.length, 1)
+  } finally {
+    log.mock.restore()
+    err.mock.restore()
+    fs.rmSync(tmp, {recursive: true, force: true})
+  }
+})
