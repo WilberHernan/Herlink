@@ -92,3 +92,13 @@ test('parseSubscriptionsFile rejects documents that would not round-trip', () =>
     /url/,
   )
 })
+
+test('parseSubscriptionsFile keeps a known format and drops junk instead of failing (9.3)', () => {
+  const base = {url: 'u', title: 't', addedAt: 'a', seen: []}
+  const mp3 = parseSubscriptionsFile({schemaVersion: 1, items: [{...base, format: 'mp3'}]})
+  assert.equal(mp3.items[0]?.format, 'mp3')
+  const junk = parseSubscriptionsFile({schemaVersion: 1, items: [{...base, format: 'wav'}]})
+  assert.equal(junk.items[0]?.format, undefined, 'an unknown format reads as the best default')
+  const absent = parseSubscriptionsFile({schemaVersion: 1, items: [base]})
+  assert.equal(absent.items[0]?.format, undefined, 'pre-9.3 rows keep parsing unchanged')
+})

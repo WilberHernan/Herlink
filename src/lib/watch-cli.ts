@@ -99,15 +99,28 @@ export async function runWatchCommand(
       return 0
     }
     for (const item of items) {
-      console.log(t('watch.listItem', {title: item.title, url: item.url}))
+      console.log(
+        t('watch.listItem', {title: item.title, url: item.url}) +
+          (item.format === 'mp3' ? t('watch.mp3Tag') : ''),
+      )
     }
     return 0
   }
 
   if (command === 'add') {
-    const url = tail[0]
-    if (tail.length !== 1 || url === undefined || !isProbablyUrl(url)) {
-      console.error(url === undefined || tail.length !== 1 ? usage() : `herlink: ${t('ui.notALink')}`)
+    // 9.3: --mp3/--best pick what a downloading check fetches for this watch
+    // (a music channel as mp3, everything else best). Both together, or any
+    // other flag, is a usage error — never a silent guess.
+    const flags = tail.filter(arg => arg.startsWith('-'))
+    const url = tail.find(arg => !arg.startsWith('-'))
+    const badFlag = flags.some(flag => flag !== '--mp3' && flag !== '--best')
+    const bothFormats = flags.includes('--mp3') && flags.includes('--best')
+    if (url === undefined || tail.length !== flags.length + 1 || badFlag || bothFormats) {
+      console.error(usage())
+      return 1
+    }
+    if (!isProbablyUrl(url)) {
+      console.error(`herlink: ${t('ui.notALink')}`)
       return 1
     }
     try {
@@ -126,9 +139,13 @@ export async function runWatchCommand(
         url,
         title,
         addedAt: new Date().toISOString(),
+        ...(flags.includes('--mp3') ? {format: 'mp3' as const} : {}),
         seen: probed.entries.map(entry => entry.id),
       })
-      console.log(t('watch.added', {title, count: probed.entries.length}))
+      console.log(
+        t('watch.added', {title, count: probed.entries.length}) +
+          (flags.includes('--mp3') ? t('watch.mp3Tag') : ''),
+      )
       return 0
     } catch (error) {
       console.error(`herlink: ${message(error)}`)
@@ -196,7 +213,7 @@ export async function runWatchCommand(
           fresh.map(entry => ({url: entry.url})),
           {
             outDir,
-            scriptable: 'best',
+            scriptable: item.format === 'mp3' ? 'mp3' : 'best',
             jsRuntime,
             noUpdate,
             onItemSettled: (settled, result) => {
