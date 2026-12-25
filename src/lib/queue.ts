@@ -49,7 +49,14 @@ export type QueueItem = {
   paused?: boolean
 }
 export type QueueOutcome = {filepaths: string[]; errors: string[]; cancelled: boolean; networkHold?: boolean}
-export type Outcome = {filepaths?: string[]; errors?: string[]; cancelled?: boolean; networkHold?: boolean}
+export type Outcome = {
+  filepaths?: string[]
+  errors?: string[]
+  cancelled?: boolean
+  networkHold?: boolean
+  /** The user confirmed an in-app update (9.1); run.tsx applies it after the TUI exits. */
+  applyUpdate?: {method: 'git' | 'npm-global'; version: string; root?: string}
+}
 
 // DRM-style failures (permanent 403 on the video stream) fall back to
 // audio-only once — a fresh extraction cannot fix them (D-DRM)

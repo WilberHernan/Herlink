@@ -19,7 +19,7 @@ import {UpdateScreen} from './components/update-screen.js'
 import {clickTargetAt, findFrameRow, frameRowSpan, type ClickTarget} from './lib/click-map.js'
 import {footerHints} from './lib/footer.js'
 import {clampCommandIndex, isCommandQuery, matchCommands, nextCommandIndex, type Command} from './lib/commands.js'
-import {checkAppUpdate, detectInstallMethod, type LatestRelease} from './lib/app-update.js'
+import {canAutoUpdate, checkAppUpdate, detectInstallMethod, installRootFor, type LatestRelease} from './lib/app-update.js'
 import {type UpdateScreenState, updateLines, updateView} from './lib/update-view.js'
 import {saveConfig} from './lib/config.js'
 import {
@@ -1175,6 +1175,9 @@ function AppContent({
   // Only the latest forced check may write its result: `r` can be pressed while
   // the previous request is still in flight.
   const updateCheckRef = useRef(0)
+  // a confirmed in-app update (9.1) rides out through the unmount outcome:
+  // the screen asks, exit() tears Ink down, run.tsx applies and relaunches
+  const applyRequestRef = useRef<{method: 'git' | 'npm-global'; version: string; root?: string} | undefined>(undefined)
   // ^c with work in flight arms instead of exiting: background jobs are
   // invisible work, and killing them on the first keypress is not a decision
   // the user can take back
@@ -1805,7 +1808,11 @@ function AppContent({
   // finished run already reported via onAllDone, so queueRef is undefined here
   useEffect(() => {
     return () => {
-      if (queueRef.current) onOutcome(queueRef.current.currentOutcome())
+      if (applyRequestRef.current) {
+        onOutcome({...queueRef.current?.currentOutcome(), applyUpdate: applyRequestRef.current})
+      } else if (queueRef.current) {
+        onOutcome(queueRef.current.currentOutcome())
+      }
     }
   }, [onOutcome])
 
@@ -2043,6 +2050,26 @@ function AppContent({
     runUpdateCheck()
   }
 
+  /**
+   * `s` on the update screen: apply in place (9.1). Refused out loud while
+   * work is in flight — the update ends in a relaunch, and a relaunch must
+   * never eat a download. Unknown or not-yet-published methods never reach
+   * here: the screen offers them the manual text instead.
+   */
+  const applyUpdateFromScreen = () => {
+    if (updateState.kind !== 'available' || !canAutoUpdate(installMethod)) return
+    if (busyCount > 0) {
+      setUpdateLinkNotice(t('update.applyBusy'))
+      return
+    }
+    applyRequestRef.current = {
+      method: installMethod,
+      version: updateState.release.version,
+      root: installRootFor(installMethod),
+    }
+    exit()
+  }
+
   /** Hand the release page to the browser; a failure stays on the screen. */
   const openRelease = () => {
     const release = updateState.kind === 'available' ? updateState.release : updateRelease
@@ -2130,7 +2157,7 @@ function AppContent({
   const installMethod = useMemo(() => detectInstallMethod(), [])
   const updateRows = aboutLimit(termRows, usesCompactHeader('update', termRows))
   const updateDocLines = updateLines(
-    updateView(updateState, appVersion ?? '', installMethod, language),
+    updateView(updateState, appVersion ?? '', installMethod, language, busyCount > 0),
     aboutDocWidth(columns),
     updateLinkNotice,
   )
@@ -2361,6 +2388,16 @@ function AppContent({
       }
       if (screen === 'update' && _input === 'r' && !key.ctrl && !key.meta) {
         runUpdateCheck()
+        return
+      }
+      if (
+        screen === 'update' &&
+        updateState.kind === 'available' &&
+        (_input === 's' || _input === 'y') &&
+        !key.ctrl &&
+        !key.meta
+      ) {
+        applyUpdateFromScreen()
         return
       }
       if (
@@ -2627,6 +2664,8 @@ function AppContent({
     }
     if (key === 'o' && screen === 'about') return () => openRepo()
     if (key === 'r' && screen === 'update') return () => runUpdateCheck()
+    if ((key === 's' || key === 'y') && screen === 'update' && updateState.kind === 'available')
+      return applyUpdateFromScreen
     if (key === 'o' && screen === 'update' && updateState.kind === 'available')
       return () => openRelease()
     if (key === 'd' && screen === 'files') {

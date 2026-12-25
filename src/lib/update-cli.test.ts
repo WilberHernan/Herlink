@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import {setActiveLocale} from './i18n.js'
-import {execInvocation, runUpdateCommand, type ExecStep} from './update-cli.js'
+import {applyUpdateInPlace, execInvocation, relaunchSelf, runUpdateCommand, type ExecStep} from './update-cli.js'
 import type {FetchLike} from './app-update.js'
 
 const NOW = Date.parse('2026-12-13T12:00:00.000Z')
@@ -142,8 +142,10 @@ test('update: an unknown install explains how to update by hand instead of guess
 test('update --apply runs the safe git steps in order', async () => {
   await withScratch(async dir => {
     const calls: string[] = []
-    const exec: ExecStep = async (command, args) => {
+    const cwds: Array<string | undefined> = []
+    const exec: ExecStep = async (command, args, cwd) => {
       calls.push([command, ...args].join(' '))
+      cwds.push(cwd)
     }
     const captured = await capture(() =>
       runUpdateCommand(
@@ -152,12 +154,14 @@ test('update --apply runs the safe git steps in order', async () => {
         {
           ...baseOptions(dir, async () => response({tag_name: 'v0.5.0', prerelease: false})),
           installMethod: 'git',
+          installRootDir: () => dir,
           exec,
         },
       ),
     )
     assert.equal(captured.code, 0)
     assert.deepEqual(calls, ['git pull --ff-only', 'npm install', 'npm run build'])
+    assert.deepEqual(cwds, [dir, dir, dir], 'every step runs in the install root, never the caller cwd')
     assert.match(captured.out.join('\n'), /Actualización aplicada/)
   })
 })
@@ -265,4 +269,62 @@ test('update: Windows prints the checkout steps one per line', async () => {
     assert.match(out, /herlink update --apply/)
     assert.doesNotMatch(out, /&&/)
   })
+})
+
+test('applyUpdateInPlace runs the steps in the root and reports the installed version', async () => {
+  await withScratch(async dir => {
+    setActiveLocale('es')
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({name: 'herlink', version: '0.6.3'}))
+    const calls: Array<{line: string; cwd?: string}> = []
+    const logs: string[] = []
+    const result = await applyUpdateInPlace(
+      {method: 'git', version: '0.6.2', root: dir},
+      {
+        exec: async (command, args, cwd) => {
+          calls.push({line: [command, ...args].join(' '), cwd})
+        },
+        log: line => logs.push(line),
+      },
+    )
+    assert.deepEqual(result, {ok: true, version: '0.6.3'})
+    assert.deepEqual(calls.map(call => call.line), ['git pull --ff-only', 'npm install', 'npm run build'])
+    assert.ok(calls.every(call => call.cwd === dir), 'steps run in the install root')
+    assert.match(logs.join('\n'), /▸ git pull --ff-only/)
+  })
+})
+
+test('applyUpdateInPlace stops at the first failing step and names it', async () => {
+  const calls: string[] = []
+  const result = await applyUpdateInPlace(
+    {method: 'git', version: '0.6.2', root: '/some/checkout'},
+    {
+      exec: async (command, args) => {
+        calls.push([command, ...args].join(' '))
+        if (command === 'npm' && args[0] === 'install') throw new Error('boom')
+      },
+      log: () => {},
+    },
+  )
+  assert.deepEqual(result, {ok: false, step: 'npm install', reason: 'boom'})
+  assert.deepEqual(calls, ['git pull --ff-only', 'npm install'], 'nothing after the failure runs')
+})
+
+test('relaunchSelf spawns a detached fresh herlink and reports failure honestly', () => {
+  const seen: Array<{command: string; args: string[]; detached?: boolean; stdio?: string}> = []
+  let unrefd = false
+  const ok = relaunchSelf(
+    ['--lang', 'es'],
+    ((command: string, args: string[], options: {stdio: string; detached: boolean}) => {
+      seen.push({command, args, detached: options.detached, stdio: options.stdio})
+      return {unref: () => { unrefd = true }}
+    }) as never,
+    '/some/checkout/dist/cli.js',
+  )
+  assert.equal(ok, true)
+  assert.equal(unrefd, true)
+  assert.equal(seen[0]?.command, process.execPath)
+  assert.deepEqual(seen[0]?.args.slice(1), ['--lang', 'es'])
+  assert.equal(seen[0]?.detached, true)
+  const failed = relaunchSelf([], (() => { throw new Error('no spawn') }) as never, '/x/cli.js')
+  assert.equal(failed, false)
 })

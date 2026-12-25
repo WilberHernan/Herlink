@@ -1,8 +1,12 @@
 import {spawn} from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
 import {
   canAutoUpdate,
   checkAppUpdate,
   detectInstallMethod,
+  installRootFor,
+  parseVersion,
   updateCommand,
   updateSteps,
   type FetchLike,
@@ -23,7 +27,7 @@ import {methodLabel} from './update-view.js'
  * cannot recognise is only ever described, never changed.
  */
 
-export type ExecStep = (command: string, args: string[]) => Promise<void>
+export type ExecStep = (command: string, args: string[], cwd?: string) => Promise<void>
 
 // Every update step is a fixed command plus a parsed X.Y.Z version, so a token
 // with whitespace or shell syntax is a programming error, never user input.
@@ -48,17 +52,27 @@ export function execInvocation(
   return {command: comspec, args: ['/d', '/s', '/c', [command, ...args].join(' ')]}
 }
 
-const defaultExec: ExecStep = (command, args) => {
-  const spec = execInvocation(command, args)
-  return new Promise((resolve, reject) => {
-    const child = spawn(spec.command, spec.args, {stdio: 'inherit', windowsHide: true})
-    child.once('error', reject)
-    child.once('exit', code => {
-      if (code === 0) resolve()
-      else reject(new Error(`${command} exited ${code ?? 1}`))
+/** Steps run with inherited stdio so the user watches real output. `cwd` is
+ * the install root: a git pull from anywhere else is not a git repository. */
+export function makeExec(cwd?: string): ExecStep {
+  return (command, args) => {
+    const spec = execInvocation(command, args)
+    return new Promise((resolve, reject) => {
+      const child = spawn(spec.command, spec.args, {
+        stdio: 'inherit',
+        windowsHide: true,
+        ...(cwd ? {cwd} : {}),
+      })
+      child.once('error', reject)
+      child.once('exit', code => {
+        if (code === 0) resolve()
+        else reject(new Error(`${command} exited ${code ?? 1}`))
+      })
     })
-  })
+  }
 }
+
+const defaultExec: ExecStep = makeExec()
 
 export type UpdateCliOptions = {
   currentVersion: string
@@ -68,6 +82,7 @@ export type UpdateCliOptions = {
   connection?: ConnectionKind
   online?: boolean
   installMethod?: InstallMethod
+  installRootDir?: (method: InstallMethod) => string | undefined
   exec?: ExecStep
   platform?: NodeJS.Platform
 }
@@ -147,9 +162,10 @@ export async function runUpdateCommand(
   }
 
   const exec = options.exec ?? defaultExec
+  const root = options.installRootDir ? options.installRootDir(method) : installRootFor(method)
   try {
     for (const step of updateSteps(method, result.release.version)) {
-      await exec(step.command, step.args)
+      await exec(step.command, step.args, root)
     }
   } catch (error) {
     console.error(t('update.applyFailed', {reason: error instanceof Error ? error.message : String(error)}))
@@ -157,4 +173,79 @@ export async function runUpdateCommand(
   }
   console.log(t('update.applyDone'))
   return 0
+}
+
+export type ApplyUpdatePlan = {method: 'git' | 'npm-global'; version: string; root?: string}
+
+export type ApplyUpdateResult =
+  | {ok: true; version: string}
+  | {ok: false; step: string; reason: string}
+
+/**
+ * Runs a confirmed update in place (9.1): the same whitelisted steps
+ * `herlink update --apply` runs, in the install root, stopping at the first
+ * failure so a half-applied tree is reported as exactly that. The TUI path
+ * calls this after the screen has exited; the CLI path keeps its own loop.
+ */
+export async function applyUpdateInPlace(
+  plan: ApplyUpdatePlan,
+  options: {exec?: ExecStep; log?: (line: string) => void} = {},
+): Promise<ApplyUpdateResult> {
+  const exec = options.exec ?? makeExec(plan.root)
+  const log = options.log ?? ((line: string) => console.log(line))
+  for (const step of updateSteps(plan.method, plan.version)) {
+    const display = [step.command, ...step.args].join(' ')
+    log(t('update.applyStep', {command: display}))
+    try {
+      await exec(step.command, step.args, plan.root)
+    } catch (error) {
+      return {ok: false, step: display, reason: error instanceof Error ? error.message : String(error)}
+    }
+  }
+  let version = plan.version
+  if (plan.method === 'git' && plan.root) {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.join(plan.root, 'package.json'), 'utf8')) as {version?: unknown}
+      const parsed = typeof pkg.version === 'string' ? parseVersion(pkg.version) : undefined
+      if (parsed) version = `${parsed.major}.${parsed.minor}.${parsed.patch}`
+    } catch {
+      // the steps succeeded; the target version stands if the manifest is unreadable
+    }
+  }
+  return {ok: true, version}
+}
+
+type RelaunchSpawn = (
+  command: string,
+  args: string[],
+  options: {stdio: 'inherit'; detached: boolean; windowsHide: boolean},
+) => {unref: () => void}
+
+/**
+ * Starts a fresh herlink with the given argv and lets this process go. The
+ * caller strips positional URLs first: relaunching the original launch
+ * command verbatim would download the same links a second time.
+ */
+export function relaunchSelf(
+  args: string[],
+  spawnImpl: RelaunchSpawn = spawn as unknown as RelaunchSpawn,
+  cliPath: string = process.argv[1] ?? '',
+): boolean {
+  try {
+    let target = cliPath
+    try {
+      target = fs.realpathSync(cliPath)
+    } catch {
+      // keep the unresolved path; spawn will surface the failure as a throw
+    }
+    const child = spawnImpl(process.execPath, [target, ...args], {
+      stdio: 'inherit',
+      detached: true,
+      windowsHide: false,
+    })
+    child.unref()
+    return true
+  } catch {
+    return false
+  }
 }
