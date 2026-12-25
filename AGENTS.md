@@ -220,6 +220,31 @@ Good:
 - `docs: update the storage notes`
 - `feat: check free space before a download starts`
 
+### Writing philosophy — mature, warm, Colombian (maintainer, 2026-12-25)
+
+The interface voice is a mature poetic register, modelled on Julio Cortázar at his
+most precise: everyday words, each one chosen; short honest sentences; poetry as
+depth, never as ornament. Warm and close — the copy speaks to one person, made with
+love for the craft — without romantic excess, sweetness, or melancholy theatrics.
+Colombian identity lives in the dignity and warmth of the phrasing, never in slang
+and never in peninsular office diction: "archivos guardados en disco" is the smell
+to avoid; "lo que ya bajaste y quedó guardado" is the register. Philanthropy is the
+stance: assume a tired person on a small screen in Termux; explain plainly, invite,
+never scold or show off. The welcome tagline (`ui.tagline1`/`ui.tagline2`) is the
+maintainer's own written text and is never rewritten without his explicit word. No
+shipped demo, sample or favourite link: users paste their own addresses; the
+interface never recommends a video.
+
+### Cinematography — composition before decoration (maintainer, 2026-12-25)
+
+Every screen composes like a frame: elements that belong together stay visually
+attached at every terminal width and every text length. A short title must never
+strand the gauge or the pulse across an empty void (the downloading row's
+space-between is the known offender; an attached title → gauge composition is the
+fix). Before inventing, look at how mature TUIs compose the same row. Verify layout
+in a real terminal (tmux captures) with short AND long titles at the supported
+sizes; the test renderer cannot see a void.
+
 ## Releases
 
 The full policy and the note style live in `docs/releasing.md`. These are the rules that

@@ -2390,7 +2390,7 @@ function AppContent({
       }
       if (key.return) {
         if (screen === 'welcome') {
-          startDemoDownload()
+          markSeenAndGoHome()
           return
         }
         if (screen === 'files' && armedDelete) {
@@ -2451,14 +2451,6 @@ function AppContent({
     // so anything set before it is wiped. One call, at the end, is the only place
     // the "N invalid links were dropped" notice can survive (REQ-par-001).
     if (invalid.length > 0) setWarning(t('ui.invalidLinks', {count: invalid.length, list: invalid.join(', ')}))
-  }
-
-  const startDemoDownload = () => {
-    if (appVersion && seenVersion !== appVersion) {
-      setSeenVersion(appVersion)
-      void saveConfig({seenVersion: appVersion})
-    }
-    void handleUrlSubmit('https://www.youtube.com/watch?v=jNQXAC9IVRw')
   }
 
   const clipboardOffered = Boolean(clipboardUrl) && urlInput === ''
@@ -2596,7 +2588,7 @@ function AppContent({
     if (key === 'r' && screen === 'done') return () => { void retryFailed() }
     if (key === 'o' && screen === 'files') return openSelectedFile
     if (key === 'o' && screen === 'done') return openDoneTarget
-    if (key === 'return' && screen === 'welcome') return startDemoDownload
+    if (key === 'return' && screen === 'welcome') return markSeenAndGoHome
     if (key === '^f') {
       if (screen === 'downloads') return detachRun
       if (screen === 'input' && trayEntries.length > 0) return openBackground
@@ -3147,8 +3139,6 @@ function AppContent({
           {logoIsCompact(termRows) ? null : <Gap lines={1} />}
           <Box width={boxWidth} flexDirection="column">
             <Text wrap="wrap">{t('welcome.body1')}</Text>
-            {logoIsCompact(termRows) ? null : <Gap lines={1} />}
-            <Text wrap="wrap" color={theme.muted}>{t('welcome.body2')}</Text>
           </Box>
         </Box>
       )}

@@ -6,7 +6,7 @@ const stripAnsi = (text: string) => text.replace(/\u001B\[[0-9;]*m/g, '')
 
 const COMMANDS: Command[] = [
   {name: '/historial', label: 'historial', description: 'URLs descargadas anteriormente', screen: 'history'},
-  {name: '/descargas', label: 'descargas', description: 'archivos guardados en disco', screen: 'files'},
+  {name: '/descargas', label: 'descargas', description: 'lo que ya bajaste y quedó guardado', screen: 'files'},
   {name: '/tema', label: 'tema', description: 'tema actual: auto', menu: 'theme'},
 ]
 
@@ -46,7 +46,7 @@ test('CommandMenu renders every command name and description', async () => {
   assert.match(frame, /\/descargas/)
   assert.match(frame, /\/tema/)
   assert.match(frame, /URLs descargadas anteriormente/)
-  assert.match(frame, /archivos guardados en disco/)
+  assert.match(frame, /lo que ya bajaste y quedó guardado/)
   assert.match(frame, /tema actual: auto/)
 })
 
