@@ -42,7 +42,7 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 | **6** | **Confidence** | Verify the suite on Windows, document Termux, finish metadata editing | **closed** (2026-12-17) |
 | **7** | **Frontier** | Modern toolchain, scrollable lists, headless retry, aria2c progress answer | **closed** (2026-12-24) |
 | **8** | **Reach** | Shell completions, JS runtime awareness, rate limit, subscriptions, packaging | **closed** (2026-12-25) |
-| **9** | **Maturity** | Entry selection and the remaining researched candidates, in usage order | **proposed** (2026-12-25) |
+| **9** | **Maturity** | In-app update, entry selection and the remaining researched candidates, in usage order | **proposed** (2026-12-25) |
 
 **Current status (2026-12-25):** Phases 1–8 are closed with merged evidence on `main`
 (Phase 8 closed by maintainer decision on 2026-12-25; 8.1–8.11 all done with merged
@@ -1400,9 +1400,31 @@ the maintainer closes the phase.
 **Status:** proposed (2026-12-25). The maintainer closed Phase 8 and asked to keep
 maturing the product; the order below follows the anti-bloat rule — only what real
 users will certainly use, each unit verified with a real-usage run as well as tests.
-The first subphase awaits his pick, because entry selection is a TUI design decision.
+The maintainer's own feedback on 2026-12-25 puts the update flow first: a user
+should never have to copy a command by hand to stay current.
 
-- **9.1 Playlist entry selection.** Today a playlist paste offers whole-list quality
+- **9.1 Update from inside the TUI.** `/update` today prints the install-method
+  command and asks for a restart (the 2026-12-14 decision log entry records why:
+  applying from inside the running TUI mutates the checkout the process is reading).
+  The maintainer reversed that on 2026-12-25 — manual commands are the friction
+  users feel, and mature TUIs (OpenCode's `upgrade`, researched 2026-12-25) detect
+  the install method from the running binary, run that method's own update steps,
+  refuse when it is unsafe, and surface failures with the manual command as the
+  fallback. Herlink already has that shape at the CLI layer: `herlink update
+  --apply` runs whitelisted, shell-free steps per method (`update-cli.ts`).
+  **Design:** the available screen asks "update now?" (`y`/`esc`); on yes the TUI
+  exits cleanly and the steps run in the install root with live terminal output —
+  git: `pull --ff-only`, `npm install`, `npm run build`; npm (once published):
+  `npm i -g herlink@<version>` — then herlink relaunches with the same argv. Guards:
+  refuse while downloads are active, refuse unknown/portable installs (printed
+  instructions only, as today), one update at a time, stop at the first failed step
+  and print the manual command. A preflight catch to fold in: `--apply` runs its
+  steps in the process cwd today, so the install root must be resolved and passed
+  as the steps' cwd or a from-home update fails in a non-repository.
+  **Exit:** from a git checkout, `/update` → yes → updated and relaunched at the new
+  version without user shell commands; the failure path is verified live to land on
+  the manual steps, never on a half-applied tree presented as success.
+- **9.2 Playlist entry selection.** Today a playlist paste offers whole-list quality
   strategies (MAX, 360p, AUDIO) and a window, but never *which* entries: the user who
   wants three videos out of forty must paste them one by one. The candidate: after
   the flat probe, list the entries in the existing scrollable picker, let the user
@@ -1411,10 +1433,10 @@ The first subphase awaits his pick, because entry selection is a TUI design deci
   (`1,3,5-7`), so the TUI picker and the flag share one selection model.
   **Exit:** a marked subset downloads exactly those entries, in a real run; the
   unmarked ones never reach the queue.
-- **9.2 Per-watch format.** `watch add` takes the format the watch downloads at
+- **9.3 Per-watch format.** `watch add` takes the format the watch downloads at
   (`--mp3` for music channels, best otherwise) instead of always best — the deferred
   half of 8.4. Small, and it closes the cron use case end to end.
-- **9.3 npm publish.** Publishing the package and flipping `HERLINK_ON_NPM` (the
+- **9.4 npm publish.** Publishing the package and flipping `HERLINK_ON_NPM` (the
   documented switch in `docs/releasing.md`) so `/update` can offer the npm command
   to installs that detect as npm. Blocked on the maintainer's npm credentials and
   decision, not on code.
@@ -1425,7 +1447,6 @@ measured Ink failure, §15 of `docs/ideas.md`).
 
 **Phase exit criteria:** each picked subphase ships with merged evidence and a
 real-usage verification, and the maintainer closes the phase.
-
 
 ---
 
@@ -1450,6 +1471,6 @@ real-usage verification, and the maintainer closes the phase.
 | 2026-12-16 | Phase 6 runs the suite on Windows and skips only POSIX-only harnesses | "Works everywhere" needs the same tests on Windows; a shell-script fake or a POSIX permission bit is a harness limit, not a product exemption |
 | 2026-12-17 | Title/author editing uses leading-space literal `--parse-metadata` with `%` and `:` escaping, setting `title` + `meta_title` and `meta_artist` | yt-dlp treats any non-field FROM side as an output template; escaping `%` prevents template expansion and `:` prevents splitting, while meta_* guarantees the embedded tag wins over source fields without changing the filename for author |
 | 2026-12-24 | Phase 7 closed by maintainer decision; Phase 8 continues with only the winget merge outstanding |
-| 2026-12-25 | Phase 8 closed by maintainer decision; Phase 9 proposed with playlist entry selection first | 8.1–8.11 all shipped with merged evidence (completions, JS-runtime lending, rate limit, subscriptions, packaging, impersonation, open file/folder, custom player, doctor aria2c, concurrent fragments); the winget submission is fully ours-done — CLA signed, pipeline green bar a NEUTRAL stage 08 on the 0.6.3 run — and waits only on Microsoft's merge, which does not block closing. Playlist pastes still cannot pick *which* entries, only a whole-list strategy, so entry selection leads the proposed next phase, ahead of per-watch format and the maintainer-gated npm publish | 7.1–7.5 all shipped with evidence (toolchain #61, scrollable lists #62, headless retry #63, aria2c progress #64, polish audit #66 plus the audio-fallback crash fix #65 found during it); the winget submission passed every pipeline stage and now waits on the maintainer's CLA signature and Microsoft's merge, neither of which blocks closing Phase 7 |
+| 2026-12-25 | Phase 8 closed by maintainer decision; Phase 9 proposed with playlist entry selection first | 8.1–8.11 all shipped with merged evidence (completions, JS-runtime lending, rate limit, subscriptions, packaging, impersonation, open file/folder, custom player, doctor aria2c, concurrent fragments); the winget submission is fully ours-done — CLA signed, pipeline green bar a NEUTRAL stage 08 on the 0.6.3 run — and waits only on Microsoft's merge, which does not block closing. The maintainer then redirected the front of the queue the same day: `/update` must ask and apply in place instead of printing commands to copy by hand, so in-app auto-update leads Phase 9, ahead of playlist entry selection, per-watch format and the maintainer-gated npm publish | 7.1–7.5 all shipped with evidence (toolchain #61, scrollable lists #62, headless retry #63, aria2c progress #64, polish audit #66 plus the audio-fallback crash fix #65 found during it); the winget submission passed every pipeline stage and now waits on the maintainer's CLA signature and Microsoft's merge, neither of which blocks closing Phase 7 |
 | 2026-12-21 | Phase 7 ready to close (7.1–7.5 done); Phase 8 opened with shell completions first | The maintainer told me to continue with the researched candidates rather than stop at a ready-to-close report; completions is the cheapest candidate that touches every shell user, and its inventory can be drift-guarded against the parser itself |
 | 2026-12-17 | Phase 6 closed; Phase 7 proposed with toolchain upgrades, scrollable lists, headless retry and an aria2c decision | Ink 8 directly supplies scrollable views for the `+N more` limitation and TypeScript 7 speeds the gate; the headless retry and aria2c questions are the remaining stated limitations worth closing before claiming a complete product |
