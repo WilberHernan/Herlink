@@ -1336,7 +1336,7 @@ test('isPlaylistInfo() returns false for a plain single video', () => {
 
 test('playlistOptions() returns max-quality and standard 360p choices with the count (REQ-018)', () => {
   const options = playlistOptions({title: 'x', playlist_id: 'PL123', playlist_count: 5})
-  assert.equal(options.length, 3, 'three playlist options — max, 360p and audio')
+  assert.equal(options.length, 4, 'three download options plus the 9.2 entry-picker lead-in')
   assert.deepEqual(options[0], {
     kind: 'video',
     label: 'Lista · MAX (5)',
@@ -1364,18 +1364,27 @@ test('playlistOptions() returns max-quality and standard 360p choices with the c
     args: ['-f', 'ba/b', '-x', '--audio-format', 'mp3', '--audio-quality', '0'],
     playlist: true,
   })
+  assert.deepEqual(options[3], {
+    kind: 'video',
+    label: 'Elegir videos (5)',
+    args: [],
+    playlist: true,
+    pickEntries: true,
+  })
   assert.deepEqual(playlistOptions({title: 'x'}), [], 'single videos get no playlist options')
 })
 
 test('playlistOptions() falls back to a generic label when the count is unknown (D13)', () => {
   const options = playlistOptions({title: 'x', extractor_key: 'X:playlist'})
-  assert.equal(options.length, 3)
+  assert.equal(options.length, 4)
   assert.equal(options[0]!.label, 'Lista · MAX (todos)')
   assert.equal(options[1]!.label, 'Lista · 360p (todos)')
   assert.equal(options[2]!.label, 'Lista · AUDIO (todos)')
+  assert.equal(options[3]!.label, 'Elegir videos (todos)')
   assert.equal(options[0]!.playlist, true)
   assert.equal(options[1]!.playlist, true)
   assert.equal(options[2]!.playlist, true)
+  assert.equal(options[3]!.pickEntries, true)
 })
 
 test('playlist labels follow the active locale, including the unknown-count fallback', () => {
@@ -1385,12 +1394,12 @@ test('playlist labels follow the active locale, including the unknown-count fall
     const options = playlistOptions({title: 'x', playlist_id: 'PL123', playlist_count: 2})
     assert.deepEqual(
       options.map(option => option.label),
-      ['Playlist · MAX (2)', 'Playlist · 360p (2)', 'Playlist · AUDIO (2)'],
+      ['Playlist · MAX (2)', 'Playlist · 360p (2)', 'Playlist · AUDIO (2)', 'Choose videos (2)'],
     )
     const unknown = playlistOptions({title: 'x', extractor_key: 'X:playlist'})
     assert.deepEqual(
       unknown.map(option => option.label),
-      ['Playlist · MAX (all)', 'Playlist · 360p (all)', 'Playlist · AUDIO (all)'],
+      ['Playlist · MAX (all)', 'Playlist · 360p (all)', 'Playlist · AUDIO (all)', 'Choose videos (all)'],
     )
   } finally {
     setActiveLocale(previous)
