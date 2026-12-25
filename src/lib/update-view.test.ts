@@ -17,16 +17,30 @@ test('checking: the version is on screen before any answer is', () => {
   assert.equal(view.command, undefined)
 })
 
-test('available: release, method, exact command, notes and restart', () => {
+test('available: an updatable install offers the in-app apply, not a command to copy', () => {
   const view = updateView({kind: 'available', release}, '0.4.0', 'git', 'es')
   assert.equal(view.message, 'Herlink 0.5.0 está disponible.')
   assert.equal(view.tone, 'accent')
   assert.equal(view.method, 'Método de instalación: checkout de git')
-  const expectedCommand = process.platform === 'win32'
-    ? 'Actualizá con: git pull --ff-only\nnpm install\nnpm run build'
-    : 'Actualizá con: git pull --ff-only && npm install && npm run build'
-  assert.equal(view.command, expectedCommand)
+  assert.deepEqual(view.apply, {text: '¿La actualizamos ahora?  s sí · esc ahora no', tone: 'accent'})
+  assert.equal(view.command, undefined)
   assert.match(view.release ?? '', /releases\/tag\/v0\.5\.0/)
+  assert.equal(view.note, 'Si la aplicás desde acá, herlink se cierra, se actualiza y vuelve solo.')
+})
+
+test('available while downloads run: the offer becomes a refusal', () => {
+  const view = updateView({kind: 'available', release}, '0.4.0', 'git', 'es', true)
+  assert.deepEqual(view.apply, {
+    text: 'Hay descargas en curso: esperá a que terminen para poder actualizar.',
+    tone: 'warning',
+  })
+  assert.equal(view.command, undefined)
+})
+
+test('available on npm-global keeps the manual text while herlink is unpublished', () => {
+  const view = updateView({kind: 'available', release}, '0.4.0', 'npm-global', 'es')
+  assert.equal(view.apply, undefined)
+  assert.match(view.command ?? '', /a mano/)
   assert.equal(view.note, 'Después de actualizar, reiniciá herlink.')
 })
 
@@ -69,13 +83,13 @@ test('updateLines wraps every row inside the column, at the narrowest supported 
   for (const line of lines) {
     assert.ok(line.text.length <= width, `"${line.text}" exceeds ${width} cells`)
   }
-  // the command and the notes are still present, just wrapped
+  // the apply offer and the notes are still present, just wrapped
   const text = lines.map(line => line.text).join('\n')
-  assert.match(text, /git pull --ff-only/)
+  assert.match(text, /actualizamos ahora/)
   assert.match(text, /releases\/tag/)
   assert.equal(lines[0].role, 'title')
   assert.equal(lines[0].bold, true)
-  assert.ok(lines.some(line => line.role === 'accent'), 'the command earns the accent')
+  assert.ok(lines.some(line => line.role === 'accent'), 'the apply offer earns the accent')
 })
 
 test('a multi-line command keeps one wrapped row per step', () => {

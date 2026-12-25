@@ -8,6 +8,7 @@ import {
   canAutoUpdate,
   checkAppUpdate,
   detectInstallMethod,
+  installRootFor,
   isNewerVersion,
   loadUpdateCache,
   parseUpdateCache,
@@ -286,6 +287,20 @@ test('a linked checkout is recognized from any directory and through a bin symli
     assert.equal(detectInstallMethod(dir, link), 'git')
     assert.equal(detectInstallMethod(dir, path.join(checkout, 'dist', 'cli.js')), 'git')
     assert.equal(detectInstallMethod(dir, path.join(dir, 'bin', 'elsewhere')), 'unknown')
+  })
+})
+
+test('install root is the checkout the update steps must run in', async () => {
+  await withTempDir(async dir => {
+    const checkout = path.join(dir, 'Herlink')
+    await fs.mkdir(path.join(checkout, '.git'), {recursive: true})
+    await fs.mkdir(path.join(checkout, 'dist'), {recursive: true})
+    await fs.writeFile(path.join(checkout, 'package.json'), JSON.stringify({name: 'herlink'}))
+    await fs.writeFile(path.join(checkout, 'dist', 'cli.js'), '// built cli\n')
+    // run from anywhere: the root comes from the running script, not the cwd
+    assert.equal(installRootFor('git', dir, path.join(checkout, 'dist', 'cli.js')), checkout)
+    assert.equal(installRootFor('git', dir, '/usr/bin/herlink'), undefined)
+    assert.equal(installRootFor('unknown', dir, '/usr/bin/herlink'), undefined)
   })
 })
 

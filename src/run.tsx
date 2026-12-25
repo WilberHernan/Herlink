@@ -15,6 +15,8 @@ import {failedNoticeText} from './lib/failed-notice.js'
 import {t} from './lib/i18n.js'
 import {logError} from './lib/log.js'
 import {loadConfig} from './lib/config.js'
+import {updateCommand} from './lib/app-update.js'
+import {applyUpdateInPlace, relaunchSelf} from './lib/update-cli.js'
 
 export async function run(args: CliArgs, retryMode: boolean, searchMode = false, appVersion = ''): Promise<void> {
   const initialThemeMode = args.themeMode ?? 'warm'
@@ -372,6 +374,27 @@ export async function run(args: CliArgs, retryMode: boolean, searchMode = false,
   if (isTTY) leaveAltScreen()
   for (const filepath of outcome.filepaths ?? []) {
     console.log(t('cli.downloaded', {path: filepath}))
+  }
+  // 9.1: the user said yes on the update screen. The TUI is down and the
+  // terminal is ours again, so the whitelisted steps run with live output in
+  // the install root; on success herlink relaunches itself (minus the launch
+  // URLs — redownloading them would be a bug wearing a feature's clothes).
+  if (outcome.applyUpdate) {
+    const applied = await applyUpdateInPlace(outcome.applyUpdate)
+    if (!applied.ok) {
+      console.error(t('update.applyFailedAt', {step: applied.step, reason: applied.reason}))
+      const manual = updateCommand(outcome.applyUpdate.method, outcome.applyUpdate.version)
+      if (manual) {
+        const [first, ...rest] = manual.split('\n')
+        console.error(t('update.command', {command: first}))
+        for (const line of rest) console.error(line)
+      }
+      process.exit(1)
+    }
+    console.log(t('update.applyRestarting', {version: applied.version}))
+    const relaunchArgs = process.argv.slice(2).filter(arg => !args.urls.includes(arg))
+    if (!relaunchSelf(relaunchArgs)) console.log(t('update.restart'))
+    process.exit(0)
   }
   // T5: a run with failures or a cancel exits non-zero so scripts can react,
   // mirroring the scriptable path (REQ-par-019/020)

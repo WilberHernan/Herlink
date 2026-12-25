@@ -1,4 +1,4 @@
-import {updateCommand, type InstallMethod, type LatestRelease} from './app-update.js'
+import {canAutoUpdate, updateCommand, type InstallMethod, type LatestRelease} from './app-update.js'
 import {wrapText} from './format.js'
 import {getActiveLocale, t, type Locale} from './i18n.js'
 
@@ -28,6 +28,8 @@ export type UpdateView = {
   tone: UpdateTone
   method?: string
   command?: string
+  /** The in-app apply offer (9.1): a question when idle, a refusal while busy. */
+  apply?: {text: string; tone: 'accent' | 'warning'}
   release?: string
   note?: string
 }
@@ -56,6 +58,7 @@ export function updateView(
   currentVersion: string,
   method: InstallMethod,
   locale: Locale = getActiveLocale(),
+  busyDownloads = false,
 ): UpdateView {
   const version = currentVersion || '—'
   const title = t('update.title', undefined, locale)
@@ -70,6 +73,26 @@ export function updateView(
   }
   if (state.kind === 'skipped') {
     return {title, current, message: t(`update.skipped.${state.reason}`, undefined, locale), tone}
+  }
+
+  // A method herlink can update in place gets the apply offer instead of a
+  // command to copy (9.1): the maintainer reversed the 2026-12-14 sit-out on
+  // 2026-12-25 because copying commands is the friction users feel. While
+  // downloads run the offer becomes a refusal — an update restarts the
+  // process, and a restart must never eat a download in flight.
+  if (canAutoUpdate(method)) {
+    return {
+      title,
+      current,
+      message: t('update.available', {version: state.release.version}, locale),
+      tone,
+      method: t('update.method', {method: methodLabel(method, locale)}, locale),
+      apply: busyDownloads
+        ? {text: t('update.applyBusy', undefined, locale), tone: 'warning'}
+        : {text: t('update.applyPrompt', undefined, locale), tone: 'accent'},
+      release: t('update.releaseLink', {url: state.release.url}, locale),
+      note: t('update.applyNote', undefined, locale),
+    }
   }
 
   const planned = updateCommand(method, state.release.version)
@@ -128,6 +151,7 @@ export function updateLines(view: UpdateView, width: number, notice?: string): U
       for (const line of wrapHard(raw, width)) rows.push({text: line, role: 'accent'})
     }
   }
+  if (view.apply) addBlock(view.apply.text, view.apply.tone, view.apply.tone === 'accent')
   if (view.release) addBlock(view.release, 'muted')
   if (view.note) addBlock(view.note, 'muted')
   if (notice) addBlock(`✗ ${notice}`, 'error')

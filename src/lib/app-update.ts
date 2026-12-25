@@ -8,8 +8,7 @@ import {checkOnline, connectionKind, networkGate, type ConnectionKind} from './n
  * Herlink's own update check (Phase 5.5).
  *
  * GitHub Releases are the source of truth for the app version: a tag `vX.Y.Z`
- * is a released version, and `releases/latest` is the one check. This module
- * never changes a file the app is running from. It answers one question —
+ * is a released version, and `releases/latest` is the one check. It answers one question —
  * "is there a newer normal release?" — and hands back a plan the user can
  * approve. The startup path calls it in the background; the CLI calls it when
  * `herlink update` is asked for explicitly.
@@ -124,6 +123,8 @@ export type FetchLike = (
  * The latest normal release. A draft, prerelease or unparsable tag is not a
  * candidate: herlink only checks the channel the maintainer publishes as a
  * stable release. A failed request throws so the caller can cache the failure.
+ * This module only checks and plans; applying an update lives in update-cli
+ * and runs solely after the user asks for it.
  * A 404 is not a failure: GitHub answers it when there is no publicly visible
  * release (or the repository is private), and there is then nothing to compare.
  */
@@ -266,10 +267,7 @@ function realPathOrSelf(file: string): string {
  * package root, so running `herlink update` from the home directory still
  * recognises the documented `git clone` + `npm link` install.
  */
-export function detectInstallMethod(
-  cwd: string = process.cwd(),
-  cliPath: string = process.argv[1] ?? '',
-): InstallMethod {
+function installCandidates(cliPath: string): string[] {
   const candidates = cliPath ? [realPathOrSelf(cliPath), cliPath] : []
   // npm link puts two symlinks in the chain: bin -> ../lib/node_modules/herlink
   // -> the checkout. When the full path cannot be resolved (or argv[1] stops
@@ -284,15 +282,28 @@ export function detectInstallMethod(
       candidates.push(path.join(resolved, 'dist', 'cli.js'))
     }
   }
+  return candidates
+}
+
+function checkoutRoot(candidates: string[]): string | undefined {
   for (const candidate of candidates) {
     let dir = path.dirname(path.resolve(candidate))
     for (;;) {
-      if (isHerlinkCheckout(dir)) return 'git'
+      if (isHerlinkCheckout(dir)) return dir
       const parent = path.dirname(dir)
       if (parent === dir) break
       dir = parent
     }
   }
+  return undefined
+}
+
+export function detectInstallMethod(
+  cwd: string = process.cwd(),
+  cliPath: string = process.argv[1] ?? '',
+): InstallMethod {
+  const candidates = installCandidates(cliPath)
+  if (checkoutRoot(candidates)) return 'git'
   if (
     candidates.some(candidate =>
       /(^|[\\/])node_modules[\\/]herlink[\\/]/.test(path.normalize(candidate)),
@@ -301,6 +312,33 @@ export function detectInstallMethod(
     return 'npm-global'
   }
   return isHerlinkCheckout(cwd) ? 'git' : 'unknown'
+}
+
+/**
+ * The directory an in-place update's steps must run in. A git update only
+ * makes sense inside the checkout — `git pull` from the user's home directory
+ * fails as "not a git repository" — so the root is resolved from the running
+ * script, never assumed from the process cwd. npm steps are cwd-free; the
+ * package directory is returned anyway so every step shares one cwd rule.
+ */
+export function installRootFor(
+  method: InstallMethod,
+  cwd: string = process.cwd(),
+  cliPath: string = process.argv[1] ?? '',
+): string | undefined {
+  const candidates = installCandidates(cliPath)
+  const root = checkoutRoot(candidates)
+  if (root) return root
+  if (method === 'npm-global') {
+    for (const candidate of candidates) {
+      const parts = candidate.split(path.sep)
+      const at = parts.findIndex(segment => segment === 'node_modules')
+      if (at >= 0 && parts[at + 1] === 'herlink') {
+        return realPathOrSelf(parts.slice(0, at + 2).join(path.sep) || path.sep)
+      }
+    }
+  }
+  return method === 'git' && isHerlinkCheckout(cwd) ? path.resolve(cwd) : undefined
 }
 
 export const npmUpdateCommand = (version: string): string => `npm i -g herlink@${version}`
