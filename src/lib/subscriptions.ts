@@ -23,6 +23,9 @@ export type SubscriptionItem = {
   title: string
   addedAt: string
   lastCheckAt?: string
+  /** 9.3: what a downloading check fetches. Absent means best (video);
+   * 'mp3' is the music-channel watch. Unknown values parse as absent. */
+  format?: 'mp3' | 'best'
   seen: string[]
 }
 
@@ -77,6 +80,7 @@ function parseSubscriptionItem(value: unknown, where: string): SubscriptionItem 
     url: value.url,
     title: value.title,
     addedAt: value.addedAt,
+    ...(value.format === 'mp3' || value.format === 'best' ? {format: value.format} : {}),
     ...(value.lastCheckAt === undefined ? {} : {lastCheckAt: value.lastCheckAt}),
     seen: capSeen(value.seen),
   }

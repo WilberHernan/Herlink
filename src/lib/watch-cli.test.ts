@@ -116,3 +116,62 @@ test('an unknown subcommand is a usage error', async () => {
   assert.equal(await runWatchCommand(['bogus'], 'es'), 1)
   assert.equal(await runWatchCommand([], 'es'), 1)
 })
+
+test('add --mp3 stores the format, list tags it, and check downloads audio (9.3)', async () => {
+  const listing = [entry('a')]
+  const probeEntries: typeof probePlaylistEntries = async () => ({title: 'Música', entries: listing})
+  const kinds: string[] = []
+  const deps = {
+    ytdlp: 'yt-dlp',
+    probeEntries,
+    queueDeps: {
+      probe: async () => ({info: {title: 'x'}, infoJsonPath: '/tmp/info.json'}),
+      download: async (opts: {url: string; choice?: {kind: string}}) => {
+        kinds.push(opts.choice?.kind ?? '?')
+        return '/tmp/Downloads/v.mp3'
+      },
+      findFfmpeg: async () => ({available: false}),
+    },
+  }
+
+  assert.equal(await runWatchCommand(['add', 'https://example.com/@musica', '--mp3'], 'es', deps), 0)
+  const loaded = await loadSubscriptions()
+  assert.equal(loaded.state.items[0]?.format, 'mp3', 'the watch remembers its format')
+
+  assert.equal(await runWatchCommand(['list'], 'es', deps), 0)
+  assert.ok(logs.some(line => line.includes('Música · https://example.com/@musica · mp3')), `list tags mp3: ${logs.join(' | ')}`)
+
+  listing.push(entry('b'))
+  assert.equal(await runWatchCommand(['check', '--download'], 'es', deps), 0)
+  assert.deepEqual(kinds, ['audio'], 'a downloading check fetches mp3 for this watch')
+})
+
+test('add rejects --mp3 together with --best and unknown flags (9.3)', async () => {
+  const probeEntries: typeof probePlaylistEntries = async () => ({title: 'Canal', entries: [entry('a')]})
+  const deps = {ytdlp: 'yt-dlp', probeEntries}
+  assert.equal(await runWatchCommand(['add', 'https://example.com/@canal', '--mp3', '--best'], 'es', deps), 1)
+  assert.equal(await runWatchCommand(['add', 'https://example.com/@canal', '--loud'], 'es', deps), 1)
+  assert.deepEqual((await loadSubscriptions()).state.items, [], 'nothing is stored on a usage error')
+})
+
+test('a watch without format downloads best, as before (9.3 default)', async () => {
+  const listing = [entry('a')]
+  const probeEntries: typeof probePlaylistEntries = async () => ({title: 'Canal', entries: listing})
+  const kinds: string[] = []
+  const deps = {
+    ytdlp: 'yt-dlp',
+    probeEntries,
+    queueDeps: {
+      probe: async () => ({info: {title: 'x'}, infoJsonPath: '/tmp/info.json'}),
+      download: async (opts: {url: string; choice?: {kind: string}}) => {
+        kinds.push(opts.choice?.kind ?? '?')
+        return '/tmp/Downloads/v.mp4'
+      },
+      findFfmpeg: async () => ({available: false}),
+    },
+  }
+  assert.equal(await runWatchCommand(['add', 'https://example.com/@canal'], 'es', deps), 0)
+  listing.push(entry('b'))
+  assert.equal(await runWatchCommand(['check', '--download'], 'es', deps), 0)
+  assert.deepEqual(kinds, ['video'])
+})
