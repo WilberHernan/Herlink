@@ -4,6 +4,38 @@ All notable changes to herlink are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.4] - 2026-12-26
+
+I made updating something herlink does for you, and made playlists
+download only the videos you actually came for.
+
+### Added
+
+- `/update` now asks `¿La actualizamos ahora?` and applies the update itself
+  when the install method is known (git checkouts today), with the terminal
+  output live, then relaunches on its own. It refuses while downloads are
+  running, and when a step fails it stops there and leaves you the manual
+  command instead of a half-applied tree.
+- Playlists can be picked apart: «Elegir videos» in the format picker lists
+  the entries so you mark only the ones to download, at the quality you then
+  choose. Headless, `--playlist-items 1,3,5-7` speaks the same grammar.
+- `herlink watch add <url> --mp3` remembers the format on the watch, so a
+  music channel's `watch check --download` fetches mp3s on its own.
+
+### Changed
+
+- The welcome panel no longer offers a demo video: Enter starts, and you
+  paste your own links as always.
+- The about screen speaks in my real terms now — MI FILOSOFÍA, CÓMO FUNCIONA,
+  TECNOLOGÍAS, AUTOR — with the same Braille signature.
+- Download rows keep each title attached to its progress bar, short names
+  included, instead of stranding the bar at the far edge.
+
+### Fixed
+
+- `herlink update --apply` runs its steps in the install's own directory
+  now, not wherever you happened to stand.
+
 ## [0.6.3] - 2026-12-24
 
 I made fragment downloads parallel and made doctor tell the truth about
