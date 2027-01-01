@@ -76,3 +76,19 @@ test('without a width the rows pass through untouched', () => {
   const items = rows([12, 12, 12, 12])
   assert.deepEqual(fitShortcuts(items, undefined), items)
 })
+
+test('the ? help row drops before any real action (9.6)', () => {
+  // at phone width the input footer must keep its contract keys; help points
+  // at a document, so it is the first row the fit may sacrifice
+  const items: Array<[string, string]> = [
+    ['↵', 'descargar'],
+    ['^g', 'buscar'],
+    ['^c', 'salir'],
+    ['?', 'atajos'],
+  ]
+  assert.deepEqual(fitShortcuts(items, 40), [
+    ['↵', 'descargar'],
+    ['^g', 'buscar'],
+    ['^c', 'salir'],
+  ])
+})

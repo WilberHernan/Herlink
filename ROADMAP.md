@@ -1474,6 +1474,18 @@ should never have to copy a command by hand to stay current.
   on the downloads screen, the run was detached with `^f`, and at finish the raw
   output carried exactly one BEL byte with the notice painted in the footer
   while the home screen kept the user's place.
+- **9.6 Shortcuts help (`?`).** Every screen's footer shows only that screen's
+  keys, so a first-time user met the advanced keys (mark ranges, `^f`, `s` on
+  update) only by wandering into them. `?` from anywhere now opens a shortcuts
+  document grouped by place, generated from the same hint table the footers
+  render, so it can never list a key a screen does not have — the pattern
+  lazygit (`?` menu), OpenCode (help dialog / which-key) and Textual all share,
+  ported as plain text so Windows, Linux and Termux compose it identically.
+  **Status:** done (2027-01-01). The document rides the about screen's layout and
+  scroll model; `?` never fires while typing a URL or a search query; every
+  footer's last row is `? atajos` where width allows. Verified live in tmux:
+  opens from home, scrolls through every group, Esc returns to the exact screen
+  it came from, and a pasted URL containing `?` stays a URL.
 - **9.4 npm publish.** Publishing the package and flipping `HERLINK_ON_NPM` (the
   documented switch in `docs/releasing.md`) so `/update` can offer the npm command
   to installs that detect as npm. Blocked on the maintainer's npm credentials and
@@ -1520,6 +1532,7 @@ real-usage verification, and the maintainer closes the phase.
 | 2026-12-25 | 9.2 shipped: playlist entry selection in the TUI and headless --playlist-items | One grammar (yt-dlp's 1,3,5-7) shared by picker marks and the flag; the per-entry window iterates only the marks and counts progress against them, unknown-count runs pass --playlist-items to yt-dlp, and scriptable runs resolve to playlist MAX carrying the selection instead of a single-video best. Verified live in tmux (marks, burst-typed range, cursor back on MAX, exactly the marked entries in the engine log; clean at 40 columns) |
 | 2026-12-25 | 9.3 shipped: per-watch format (watch add --mp3) | The deferred half of 8.4: a music channel's cron check now downloads mp3s without anyone remembering a flag, because the format lives on the watch row (absent = best, junk values parse as absent so old backups and forward files stay safe). Verified live: seeded add, tagged list, premiere downloaded with audio args in the argv, conflicting flags refused |
 | 2027-01-01 | 9.5 shipped: a background finish rings once and leaves a footer notice | A long download sent behind the home screen used to finish in silence; now the terminal bell and a counted footer line (full or partial) announce it without ever stealing the screen, and the done screen / empty aborts stay silent. Verified live: exactly one BEL byte in the raw output at finish, notice painted at home |
+| 2027-01-01 | 9.6 shipped: ? opens a generated shortcuts document | Footer-only discoverability hid the advanced keys; the ecosystem standard (? help: lazygit, OpenCode, Textual) lists them by place. Generated from the same hints() table the footers render, riding the about layout/scroll, so it cannot drift; plain text so all three platforms compose it the same. Verified live in tmux (open/scroll/return; URL-embedded ? untouched) |
 | 2026-12-25 | The interface voice is a mature, warm, Colombian register and the built-in demo download is removed | The maintainer asked for Cortázar-grade precision — everyday words chosen one by one, poetry as depth without romantic excess or peninsular office diction — and for screen composition that stays attached at every title length; both are now rules in AGENTS.md. The welcome panel no longer queues anybody's video: Enter simply starts, and his tagline text stays untouched. The downloading row's detached gauge is the first composition fix queued under the new rule |
 | 2026-12-21 | Phase 7 ready to close (7.1–7.5 done); Phase 8 opened with shell completions first | The maintainer told me to continue with the researched candidates rather than stop at a ready-to-close report; completions is the cheapest candidate that touches every shell user, and its inventory can be drift-guarded against the parser itself |
 | 2026-12-17 | Phase 6 closed; Phase 7 proposed with toolchain upgrades, scrollable lists, headless retry and an aria2c decision | Ink 8 directly supplies scrollable views for the `+N more` limitation and TypeScript 7 speeds the gate; the headless retry and aria2c questions are the remaining stated limitations worth closing before claiming a complete product |

@@ -121,7 +121,9 @@ test('recall is announced only when there is history to recall', () => {
   assert.equal(labelOf(some, '↑'), 'historial')
   // the primary action stays first, quit stays last
   assert.equal(some[0]?.[0], '↵')
-  assert.equal(some.at(-1)?.[0], '^c')
+  assert.equal(some.at(-1)?.[0], '?', 'the ? help row advertises last where width allows')
+  assert.equal(some.at(-2)?.[0], '↑', 'recall sits between quit and help')
+  assert.ok(keys(some).includes('^c'), 'quit still advertises')
 })
 
 test('the palette describes itself and nothing else', () => {
@@ -154,11 +156,11 @@ test('files offers the one-file delete, and only when there is a file', () => {
 
 test('about: the repo key is always there, the arrows only when the doc scrolls', () => {
   const fits = footerHints({screen: 'about', locale: 'es', listRows: 20, rowCount: 12})
-  assert.deepEqual(keys(fits), ['o', 'esc', '^c'])
+  assert.deepEqual(keys(fits), ['o', 'esc', '^c', '?'])
   assert.equal(labelOf(fits, 'o'), 'repositorio')
 
   const scrolls = footerHints({screen: 'about', locale: 'es', listRows: 8, rowCount: 40})
-  assert.deepEqual(keys(scrolls), ['o', '↑↓', 'esc', '^c'], 'the action leads; scrolling follows when it is real')
+  assert.deepEqual(keys(scrolls), ['o', '↑↓', 'esc', '^c', '?'], 'the action leads; scrolling follows when it is real')
   assert.equal(labelOf(scrolls, '↑↓'), 'mover')
 
   const english = footerHints({screen: 'about', locale: 'en', listRows: 8, rowCount: 40})
@@ -167,11 +169,11 @@ test('about: the repo key is always there, the arrows only when the doc scrolls'
 
 test('update: re-check and back are always there; release notes only when a release was found', () => {
   const checking = footerHints({screen: 'update', locale: 'es', listRows: 5, rowCount: 0})
-  assert.deepEqual(keys(checking), ['r', 'esc', '^c'])
+  assert.deepEqual(keys(checking), ['r', 'esc', '^c', '?'])
   assert.equal(labelOf(checking, 'r'), 'reverificar')
 
   const available = footerHints({screen: 'update', locale: 'es', listRows: 5, rowCount: 0, updateAvailable: true})
-  assert.deepEqual(keys(available), ['o', 'r', 'esc', '^c'])
+  assert.deepEqual(keys(available), ['o', 'r', 'esc', '^c', '?'])
   assert.equal(labelOf(available, 'o'), 'novedades')
 
   const english = footerHints({screen: 'update', locale: 'en', listRows: 5, rowCount: 0, updateAvailable: true})
@@ -179,7 +181,7 @@ test('update: re-check and back are always there; release notes only when a rele
 
   // a document taller than the window announces scrolling, after the action
   const scrolls = footerHints({screen: 'update', locale: 'es', listRows: 8, rowCount: 20, updateAvailable: true})
-  assert.deepEqual(keys(scrolls), ['o', '↑↓', 'r', 'esc', '^c'])
+  assert.deepEqual(keys(scrolls), ['o', '↑↓', 'r', 'esc', '^c', '?'])
   const fits = footerHints({screen: 'update', locale: 'es', listRows: 20, rowCount: 12, updateAvailable: true})
   assert.equal(labelOf(fits, '↑↓'), undefined)
 })

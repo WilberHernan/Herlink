@@ -250,6 +250,17 @@ const es = {
   'update.skipped.wifi-only': 'Solo Wi-Fi activo: no se pudo verificar si hay una versión nueva.',
   'update.skipped.failed': 'No se pudo verificar si hay una versión nueva.',
   'update.usage': 'herlink update [--apply] [--lang <es|en>]',
+  'hint.help': 'atajos',
+  'help.title': 'ATAJOS',
+  'help.always': 'En cualquier pantalla',
+  'help.home': 'Inicio',
+  'help.downloads': 'Descargas',
+  'help.done': 'Al terminar',
+  'help.lists': 'Historial y archivos',
+  'help.background': 'En curso (fondo)',
+  'help.update': 'Actualizaciones',
+  'help.entries': 'Elegir videos de una lista',
+  'help.footer': 'El pie de cada pantalla muestra solo lo que esa pantalla puede hacer ahora.',
   'theme.warm': 'Cálido',
   'theme.light': 'Claro',
   'theme.dark': 'Oscuro',
@@ -757,6 +768,17 @@ const en: Record<MessageKey, string> = {
   'update.skipped.wifi-only': 'Wi-Fi only — could not check for a newer version.',
   'update.skipped.failed': 'Could not check for a newer version.',
   'update.usage': 'herlink update [--apply] [--lang <es|en>]',
+  'hint.help': 'shortcuts',
+  'help.title': 'SHORTCUTS',
+  'help.always': 'Anywhere',
+  'help.home': 'Home',
+  'help.downloads': 'Downloads',
+  'help.done': 'When done',
+  'help.lists': 'History and files',
+  'help.background': 'In progress (background)',
+  'help.update': 'Updates',
+  'help.entries': 'Choosing videos from a list',
+  'help.footer': 'Each footer shows only what that screen can do right now.',
 
   'theme.warm': 'Warm',
   'theme.light': 'Light',
@@ -1097,7 +1119,7 @@ export function localeName(locale: Locale): string {
   return t(locale === 'es' ? 'locale.nameEs' : 'locale.nameEn')
 }
 
-export type HintScreen = 'input' | 'picker' | 'downloads' | 'done' | 'search' | 'history' | 'files' | 'background' | 'about' | 'update' | 'welcome' | 'entries'
+export type HintScreen = 'input' | 'picker' | 'downloads' | 'done' | 'search' | 'history' | 'files' | 'background' | 'about' | 'update' | 'welcome' | 'entries' | 'help'
 
 /** Footer shortcut rows, translated. Keys (↵, esc, …) never change. */
 export function hints(locale: Locale = activeLocale): Record<HintScreen, Array<[string, string]>> {
@@ -1106,56 +1128,71 @@ export function hints(locale: Locale = activeLocale): Record<HintScreen, Array<[
       ['↵', t('hint.download', undefined, locale)],
       ['^g', t('hint.search', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
+      ['?', t('hint.help', undefined, locale)],
     ],
     picker: [
       ['↑↓', t('hint.choose', undefined, locale)],
       ['↵', t('hint.download', undefined, locale)],
       ['esc', t('hint.cancel', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
+      ['?', t('hint.help', undefined, locale)],
     ],
     downloads: [
       ['↵', t('hint.background', undefined, locale)],
       ['p', t('hint.pause', undefined, locale)],
       ['esc', t('hint.cancel', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
+      ['?', t('hint.help', undefined, locale)],
     ],
     done: [
       ['↵', t('hint.back', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
+      ['?', t('hint.help', undefined, locale)],
     ],
     search: [
       ['↑↓', t('hint.choose', undefined, locale)],
       ['↵', t('hint.use', undefined, locale)],
       ['esc', t('hint.back', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
+      ['?', t('hint.help', undefined, locale)],
     ],
     history: [
       ['↵', t('hint.use', undefined, locale)],
       ['esc', t('hint.back', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
+      ['?', t('hint.help', undefined, locale)],
     ],
     files: [
       ['esc', t('hint.back', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
+      ['?', t('hint.help', undefined, locale)],
     ],
     background: [
       ['esc', t('hint.back', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
+      ['?', t('hint.help', undefined, locale)],
     ],
     about: [
       ['esc', t('hint.back', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
+      ['?', t('hint.help', undefined, locale)],
     ],
     update: [
       ['r', t('hint.recheck', undefined, locale)],
       ['esc', t('hint.back', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
+      ['?', t('hint.help', undefined, locale)],
     ],
     entries: [
       ['↑↓', t('hint.choose', undefined, locale)],
       ['␣', t('entries.toggle', undefined, locale)],
       ['r', t('entries.rangeHint', undefined, locale)],
       ['↵', t('entries.confirm', undefined, locale)],
+      ['esc', t('hint.back', undefined, locale)],
+      ['^c', t('hint.exit', undefined, locale)],
+    ],
+    help: [
+      ['↑↓', t('hint.choose', undefined, locale)],
       ['esc', t('hint.back', undefined, locale)],
       ['^c', t('hint.exit', undefined, locale)],
     ],
