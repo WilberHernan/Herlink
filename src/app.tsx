@@ -251,10 +251,35 @@ const SEARCH_MIN_QUERY = 2
 
 export const searchQueryReady = (query: string): boolean => query.trim().length >= SEARCH_MIN_QUERY
 
-export const visibleSearchResults = (
-  results: SearchResult[],
+/** Which result is highlighted and where the visible window starts. */
+export type SearchCursor = {index: number; scroll: number}
+
+/**
+ * One arrow step of the search cursor. Kept pure so a whole key burst can be
+ * applied in order in tests: the component feeds each functional state update
+ * the previous cursor, which is what keeps a held key from collapsing.
+ */
+export function nextSearchCursor(
+  prev: SearchCursor,
+  delta: -1 | 1,
+  count: number,
   limit = SEARCH_INPUT_LIMIT,
-): SearchResult[] => results.slice(0, limit)
+): SearchCursor {
+  if (count <= 0) return {index: 0, scroll: 0}
+  const index = nextCommandIndex(prev.index, delta, count)
+  const scroll = deriveScrollIndex(index, limit, count, prev.scroll)
+  return {index, scroll}
+}
+
+/** The clamped visible slice plus its absolute start index, for rendering. */
+export function searchWindow<T>(
+  results: T[],
+  cursor: SearchCursor,
+  limit = SEARCH_INPUT_LIMIT,
+): {start: number; rows: T[]} {
+  const start = Math.min(cursor.scroll, Math.max(0, results.length - limit))
+  return {start, rows: results.slice(start, start + limit)}
+}
 
 export type SearchKey = {
   ctrl?: boolean
@@ -1158,8 +1183,12 @@ function AppContent({
   // mode the value is a query, not a URL, and live results sit under the field.
   const [searchMode, setSearchMode] = useState(Boolean(initialSearch))
   const [urlInput, setUrlInput] = useState(initialSearch?.query ?? '')
-  const [searchIndex, setSearchIndex] = useState(0)
-  const [searchScroll, setSearchScroll] = useState(0)
+  // Cursor and its visible window live in one state object on purpose: arrow
+  // bursts (a held key or one pasted escape sequence) queue several functional
+  // updates, and each one receives the previous cursor, so a burst walks one
+  // row per press instead of every press reading the same stale closure.
+  const [searchCursor, setSearchCursor] = useState({index: 0, scroll: 0})
+  const searchIndex = searchCursor.index
   // slash palette: cursor inside the match list, cursor inside a list screen,
   // and the listing captured when the files screen opened
   const [commandIndex, setCommandIndex] = useState(0)
@@ -1855,8 +1884,7 @@ function AppContent({
     if (!searchQueryReady(query)) {
       searchAbortRef.current?.abort()
       setSearchResults([])
-      setSearchIndex(0)
-      setSearchScroll(0)
+      setSearchCursor({index: 0, scroll: 0})
       setSearchError(undefined)
       setSearchLoading(false)
       return
@@ -1880,8 +1908,7 @@ function AppContent({
           })
           if (controller.signal.aborted) return
           setSearchResults(hits)
-          setSearchIndex(0)
-          setSearchScroll(0)
+          setSearchCursor({index: 0, scroll: 0})
         } catch (error) {
           if (controller.signal.aborted) return
           setSearchError(error instanceof Error ? error.message : String(error))
@@ -2284,7 +2311,7 @@ function AppContent({
     setSearchResults([])
     setSearchError(undefined)
     setSearchLoading(false)
-    setSearchIndex(0)
+    setSearchCursor({index: 0, scroll: 0})
     setWarning(undefined)
   }
 
@@ -2325,9 +2352,8 @@ function AppContent({
         return true
       }
       if (action === 'up' || action === 'down') {
-        const next = nextCommandIndex(searchIndex, action === 'up' ? -1 : 1, searchResults.length)
-        setSearchIndex(next)
-        setSearchScroll(scroll => deriveScrollIndex(next, SEARCH_INPUT_LIMIT, searchResults.length, scroll))
+        const delta = action === 'up' ? -1 : 1
+        setSearchCursor(prev => nextSearchCursor(prev, delta, searchResults.length))
         return true
       }
       if (action === 'pick') {
@@ -3626,18 +3652,22 @@ function AppContent({
                   ) : searchResults.length > 0 ? (
                     <>
                       {(() => {
-                        const start = Math.min(searchScroll, Math.max(0, searchResults.length - SEARCH_INPUT_LIMIT))
-                        return searchResults.slice(start, start + SEARCH_INPUT_LIMIT).map((result, offset) => {
+                        const {start, rows} = searchWindow(searchResults, searchCursor)
+                        return rows.map((result, offset) => {
                           const index = start + offset
+                          const active = index === searchIndex
                           return (
-                            <Text
-                              key={result.id}
-                              color={index === searchIndex ? theme.accent : theme.muted}
-                              dimColor={index !== searchIndex}
-                            >
-                              {index === searchIndex ? '▸ ' : '  '}
-                              {formatSearchRow(result, boxWidth - 3)}
-                            </Text>
+                            // Full-width row, not a centred bare Text: result
+                            // titles have different lengths, and centring each
+                            // one moved the marker column with the title. The
+                            // marker stays on the box's left edge, aligned with
+                            // the input prompt, at every title length.
+                            <Box key={result.id} width={boxWidth} height={1} overflow="hidden">
+                              <Text color={active ? theme.accent : theme.muted}>{active ? '▸ ' : '  '}</Text>
+                              <Text color={active ? theme.accent : theme.muted} dimColor={!active}>
+                                {formatSearchRow(result, boxWidth - 3)}
+                              </Text>
+                            </Box>
                           )
                         })
                       })()}

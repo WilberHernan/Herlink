@@ -21,7 +21,8 @@ import {
   searchQueryReady,
   SEARCH_DEBOUNCE_MS,
   SEARCH_INPUT_LIMIT,
-  visibleSearchResults,
+  nextSearchCursor,
+  searchWindow,
   screenAfterPickerCancel,
   exitAction,
   finishScreen,
@@ -1166,21 +1167,47 @@ test('search only runs for a query of two or more characters', () => {
   assert.equal(searchQueryReady('gatos en piano'), true)
 })
 
-test('live results stay subtle: at most a few rows, in arrival order', () => {
+test('live results stay subtle: the window shows a few rows in arrival order', () => {
   const hits = Array.from({length: 9}, (_, index) => ({
     id: `id-${index}`,
     title: `Video ${index}`,
     url: `https://youtu.be/${index}`,
   }))
   assert.equal(SEARCH_INPUT_LIMIT, 5)
+  const first = searchWindow(hits, {index: 0, scroll: 0})
+  assert.equal(first.start, 0)
   assert.deepEqual(
-    visibleSearchResults(hits).map(hit => hit.id),
+    first.rows.map(hit => hit.id),
     ['id-0', 'id-1', 'id-2', 'id-3', 'id-4'],
   )
-  assert.equal(visibleSearchResults(hits, 2).length, 2)
-  assert.equal(visibleSearchResults([]).length, 0)
+  assert.equal(searchWindow(hits, {index: 0, scroll: 0}, 2).rows.length, 2)
+  assert.equal(searchWindow([], {index: 0, scroll: 0}).rows.length, 0)
   // a short debounce keeps typing responsive without one request per keystroke
   assert.ok(SEARCH_DEBOUNCE_MS > 0 && SEARCH_DEBOUNCE_MS <= 300)
+})
+
+test('a burst of arrow steps walks every result and keeps the window on the cursor', () => {
+  const count = 30
+  let cursor = {index: 0, scroll: 0}
+  // Twenty downs delivered in one key burst: each functional update sees the
+  // previous cursor, the way React queues the state updates.
+  for (let step = 0; step < 20; step += 1) {
+    cursor = nextSearchCursor(cursor, 1, count)
+  }
+  assert.equal(cursor.index, 20)
+  assert.equal(cursor.scroll, 16)
+  const results = Array.from({length: count}, (_, index) => ({id: index}))
+  const view = searchWindow(results, cursor)
+  assert.deepEqual(view.rows.map(row => row.id), [16, 17, 18, 19, 20])
+
+  // Continuing past the end wraps to the first result and the top window.
+  for (let step = 0; step < 10; step += 1) {
+    cursor = nextSearchCursor(cursor, 1, count)
+  }
+  assert.deepEqual(cursor, {index: 0, scroll: 0})
+
+  // Up from the top wraps to the last row, at the bottom window.
+  assert.deepEqual(nextSearchCursor({index: 0, scroll: 0}, -1, count), {index: 29, scroll: 25})
 })
 
 test('search mode owns ^g, the arrows and ↵ without swallowing plain typing', () => {
