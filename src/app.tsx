@@ -10,7 +10,7 @@ import {PulseDots} from './components/pulse-dots.js'
 import {Logo, PRODUCT_NAME, ROSE_ROWS} from './components/logo.js'
 import {Panel} from './components/panel.js'
 import {ProgressBar} from './components/progress-bar.js'
-import {ScrollableList, type ItemProps} from './components/scrollable-list.js'
+import {ScrollableList, deriveScrollIndex, type ItemProps} from './components/scrollable-list.js'
 import {AboutScreen, Signature} from './components/about-screen.js'
 import {fitShortcuts, Shortcuts} from './components/shortcuts.js'
 import {TextInput} from './components/text-input.js'
@@ -1159,6 +1159,7 @@ function AppContent({
   const [searchMode, setSearchMode] = useState(Boolean(initialSearch))
   const [urlInput, setUrlInput] = useState(initialSearch?.query ?? '')
   const [searchIndex, setSearchIndex] = useState(0)
+  const [searchScroll, setSearchScroll] = useState(0)
   // slash palette: cursor inside the match list, cursor inside a list screen,
   // and the listing captured when the files screen opened
   const [commandIndex, setCommandIndex] = useState(0)
@@ -1854,6 +1855,8 @@ function AppContent({
     if (!searchQueryReady(query)) {
       searchAbortRef.current?.abort()
       setSearchResults([])
+      setSearchIndex(0)
+      setSearchScroll(0)
       setSearchError(undefined)
       setSearchLoading(false)
       return
@@ -1876,8 +1879,9 @@ function AppContent({
             signal: controller.signal,
           })
           if (controller.signal.aborted) return
-          setSearchResults(visibleSearchResults(hits))
+          setSearchResults(hits)
           setSearchIndex(0)
+          setSearchScroll(0)
         } catch (error) {
           if (controller.signal.aborted) return
           setSearchError(error instanceof Error ? error.message : String(error))
@@ -2321,7 +2325,9 @@ function AppContent({
         return true
       }
       if (action === 'up' || action === 'down') {
-        setSearchIndex(index => nextCommandIndex(index, action === 'up' ? -1 : 1, searchResults.length))
+        const next = nextCommandIndex(searchIndex, action === 'up' ? -1 : 1, searchResults.length)
+        setSearchIndex(next)
+        setSearchScroll(scroll => deriveScrollIndex(next, SEARCH_INPUT_LIMIT, searchResults.length, scroll))
         return true
       }
       if (action === 'pick') {
@@ -3619,16 +3625,22 @@ function AppContent({
                     <Text color={theme.warning}>{searchError}</Text>
                   ) : searchResults.length > 0 ? (
                     <>
-                      {searchResults.map((result, index) => (
-                        <Text
-                          key={result.id}
-                          color={index === searchIndex ? theme.accent : theme.muted}
-                          dimColor={index !== searchIndex}
-                        >
-                          {index === searchIndex ? '▸ ' : '  '}
-                          {formatSearchRow(result, boxWidth - 3)}
-                        </Text>
-                      ))}
+                      {(() => {
+                        const start = Math.min(searchScroll, Math.max(0, searchResults.length - SEARCH_INPUT_LIMIT))
+                        return searchResults.slice(start, start + SEARCH_INPUT_LIMIT).map((result, offset) => {
+                          const index = start + offset
+                          return (
+                            <Text
+                              key={result.id}
+                              color={index === searchIndex ? theme.accent : theme.muted}
+                              dimColor={index !== searchIndex}
+                            >
+                              {index === searchIndex ? '▸ ' : '  '}
+                              {formatSearchRow(result, boxWidth - 3)}
+                            </Text>
+                          )
+                        })
+                      })()}
                       <Text color={theme.muted}>{t('search.hint')}</Text>
                     </>
                   ) : (
