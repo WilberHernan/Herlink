@@ -21,6 +21,7 @@ import {footerHints} from './lib/footer.js'
 import {clampCommandIndex, isCommandQuery, matchCommands, nextCommandIndex, type Command} from './lib/commands.js'
 import {canAutoUpdate, checkAppUpdate, detectInstallMethod, installRootFor, type LatestRelease} from './lib/app-update.js'
 import {reduceEntriesKey, type EntriesKeyEvent} from './lib/playlist-selection.js'
+import {layoutHelp} from './lib/help-doc.js'
 import {type UpdateScreenState, updateLines, updateView} from './lib/update-view.js'
 import {saveConfig} from './lib/config.js'
 import {
@@ -211,7 +212,8 @@ export const isListScreen = (screen: Screen): boolean =>
   screen === 'background' ||
   screen === 'about' ||
   screen === 'update' ||
-  screen === 'entries'
+  screen === 'entries' ||
+  screen === 'help'
 
 /**
  * Below this height a list screen drops the rose. The full layout needs the
@@ -391,6 +393,7 @@ export type Screen =
   | 'update'
   | 'welcome'
   | 'entries'
+  | 'help'
 
 /** One row of the downloads screen, keyed by itemId in insertion order (D5). */
 export type ItemState = {
@@ -1218,6 +1221,9 @@ function AppContent({
   // The document scrolls: at 40x24 the command and the release URL outgrow the
   // window. Same wheel/j-k model as the about page.
   const [updateScroll, setUpdateScroll] = useState(0)
+  // 9.6: ? anywhere opens the shortcuts document; its scroll is its own
+  const [helpScroll, setHelpScroll] = useState(0)
+  const helpReturnRef = useRef<Screen>('input')
   // Only the latest forced check may write its result: `r` can be pressed while
   // the previous request is still in flight.
   const updateCheckRef = useRef(0)
@@ -2213,6 +2219,11 @@ function AppContent({
     [language, columns],
   )
   const aboutRows = aboutLimit(termRows, usesCompactHeader('about', termRows))
+  const helpDoc = useMemo(
+    () => layoutHelp(language, aboutDocWidth(columns)),
+    [language, columns],
+  )
+  const helpRows = aboutLimit(termRows, usesCompactHeader('help', termRows))
   const aboutCompact = usesCompactHeader('about', termRows)
   // Where this herlink came from. Asked once: the answer is about the process,
   // not about the frame, and it decides which command the update screen shows.
@@ -2227,6 +2238,9 @@ function AppContent({
   useEffect(() => {
     setAboutScroll(scroll => clampScroll(scroll, aboutDoc.lines.length, aboutRows))
   }, [aboutDoc, aboutRows])
+  useEffect(() => {
+    setHelpScroll(scroll => clampScroll(scroll, helpDoc.lines.length, helpRows))
+  }, [helpDoc, helpRows])
 
   /** Hand the repository to the platform's opener. Failure is said out loud. */
   const openRepo = () => {
@@ -2399,6 +2413,27 @@ function AppContent({
         if (key.escape) cancelEntries()
         return
       }
+      // 9.6: ? anywhere opens the shortcuts document — the key lazygit,
+      // OpenCode and Textual all use. It never fires while typing a URL, a
+      // search query, or a range, because those own the character.
+      if (
+        _input === '?' &&
+        !key.ctrl &&
+        !key.meta &&
+        screen !== 'help'
+      ) {
+        const paletteQuery = screen === 'input' && urlInput.startsWith('/')
+        const typing = searchMode || (screen === 'input' && urlInput !== '' && !paletteQuery)
+        if (!typing) {
+          helpReturnRef.current = screen
+          setHelpScroll(0)
+          // the ? that opened this must not stay behind in the input: coming
+          // back to a field holding '?' reads as a typed command nobody sent
+          setUrlInput(prev => (prev.endsWith('?') ? prev.slice(0, -1) : prev))
+          setScreen('help')
+          return
+        }
+      }
       // one gesture, both directions: ^f sends the run behind the home screen
       // and opens it from there. ↵ on the progress screen does the same, but
       // this one works from home, where the run is otherwise unreachable.
@@ -2421,6 +2456,10 @@ function AppContent({
         }
         if (screen === 'welcome') {
           markSeenAndGoHome()
+          return
+        }
+        if (screen === 'help') {
+          setScreen(helpReturnRef.current)
           return
         }
         if (
@@ -2753,7 +2792,9 @@ function AppContent({
         paused: held || pausedIds.size > 0,
         // the about document scrolls by line; its window is rows, like a list
         listRows:
-          screen === 'about'
+          screen === 'help'
+            ? helpRows
+            : screen === 'about'
             ? aboutRows
             : screen === 'update'
               ? updateRows
@@ -2767,7 +2808,9 @@ function AppContent({
             ? history.length
             : screen === 'files'
               ? files.length
-              : screen === 'about'
+              : screen === 'help'
+                ? helpDoc.lines.length
+                : screen === 'about'
                 ? aboutDoc.lines.length
                 : screen === 'update'
                   ? updateDocLines.length
@@ -2795,6 +2838,14 @@ function AppContent({
   }
 
   const hintAction = (key: string): (() => void) | undefined => {
+    if (key === '?') {
+      return () => {
+        helpReturnRef.current = screen
+        setHelpScroll(0)
+        setUrlInput(prev => (prev.endsWith('?') ? prev.slice(0, -1) : prev))
+        setScreen('help')
+      }
+    }
     if (key === '^c') return requestExit
     if (key === 'p' && screen === 'downloads') return togglePause
     if (key === 'r' && screen === 'done') return () => { void retryFailed() }
@@ -2815,6 +2866,7 @@ function AppContent({
         }
       }
       if (screen === 'welcome') return markSeenAndGoHome
+      if (screen === 'help') return () => setScreen(helpReturnRef.current)
       if (screen === 'history' || screen === 'files' || screen === 'update')
         return () => setScreen('input')
       if (screen === 'background')
@@ -2940,6 +2992,13 @@ function AppContent({
         // wheel: the picker cursor follows the scroll — Termux translates
         // touch drags and physical wheel rotation into SGR wheel events.
         // The about document uses the same gesture to move the page.
+        if (screen === 'help') {
+          const step = pickerWheelStep(event.kind) * 3
+          if (step !== 0) {
+            setHelpScroll(scroll => clampScroll(scroll + step, helpDoc.lines.length, helpRows))
+          }
+          return
+        }
         if (screen === 'about' || screen === 'update') {
           const step = pickerWheelStep(event.kind) * 3
           if (step !== 0) {
@@ -3463,6 +3522,20 @@ function AppContent({
             setAboutScroll(scroll => clampScroll(scroll + delta, aboutDoc.lines.length, aboutRows))
           }
           isActive={screen === 'about'}
+        />
+      )}
+
+      {screen === 'help' && (
+        <AboutScreen
+          doc={helpDoc}
+          scroll={helpScroll}
+          limit={helpRows}
+          width={columns}
+          docWidth={aboutDocWidth(columns)}
+          onScroll={delta =>
+            setHelpScroll(scroll => clampScroll(scroll + delta, helpDoc.lines.length, helpRows))
+          }
+          isActive={screen === 'help'}
         />
       )}
 

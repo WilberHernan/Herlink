@@ -97,6 +97,7 @@ test('hints() translates the labels but never the keys', () => {
     ['↵', 'download'],
     ['esc', 'cancel'],
     ['^c', 'quit'],
+    ['?', 'shortcuts'],
   ])
   for (const [screen, rows] of Object.entries(english)) {
     assert.ok(rows.length > 0, `${screen} must keep its rows`)
@@ -107,6 +108,7 @@ test('hints() translates the labels but never the keys', () => {
     ['↵', 'descargar'],
     ['esc', 'cancelar'],
     ['^c', 'salir'],
+    ['?', 'atajos'],
   ])
 })
 

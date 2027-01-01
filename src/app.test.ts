@@ -727,6 +727,7 @@ test('REQ-042: the picker hint lists only the arrows, and no advertised 1-9 rang
     ['↵', 'descargar'],
     ['esc', 'cancelar'],
     ['^c', 'salir'],
+    ['?', 'atajos'],
   ])
 })
 
@@ -770,11 +771,13 @@ test('REQ-043: x is gone from the downloads hint, esc still cancels the run', ()
     downloads.some(([key, label]) => key === 'esc' && label === 'cancelar'),
     `esc must offer the cancel, got ${JSON.stringify(downloads)}`,
   )
+  assert.ok(downloads.some(([key]) => key === '?'), `? help advertises on downloads, got ${JSON.stringify(downloads)}`)
   assert.deepEqual(downloads, [
     ['↵', 'continuar'],
     ['p', 'pausar'],
     ['esc', 'cancelar'],
     ['^c', 'salir'],
+    ['?', 'atajos'],
   ])
 })
 
@@ -1205,6 +1208,6 @@ test('the input footer advertises search, and the search footer advertises the a
   const search = (HINTS as unknown as Record<string, Array<[string, string]>>).search
   assert.deepEqual(
     search.map(([key]) => key),
-    ['↑↓', '↵', 'esc', '^c'],
+    ['↑↓', '↵', 'esc', '^c', '?'],
   )
 })
