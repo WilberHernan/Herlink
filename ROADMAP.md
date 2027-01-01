@@ -1464,10 +1464,26 @@ should never have to copy a command by hand to stay current.
   `added` line tag mp3 watches, and `--mp3` with `--best` together is a usage
   error. Verified live with a fake engine: add seeded two videos, the check
   downloaded only the premiere with `-x --audio-format mp3` in the argv.
+- **9.5 Background-finish notice.** A run that ends while the user is elsewhere
+  (sent behind the home screen with `^f`, or finished after a picker-cancel) used
+  to end in silence: no beep, no line, nothing to find when they look back. It now
+  rings the terminal bell once and leaves a footer notice — full or partial,
+  counted — until the next keypress. Ending on the done screen itself stays
+  silent, and a nothing-landed abort stays silent too.
+  **Status:** done (2027-01-01). Verified live in tmux under `script`: the bar was
+  on the downloads screen, the run was detached with `^f`, and at finish the raw
+  output carried exactly one BEL byte with the notice painted in the footer
+  while the home screen kept the user's place.
 - **9.4 npm publish.** Publishing the package and flipping `HERLINK_ON_NPM` (the
   documented switch in `docs/releasing.md`) so `/update` can offer the npm command
   to installs that detect as npm. Blocked on the maintainer's npm credentials and
   decision, not on code.
+  **Parked (maintainer decision, 2026-12-26):** development continues without it.
+  State when parked: account created, `herlink@0.6.3` staged (name reserved,
+  placeholder public), the exact-tag tarball kept for the resume. The registry
+  now refuses new authenticator-app (TOTP) enrollment server-side; the remaining
+  paths are the passkey in Chrome Android or a granular bypass token typed by the
+  maintainer in his own terminal. Git installs keep updating in-app meanwhile.
 
 Explicitly not queued: a TUI screen for watches (rejected on usage evidence in
 8.4), bundling node or deno (rejected in 8.2/8.5), and a renderer migration (no
@@ -1503,6 +1519,7 @@ real-usage verification, and the maintainer closes the phase.
 | 2026-12-25 | 9.1 shipped: /update asks and applies in place, then relaunches — the 2026-12-14 sit-out is superseded with guards | The maintainer reversed that entry the same day (copying commands is the friction users feel; OpenCode's updater is the professional shape). The guards mirror its refusals: never while downloads are active, never on unknown or not-yet-published installs (printed manual text), whitelisted shell-free steps in the resolved install root, stop at the first failure with the manual command as fallback, and a relaunch that strips the launch URLs so nothing downloads twice. Verified live in tmux: success, build-failure fallback, and busy refusal |
 | 2026-12-25 | 9.2 shipped: playlist entry selection in the TUI and headless --playlist-items | One grammar (yt-dlp's 1,3,5-7) shared by picker marks and the flag; the per-entry window iterates only the marks and counts progress against them, unknown-count runs pass --playlist-items to yt-dlp, and scriptable runs resolve to playlist MAX carrying the selection instead of a single-video best. Verified live in tmux (marks, burst-typed range, cursor back on MAX, exactly the marked entries in the engine log; clean at 40 columns) |
 | 2026-12-25 | 9.3 shipped: per-watch format (watch add --mp3) | The deferred half of 8.4: a music channel's cron check now downloads mp3s without anyone remembering a flag, because the format lives on the watch row (absent = best, junk values parse as absent so old backups and forward files stay safe). Verified live: seeded add, tagged list, premiere downloaded with audio args in the argv, conflicting flags refused |
+| 2027-01-01 | 9.5 shipped: a background finish rings once and leaves a footer notice | A long download sent behind the home screen used to finish in silence; now the terminal bell and a counted footer line (full or partial) announce it without ever stealing the screen, and the done screen / empty aborts stay silent. Verified live: exactly one BEL byte in the raw output at finish, notice painted at home |
 | 2026-12-25 | The interface voice is a mature, warm, Colombian register and the built-in demo download is removed | The maintainer asked for Cortázar-grade precision — everyday words chosen one by one, poetry as depth without romantic excess or peninsular office diction — and for screen composition that stays attached at every title length; both are now rules in AGENTS.md. The welcome panel no longer queues anybody's video: Enter simply starts, and his tagline text stays untouched. The downloading row's detached gauge is the first composition fix queued under the new rule |
 | 2026-12-21 | Phase 7 ready to close (7.1–7.5 done); Phase 8 opened with shell completions first | The maintainer told me to continue with the researched candidates rather than stop at a ready-to-close report; completions is the cheapest candidate that touches every shell user, and its inventory can be drift-guarded against the parser itself |
 | 2026-12-17 | Phase 6 closed; Phase 7 proposed with toolchain upgrades, scrollable lists, headless retry and an aria2c decision | Ink 8 directly supplies scrollable views for the `+N more` limitation and TypeScript 7 speeds the gate; the headless retry and aria2c questions are the remaining stated limitations worth closing before claiming a complete product |

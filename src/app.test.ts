@@ -25,6 +25,8 @@ import {
   screenAfterPickerCancel,
   exitAction,
   finishScreen,
+  runFinishedNotice,
+  RUN_FINISH_BELL,
   failureRecordAction,
   screenAfterPickerClose,
   splitSubmittedUrls,
@@ -345,6 +347,22 @@ test('finishScreen: a background run never takes the screen back', () => {
   assert.equal(finishScreen(ok, {background: true, stayOnInput: false}), 'keep')
   assert.equal(finishScreen(ok, {background: false, stayOnInput: true}), 'keep')
   assert.equal(finishScreen(ok, {background: false, stayOnInput: false}), 'done')
+})
+
+test('runFinishedNotice: a background finish reports files, partials, and silence (9.5)', () => {
+  assert.equal(
+    runFinishedNotice({cancelled: false, filepaths: ['/a.mp4']}),
+    '✓ Descarga terminada — 1 archivo(s) en tu carpeta.',
+  )
+  assert.equal(
+    runFinishedNotice({cancelled: false, filepaths: ['/a.mp4', '/b.mp4'], errors: ['boom']}),
+    'Descarga terminada con errores — 2 archivo(s), 1 error(es).',
+  )
+  // nothing landed and nothing failed: a clean abort before the first byte
+  // is silence by design, never a "finished" ping for nothing
+  assert.equal(runFinishedNotice({cancelled: true, filepaths: []}), undefined)
+  assert.equal(runFinishedNotice({cancelled: false, filepaths: [], errors: ['x']}), 'Descarga terminada con errores — 0 archivo(s), 1 error(es).')
+  assert.equal(RUN_FINISH_BELL, '\x07', 'one BEL byte, the terminal ping')
 })
 
 test('pickerOptions: a broken ffmpeg warns but never removes resolutions', () => {
