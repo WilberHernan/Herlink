@@ -696,7 +696,7 @@ export type SearchResult = {
   uploader?: string
 }
 
-export const DEFAULT_SEARCH_LIMIT = 20
+export const DEFAULT_SEARCH_LIMIT = 30
 const MAX_SEARCH_LIMIT = 50
 
 export type PlaylistEntryInfo = {id: string; title?: string; url: string}
