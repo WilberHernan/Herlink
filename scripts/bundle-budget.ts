@@ -21,11 +21,13 @@ const LARGEST_BUDGET = 160 * 1024
 // adds open-file from the TUI (~1 KB). 8.9 adds the configured-player
 // spawn (~1 KB). 9.1 adds the in-app update offer, the root-resolved apply
 // steps and the self-relaunch (~4 KB). 9.2 adds the playlist entry picker
-// screen and its flat-probe wiring (~3 KB). Each
+// screen and its flat-probe wiring (~3 KB). 9.6 adds the ? shortcuts
+// document and its wiring (~2 KB). 9.7 adds the durable pending notice
+// (~1 KB). Each
 // change ate the previous cap's
-// headroom, so the cap follows the baseline in steps. 284 KB keeps the guard
+// headroom, so the cap follows the baseline in steps. 292 KB keeps the guard
 // meaningful with room for the next real feature.
-const TOTAL_BUDGET = 284 * 1024
+const TOTAL_BUDGET = 292 * 1024
 
 function kb(bytes: number): string {
   return `${Math.ceil(bytes / 1024)} KB`
