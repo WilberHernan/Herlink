@@ -16,7 +16,10 @@ export const shortcutsWidth = (items: Array<[string, string]>, leading = 0): num
 /**
  * Drop rows until the footer fits on ONE line, in this order:
  *
- *  1. Convenience rows first (recall, scroll, pause): anything that is not the
+ *  0. The `?` help row first of all (9.6): it points at a document, never at
+ *     an action on this screen, so it must never displace a real key. At
+ *     phone width the help stays one press away; it just stops advertising.
+ *  1. Convenience rows next (recall, scroll, pause): anything that is not the
  *     first row, `↵`, `esc` or `^c`. Those four are the screen's contract —
  *     its primary action, its confirm, its way back and its exit — and at
  *     phone width they are exactly what a first-time user is looking for.
@@ -39,6 +42,11 @@ export function fitShortcuts(
     rows = [...rows.slice(0, index), ...rows.slice(index + 1)]
   }
   while (rows.length > 2 && shortcutsWidth(rows, leading) > maxWidth) {
+    const help = rows.findIndex(row => row[0] === '?')
+    if (help !== -1) {
+      dropAt(help)
+      continue
+    }
     const convenience = rows.findIndex(
       (row, index) => index > 0 && row[0] !== '↵' && row[0] !== 'esc' && row[0] !== '^c',
     )
