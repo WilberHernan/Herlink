@@ -271,18 +271,24 @@ export function swapPortableInstall(
     `.herlink-backup-${process.pid}-${Date.now()}`,
   )
   fs.mkdirSync(backupDir, {recursive: true})
-  let backedUp: string[] = []
+  const backedUp: string[] = []
+  const added: string[] = []
   try {
     for (const entry of INSTALL_ENTRIES) {
       const source = path.join(stagedRoot, entry)
       if (!fs.existsSync(source)) continue
       const dest = path.join(installRoot, entry)
-      if (fs.existsSync(dest)) {
-        fs.cpSync(dest, path.join(backupDir, entry), {recursive: true})
-        backedUp.push(entry)
-      }
+      const backup = path.join(backupDir, entry)
       try {
-        fs.rmSync(dest, {recursive: true, force: true})
+        // Move the old entry out of the way before copying the new one in, so a
+        // failed copy can be undone by moving the backup back. Same-volume renames
+        // keep this cheap and avoid rm-then-cp partial states.
+        if (fs.existsSync(dest)) {
+          fs.renameSync(dest, backup)
+          backedUp.push(entry)
+        } else {
+          added.push(entry)
+        }
         fs.cpSync(source, dest, {recursive: true})
       } catch (error) {
         const lockedExe =
@@ -290,27 +296,40 @@ export function swapPortableInstall(
           platform === 'win32' &&
           ['EBUSY', 'EPERM', 'EACCES'].includes(errorCode(error))
         if (!lockedExe) throw error
+        // The running launcher owns this file on Windows. Leave the old one in
+        // place (it is only a doorway to dist/cli.js, which was just updated).
+        if (fs.existsSync(backup) && !fs.existsSync(dest)) {
+          fs.renameSync(backup, dest)
+          const at = backedUp.indexOf(entry)
+          if (at >= 0) backedUp.splice(at, 1)
+        }
         onPhase?.('exeKept')
       }
     }
   } catch (error) {
-    // Roll back to the mirrored install. Best effort per entry: a locked
-    // launcher still holds the old file, which is the correct end state.
+    // Roll back every moved entry and drop any new entry that had no backup.
+    // Best effort per entry: the original failure is the honest report.
+    for (const entry of added) {
+      try {
+        fs.rmSync(path.join(installRoot, entry), {recursive: true, force: true})
+      } catch {
+        // keep whatever is there
+      }
+    }
     for (const entry of backedUp) {
       const dest = path.join(installRoot, entry)
       const backup = path.join(backupDir, entry)
       try {
-        fs.rmSync(dest, {recursive: true, force: true})
-        fs.cpSync(backup, dest, {recursive: true})
+        if (fs.existsSync(dest)) fs.rmSync(dest, {recursive: true, force: true})
+        if (fs.existsSync(backup)) fs.renameSync(backup, dest)
       } catch {
-        // keep whatever is there; the original error is the honest report
+        // keep whatever is there
       }
     }
     fs.rmSync(backupDir, {recursive: true, force: true})
     throw error
   }
   fs.rmSync(backupDir, {recursive: true, force: true})
-  backedUp = []
 }
 
 /**

@@ -208,8 +208,8 @@ test('applyPortableUpdate refuses a digest mismatch before anything is touched',
 })
 
 test('swapPortableInstall rolls back to the mirrored install when a copy fails', async () => {
-  // A read-only install root fails every write; root and Windows cannot
-  // express that, so the check runs where the permission is real.
+  // A real permission failure mid-swap must leave the old install intact.
+  // root and Windows do not make file permission failures reliable here.
   const isRoot = process.platform !== 'win32' && typeof process.getuid === 'function' && process.getuid() === 0
   if (process.platform === 'win32' || isRoot) return
   await withScratch(async dir => {
@@ -217,13 +217,17 @@ test('swapPortableInstall rolls back to the mirrored install when a copy fails',
     writeInstall(root, '0.6.4')
     const staged = path.join(dir, 'staged')
     writeInstall(staged, '0.7.0')
-    fs.chmodSync(root, 0o555)
+    // Make one staged file unreadable after dist has already swapped, so the
+    // failure happens mid-way and rollback has work to undo.
+    const blocked = path.join(staged, 'node_modules', 'dep', 'index.js')
+    fs.chmodSync(blocked, 0o000)
     try {
       assert.throws(() => swapPortableInstall(staged, root, undefined, 'linux'))
     } finally {
-      fs.chmodSync(root, 0o755)
+      fs.chmodSync(blocked, 0o644)
     }
     assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version, '0.6.4')
     assert.equal(fs.readFileSync(path.join(root, 'dist', 'cli.js'), 'utf8'), '// herlink 0.6.4\n')
+    assert.equal(fs.readFileSync(path.join(root, 'node_modules', 'dep', 'index.js'), 'utf8'), '// old dep\n')
   })
 })
