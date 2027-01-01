@@ -52,8 +52,8 @@ stage 08 (NEUTRAL on the 0.6.3 run; the 0.6.2 run passed installation validation
 awaiting Microsoft's merge. Releases: v0.6.4 (2026-12-27) is the latest, carrying
 the compiled Windows launcher, `--concurrent-fragments`, the doctor impersonation
 fix, and the post-0.6.3 in-app update work merged on `main`. Phase 9 is active in
-research-ordered subphases (9.1–9.8 merged; 9.9 portable in-app update in this
-unit). **5.5 App update check + `/update`** is closed: the background check
+research-ordered subphases (9.1–9.3 and 9.5–9.9 merged; 9.4 npm publish parked
+on the maintainer's credentials). **5.5 App update check + `/update`** is closed: the background check
 (PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the
 repository is public, so the check reads `releases/latest` without a token (see 5.5).
 
