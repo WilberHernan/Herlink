@@ -4,6 +4,24 @@ All notable changes to herlink are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.5] - 2027-01-01
+
+I made Windows portable installs update themselves, and made it easier to
+see what herlink can do and what it just finished.
+
+### Added
+
+- On a portable Windows install, `/update` can now download the release zip,
+  verify its SHA-256 digest, and swap the install in place, then relaunch.
+  Scoop and winget installs keep updating through their own command instead.
+- `?` opens a shortcuts screen from anywhere, grouped by place, so the keys
+  are there when you need them without crowding the footer.
+- When a download finishes while you are somewhere else, herlink rings once
+  and leaves a notice in the footer. If you close the app before seeing it,
+  the notice is there the next time you open it.
+- Each release zip now carries a signed provenance attestation you can verify
+  with `gh attestation verify`.
+
 ## [0.6.4] - 2026-12-26
 
 I made updating something herlink does for you, and made playlists
