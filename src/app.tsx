@@ -1234,7 +1234,10 @@ function AppContent({
   const updateCheckRef = useRef(0)
   // a confirmed in-app update (9.1) rides out through the unmount outcome:
   // the screen asks, exit() tears Ink down, run.tsx applies and relaunches
-  const applyRequestRef = useRef<{method: 'git' | 'npm-global'; version: string; root?: string} | undefined>(undefined)
+  const applyRequestRef = useRef<
+    | {method: 'git' | 'npm-global' | 'portable'; version: string; root?: string; portable?: {url: string; sha256: string}}
+    | undefined
+  >(undefined)
   // ^c with work in flight arms instead of exiting: background jobs are
   // invisible work, and killing them on the first keypress is not a decision
   // the user can take back
@@ -2143,7 +2146,7 @@ function AppContent({
    * here: the screen offers them the manual text instead.
    */
   const applyUpdateFromScreen = () => {
-    if (updateState.kind !== 'available' || !canAutoUpdate(installMethod)) return
+    if (updateState.kind !== 'available' || !canAutoUpdate(installMethod, updateState.release)) return
     if (busyCount > 0) {
       setUpdateLinkNotice(t('update.applyBusy'))
       return
@@ -2152,6 +2155,9 @@ function AppContent({
       method: installMethod,
       version: updateState.release.version,
       root: installRootFor(installMethod),
+      ...(installMethod === 'portable' && updateState.release.portable
+        ? {portable: updateState.release.portable}
+        : {}),
     }
     exit()
   }

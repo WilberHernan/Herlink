@@ -68,9 +68,13 @@ test('current and skipped answers carry no command and use the right tone', () =
 test('methodLabel names every install method in both locales', () => {
   assert.equal(methodLabel('git', 'es'), 'checkout de git')
   assert.equal(methodLabel('npm-global', 'es'), 'npm global')
+  assert.equal(methodLabel('portable', 'es'), 'portable (Windows)')
+  assert.equal(methodLabel('scoop', 'es'), 'Scoop')
+  assert.equal(methodLabel('winget', 'es'), 'winget')
   assert.equal(methodLabel('unknown', 'es'), 'no reconocido')
   assert.equal(methodLabel('git', 'en'), 'git checkout')
   assert.equal(methodLabel('npm-global', 'en'), 'global npm')
+  assert.equal(methodLabel('portable', 'en'), 'portable (Windows)')
   assert.equal(methodLabel('unknown', 'en'), 'unknown')
 })
 
@@ -111,3 +115,32 @@ test('a notice is appended as an error row and never pushed by an empty one', ()
   assert.match(withNotice.at(-1)?.text ?? '', /no hay navegador/)
 })
 
+
+
+test('available on a portable Windows install offers the in-app apply when the zip is verified', () => {
+  const portableRelease = {
+    ...release,
+    portable: {
+      url: 'https://github.com/WilberHernan/Herlink/releases/download/v0.5.0/herlink-0.5.0-windows-x64.zip',
+      sha256: 'd'.repeat(64),
+    },
+  }
+  const view = updateView({kind: 'available', release: portableRelease}, '0.4.0', 'portable', 'en', false, 'win32')
+  assert.deepEqual(view.apply, {text: 'Update now?  y yes · esc not now', tone: 'accent'})
+  assert.equal(view.command, undefined)
+  assert.match(view.method ?? '', /portable/)
+})
+
+test('a portable install without a verified asset falls back to the release zip link', () => {
+  const view = updateView({kind: 'available', release}, '0.4.0', 'portable', 'en', false, 'win32')
+  assert.equal(view.apply, undefined)
+  assert.match(view.command ?? '', /herlink-0\.5\.0-windows-x64\.zip/)
+})
+
+test('scoop and winget installs show the manager command, never an in-place swap', () => {
+  const scoop = updateView({kind: 'available', release}, '0.4.0', 'scoop', 'en', false, 'win32')
+  assert.equal(scoop.command, 'Update with: scoop update herlink')
+  assert.equal(scoop.apply, undefined)
+  const winget = updateView({kind: 'available', release}, '0.4.0', 'winget', 'en', false, 'win32')
+  assert.equal(winget.command, 'Update with: winget upgrade --id WilberHernan.Herlink')
+})

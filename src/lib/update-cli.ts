@@ -11,7 +11,9 @@ import {
   updateSteps,
   type FetchLike,
   type InstallMethod,
+  type PortableAsset,
 } from './app-update.js'
+import {applyPortableUpdate, type BinaryFetch} from './portable-update.js'
 import {loadConfig} from './config.js'
 import {isLocale, setActiveLocale, t, type Locale} from './i18n.js'
 import type {ConnectionKind} from './network.js'
@@ -84,6 +86,7 @@ export type UpdateCliOptions = {
   installMethod?: InstallMethod
   installRootDir?: (method: InstallMethod) => string | undefined
   exec?: ExecStep
+  portableFetch?: BinaryFetch
   platform?: NodeJS.Platform
 }
 
@@ -152,17 +155,43 @@ export async function runUpdateCommand(
     for (const line of rest) console.log(line)
   }
 
+  // Annotated boolean on purpose: the type predicate would narrow portable
+  // away here, yet a portable install without a verifiable asset is exactly
+  // the case this branch must still name honestly.
+  const auto: boolean = canAutoUpdate(method, result.release, options.platform)
   if (!apply) {
-    if (planned !== undefined) console.log(t('update.applyHint'))
+    if (auto) console.log(t('update.applyHint'))
     return 0
   }
-  if (!canAutoUpdate(method)) {
-    console.error(t('update.methodUnknown'))
+  if (!auto) {
+    // A recognised manager-owned install (scoop, winget) is not "unknown":
+    // it updates through its manager, whose command is already on screen.
+    console.error(
+      t(
+        method === 'scoop' || method === 'winget' || method === 'portable'
+          ? 'update.applyUnsupported'
+          : 'update.methodUnknown',
+      ),
+    )
     return 1
   }
 
-  const exec = options.exec ?? defaultExec
   const root = options.installRootDir ? options.installRootDir(method) : installRootFor(method)
+  if (method === 'portable') {
+    const applied = await applyUpdateInPlace(
+      {method, version: result.release.version, root, portable: result.release.portable},
+      {portableFetch: options.portableFetch},
+    )
+    if (!applied.ok) {
+      console.error(t('update.applyFailed', {reason: `${applied.step}: ${applied.reason}`}))
+      return 1
+    }
+    console.log(t('update.applyDone'))
+    return 0
+  }
+
+  if (method !== 'git' && method !== 'npm-global') return 1
+  const exec = options.exec ?? defaultExec
   try {
     for (const step of updateSteps(method, result.release.version)) {
       await exec(step.command, step.args, root)
@@ -175,7 +204,13 @@ export async function runUpdateCommand(
   return 0
 }
 
-export type ApplyUpdatePlan = {method: 'git' | 'npm-global'; version: string; root?: string}
+export type ApplyUpdatePlan = {
+  method: 'git' | 'npm-global' | 'portable'
+  version: string
+  root?: string
+  /** The verified release asset; only a portable plan carries it. */
+  portable?: PortableAsset
+}
 
 export type ApplyUpdateResult =
   | {ok: true; version: string}
@@ -189,10 +224,37 @@ export type ApplyUpdateResult =
  */
 export async function applyUpdateInPlace(
   plan: ApplyUpdatePlan,
-  options: {exec?: ExecStep; log?: (line: string) => void} = {},
+  options: {exec?: ExecStep; log?: (line: string) => void; portableFetch?: BinaryFetch} = {},
 ): Promise<ApplyUpdateResult> {
-  const exec = options.exec ?? makeExec(plan.root)
   const log = options.log ?? ((line: string) => console.log(line))
+  if (plan.method === 'portable') {
+    if (!plan.root || !plan.portable) {
+      return {
+        ok: false,
+        step: 'portable update',
+        reason: 'the portable plan is missing its install root or its verified release asset',
+      }
+    }
+    return applyPortableUpdate({
+      asset: plan.portable,
+      version: plan.version,
+      root: plan.root,
+      ...(options.portableFetch ? {fetchBinary: options.portableFetch} : {}),
+      onPhase: phase =>
+        log(
+          t(
+            phase === 'downloading'
+              ? 'update.portable.downloading'
+              : phase === 'verifying'
+                ? 'update.portable.verifying'
+                : phase === 'installing'
+                  ? 'update.portable.installing'
+                  : 'update.portable.exeKept',
+          ),
+        ),
+    })
+  }
+  const exec = options.exec ?? makeExec(plan.root)
   for (const step of updateSteps(plan.method, plan.version)) {
     const display = [step.command, ...step.args].join(' ')
     log(t('update.applyStep', {command: display}))

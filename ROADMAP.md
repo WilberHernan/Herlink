@@ -49,10 +49,11 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 evidence). The one external remainder is 8.5 step 3: winget PR #516219 carries the
 0.6.4 manifests with the CLA signed on 2026-12-24 and the pipeline green except
 stage 08 (NEUTRAL on the 0.6.3 run; the 0.6.2 run passed installation validation),
-awaiting Microsoft's merge. Releases: v0.6.3 (2026-12-24) is the latest, carrying
-the portable zip with the compiled launcher, `--concurrent-fragments` and the
-doctor impersonation fix. Phase 9 is proposed below in researched-candidate order;
-its first subphase awaits the maintainer's pick. **5.5 App update check + `/update`** is closed: the background check
+awaiting Microsoft's merge. Releases: v0.6.4 (2026-12-27) is the latest, carrying
+the compiled Windows launcher, `--concurrent-fragments`, the doctor impersonation
+fix, and the post-0.6.3 in-app update work merged on `main`. Phase 9 is active in
+research-ordered subphases (9.1–9.8 merged; 9.9 portable in-app update in this
+unit). **5.5 App update check + `/update`** is closed: the background check
 (PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the
 repository is public, so the check reads `releases/latest` without a token (see 5.5).
 
@@ -1518,6 +1519,28 @@ should never have to copy a command by hand to stay current.
   now refuses new authenticator-app (TOTP) enrollment server-side; the remaining
   paths are the passkey in Chrome Android or a granular bypass token typed by the
   maintainer in his own terminal. Git installs keep updating in-app meanwhile.
+- **9.9 Portable Windows in-app update.** The manual portable install (the
+  release zip with `herlink.exe`/`herlink.cmd`) used to fall through to
+  `unknown` and print manual text, while Scoop and winget own the same layout.
+  The latest-release check now reads the published zip asset's `browser_download_url`
+  and GitHub `digest` (`sha256:`) and carries it in the update cache. Detection
+  recognises a portable install by its own manifest + built CLI + launcher,
+  classifies Scoop/winget paths as manager-owned, and resolves the install root.
+  On Windows, `/update` offers the same in-place apply for a portable install
+  only when the release carries a verifiable zip: it downloads, verifies the
+  SHA-256 digest, extracts with a zip reader that refuses traversal, absolute or
+  drive paths, symlinks, CRC/size lies and oversize expansion, validates the
+  staged `package.json` version, mirrors the old install, swaps, and rolls back
+  on any failure. The running Windows launcher may stay locked, so the old
+  `herlink.exe` is kept only when the OS refuses that swap and the rest of the
+  install is new; Scoop and winget keep their manager command and are never
+  file-swapped.
+  **Status:** done (2027-01-01, local unit). Unit tests cover asset parsing,
+  cache round-trip, detection/root resolution, safe extraction refusals, verified
+  swap, digest-mismatch refusal, CLI/TUI portable apply wiring, and manager/asset
+  fallbacks. Live verification: a simulated portable install updated end to end
+  against a local verified zip (version swapped, user file kept, old launcher
+  kept when absent from zip), and a bad digest stopped before touching files.
 
 Explicitly not queued: a TUI screen for watches (rejected on usage evidence in
 8.4), bundling node or deno (rejected in 8.2/8.5), and a renderer migration (no

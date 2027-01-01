@@ -5,6 +5,7 @@ import path from 'node:path'
 import test from 'node:test'
 import {setActiveLocale} from './i18n.js'
 import {applyUpdateInPlace, execInvocation, relaunchSelf, runUpdateCommand, type ExecStep} from './update-cli.js'
+import {deflateRawSync} from 'node:zlib'
 import type {FetchLike} from './app-update.js'
 
 const NOW = Date.parse('2026-12-13T12:00:00.000Z')
@@ -327,4 +328,109 @@ test('relaunchSelf spawns a detached fresh herlink and reports failure honestly'
   assert.equal(seen[0]?.detached, true)
   const failed = relaunchSelf([], (() => { throw new Error('no spawn') }) as never, '/x/cli.js')
   assert.equal(failed, false)
+})
+
+
+function makeZip(entries: Array<{name: string; data: Buffer; method?: 0 | 8}>): Buffer {
+  const localChunks: Buffer[] = []
+  const centralChunks: Buffer[] = []
+  let offset = 0
+  const crcTable = (() => {
+    const table = new Uint32Array(256)
+    for (let n = 0; n < 256; n++) {
+      let c = n
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+      table[n] = c >>> 0
+    }
+    return table
+  })()
+  const crc32 = (data: Buffer): number => {
+    let crc = 0xffffffff
+    for (const byte of data) crc = crcTable[(crc ^ byte) & 0xff]! ^ (crc >>> 8)
+    return (crc ^ 0xffffffff) >>> 0
+  }
+  for (const entry of entries) {
+    const method = entry.method ?? 8
+    const body = method === 8 ? deflateRawSync(entry.data) : entry.data
+    const nameBytes = Buffer.from(entry.name)
+    const crc = crc32(entry.data)
+    const local = Buffer.alloc(30)
+    local.writeUInt32LE(0x04034b50, 0)
+    local.writeUInt16LE(20, 4)
+    local.writeUInt16LE(method, 8)
+    local.writeUInt32LE(crc, 14)
+    local.writeUInt32LE(body.length, 18)
+    local.writeUInt32LE(entry.data.length, 22)
+    local.writeUInt16LE(nameBytes.length, 26)
+    const central = Buffer.alloc(46)
+    central.writeUInt32LE(0x02014b50, 0)
+    central.writeUInt16LE(20, 4)
+    central.writeUInt16LE(20, 6)
+    central.writeUInt16LE(method, 10)
+    central.writeUInt32LE(crc, 16)
+    central.writeUInt32LE(body.length, 20)
+    central.writeUInt32LE(entry.data.length, 24)
+    central.writeUInt16LE(nameBytes.length, 28)
+    central.writeUInt32LE(offset, 42)
+    localChunks.push(local, nameBytes, body)
+    centralChunks.push(central, nameBytes)
+    offset += local.length + nameBytes.length + body.length
+  }
+  const central = Buffer.concat(centralChunks)
+  const eocd = Buffer.alloc(22)
+  eocd.writeUInt32LE(0x06054b50, 0)
+  eocd.writeUInt16LE(entries.length, 8)
+  eocd.writeUInt16LE(entries.length, 10)
+  eocd.writeUInt32LE(central.length, 12)
+  eocd.writeUInt32LE(offset, 16)
+  return Buffer.concat([...localChunks, central, eocd])
+}
+
+test('update --apply swaps a portable Windows install after verifying the release zip', async () => {
+  await withScratch(async dir => {
+    setActiveLocale('en')
+    const root = path.join(dir, 'herlink')
+    fs.mkdirSync(path.join(root, 'dist'), {recursive: true})
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({name: 'herlink', version: '0.6.4'}))
+    fs.writeFileSync(path.join(root, 'dist', 'cli.js'), '// 0.6.4\n')
+    fs.writeFileSync(path.join(root, 'herlink.cmd'), '@echo off\r\n')
+    fs.writeFileSync(path.join(root, 'herlink.exe'), 'MZ')
+    const zip = makeZip([
+      {name: 'herlink/package.json', data: Buffer.from(JSON.stringify({name: 'herlink', version: '0.6.5'}))},
+      {name: 'herlink/dist/cli.js', data: Buffer.from('// 0.6.5\n')},
+      {name: 'herlink/herlink.cmd', data: Buffer.from('@echo off\r\n')},
+      {name: 'herlink/LICENSE', data: Buffer.from('MIT\n')},
+    ])
+    const sha256 = (await import('node:crypto')).createHash('sha256').update(zip).digest('hex')
+    const release = {
+      tag_name: 'v0.6.5',
+      prerelease: false,
+      draft: false,
+      html_url: 'https://github.com/WilberHernan/Herlink/releases/tag/v0.6.5',
+      assets: [
+        {
+          name: 'herlink-0.6.5-windows-x64.zip',
+          browser_download_url: 'https://github.com/WilberHernan/Herlink/releases/download/v0.6.5/herlink-0.6.5-windows-x64.zip',
+          digest: `sha256:${sha256}`,
+        },
+      ],
+    }
+    const captured = await capture(() =>
+      runUpdateCommand(
+        ['--apply'],
+        'en',
+        {
+          ...baseOptions(dir, async () => response(release)),
+          installMethod: 'portable',
+          installRootDir: () => root,
+          platform: 'win32',
+          portableFetch: async () => ({ok: true, status: 200, arrayBuffer: async () => zip.buffer.slice(zip.byteOffset, zip.byteOffset + zip.byteLength) as ArrayBuffer}),
+        },
+      ),
+    )
+    assert.equal(captured.code, 0)
+    assert.match(captured.out.join('\n'), /Update applied/)
+    assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version, '0.6.5')
+    assert.equal(fs.readFileSync(path.join(root, 'dist', 'cli.js'), 'utf8'), '// 0.6.5\n')
+  })
 })

@@ -23,11 +23,12 @@ const LARGEST_BUDGET = 160 * 1024
 // steps and the self-relaunch (~4 KB). 9.2 adds the playlist entry picker
 // screen and its flat-probe wiring (~3 KB). 9.6 adds the ? shortcuts
 // document and its wiring (~2 KB). 9.7 adds the durable pending notice
-// (~1 KB). Each
+// (~1 KB). 9.9 adds the portable Windows self-update (digest-verified zip,
+// safe extract/swap/rollback) and its wiring (~4 KB). Each
 // change ate the previous cap's
-// headroom, so the cap follows the baseline in steps. 292 KB keeps the guard
+// headroom, so the cap follows the baseline in steps. 296 KB keeps the guard
 // meaningful with room for the next real feature.
-const TOTAL_BUDGET = 292 * 1024
+const TOTAL_BUDGET = 296 * 1024
 
 function kb(bytes: number): string {
   return `${Math.ceil(bytes / 1024)} KB`
