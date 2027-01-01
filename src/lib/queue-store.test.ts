@@ -13,6 +13,8 @@ import {
   patchQueueItem,
   queueFilePath,
   removeQueueItem,
+  parseQueueFile,
+  setPendingNotice,
   setQueueHeld,
   updateQueue,
   type StoredQueueItem,
@@ -264,4 +266,26 @@ test('queueFilePath follows the current HOME', () => {
     ? path.join(process.env.APPDATA ?? path.join(home, 'AppData', 'Roaming'), 'herlink', 'queue.json')
     : path.join(home, '.config', 'herlink', 'queue.json')
   assert.equal(queueFilePath(), expected)
+})
+
+
+test('pendingNotice round-trips through the file and clears on disk (9.7)', async () => {
+  await setPendingNotice({files: 2, errors: 1})
+  let loaded = await loadQueue()
+  assert.deepEqual(loaded.state.pendingNotice, {files: 2, errors: 1})
+  await setPendingNotice(undefined)
+  loaded = await loadQueue()
+  assert.equal(loaded.state.pendingNotice, undefined, 'cleared means cleared on disk')
+})
+
+test('parseQueueFile tolerates junk pendingNotice values instead of failing the load (9.7)', () => {
+  const base = {schemaVersion: 1, held: false, items: []}
+  for (const junk of ['nope', 3, {files: 'x', errors: 0}, {files: -1, errors: 0}, {files: 1.5, errors: 0}, {errors: 2}]) {
+    const parsed = parseQueueFile({...base, pendingNotice: junk})
+    assert.equal(parsed.pendingNotice, undefined, `junk ${JSON.stringify(junk)} reads as absent`)
+  }
+  assert.deepEqual(
+    parseQueueFile({...base, pendingNotice: {files: 0, errors: 3}}).pendingNotice,
+    {files: 0, errors: 3},
+  )
 })

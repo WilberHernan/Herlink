@@ -1486,6 +1486,17 @@ should never have to copy a command by hand to stay current.
   footer's last row is `? atajos` where width allows. Verified live in tmux:
   opens from home, scrolls through every group, Esc returns to the exact screen
   it came from, and a pasted URL containing `?` stays a URL.
+- **9.7 The finish notice survives the process.** The 9.5 footer notice lived
+  only in memory: closing herlink (or a kill) after a background finish erased
+  the news. The counts now persist in `queue.json` (`pendingNotice`, counts
+  only — the line re-renders in the current locale), the next launch
+  re-announces them once on the input screen, and the first keypress
+  acknowledges and clears them on disk. Junk values in the file read as absent
+  rather than failing the queue load.
+  **Status:** done (2027-01-01). Verified live in tmux: a background finish
+  persisted the counts, the app died untouched, a plain relaunch re-announced
+  exactly once, the first keypress cleared disk, and a second relaunch stayed
+  silent.
 - **9.4 npm publish.** Publishing the package and flipping `HERLINK_ON_NPM` (the
   documented switch in `docs/releasing.md`) so `/update` can offer the npm command
   to installs that detect as npm. Blocked on the maintainer's npm credentials and
@@ -1533,6 +1544,7 @@ real-usage verification, and the maintainer closes the phase.
 | 2026-12-25 | 9.3 shipped: per-watch format (watch add --mp3) | The deferred half of 8.4: a music channel's cron check now downloads mp3s without anyone remembering a flag, because the format lives on the watch row (absent = best, junk values parse as absent so old backups and forward files stay safe). Verified live: seeded add, tagged list, premiere downloaded with audio args in the argv, conflicting flags refused |
 | 2027-01-01 | 9.5 shipped: a background finish rings once and leaves a footer notice | A long download sent behind the home screen used to finish in silence; now the terminal bell and a counted footer line (full or partial) announce it without ever stealing the screen, and the done screen / empty aborts stay silent. Verified live: exactly one BEL byte in the raw output at finish, notice painted at home |
 | 2027-01-01 | 9.6 shipped: ? opens a generated shortcuts document | Footer-only discoverability hid the advanced keys; the ecosystem standard (? help: lazygit, OpenCode, Textual) lists them by place. Generated from the same hints() table the footers render, riding the about layout/scroll, so it cannot drift; plain text so all three platforms compose it the same. Verified live in tmux (open/scroll/return; URL-embedded ? untouched) |
+| 2027-01-01 | 9.7 shipped: the background-finish notice persists in queue.json and re-announces once | 9.5's notice was memory-only, so exiting after a background finish erased the news. Counts (never copy) now ride the durable queue: persisted at finish, re-announced on the next plain launch, cleared on disk at the first keypress; junk values parse as absent. Verified live end to end in tmux |
 | 2026-12-25 | The interface voice is a mature, warm, Colombian register and the built-in demo download is removed | The maintainer asked for Cortázar-grade precision — everyday words chosen one by one, poetry as depth without romantic excess or peninsular office diction — and for screen composition that stays attached at every title length; both are now rules in AGENTS.md. The welcome panel no longer queues anybody's video: Enter simply starts, and his tagline text stays untouched. The downloading row's detached gauge is the first composition fix queued under the new rule |
 | 2026-12-21 | Phase 7 ready to close (7.1–7.5 done); Phase 8 opened with shell completions first | The maintainer told me to continue with the researched candidates rather than stop at a ready-to-close report; completions is the cheapest candidate that touches every shell user, and its inventory can be drift-guarded against the parser itself |
 | 2026-12-17 | Phase 6 closed; Phase 7 proposed with toolchain upgrades, scrollable lists, headless retry and an aria2c decision | Ink 8 directly supplies scrollable views for the `+N more` limitation and TypeScript 7 speeds the gate; the headless retry and aria2c questions are the remaining stated limitations worth closing before claiming a complete product |
