@@ -44,10 +44,10 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 | **8** | **Reach** | Shell completions, JS runtime awareness, rate limit, subscriptions, packaging | **closed** (2026-12-25) |
 | **9** | **Maturity** | In-app update, entry selection and the remaining researched candidates, in usage order | **proposed** (2026-12-25) |
 
-**Current status (2026-12-25):** Phases 1–8 are closed with merged evidence on `main`
+**Current status (2027-01-01):** Phases 1–8 are closed with merged evidence on `main`
 (Phase 8 closed by maintainer decision on 2026-12-25; 8.1–8.11 all done with merged
 evidence). The one external remainder is 8.5 step 3: winget PR #516219 carries the
-0.6.3 manifests with the CLA signed on 2026-12-24 and the pipeline green except
+0.6.4 manifests with the CLA signed on 2026-12-24 and the pipeline green except
 stage 08 (NEUTRAL on the 0.6.3 run; the 0.6.2 run passed installation validation),
 awaiting Microsoft's merge. Releases: v0.6.3 (2026-12-24) is the latest, carrying
 the portable zip with the compiled launcher, `--concurrent-fragments` and the
@@ -1337,8 +1337,8 @@ people where they are.
   release it stays at the current version and installs nothing, which is exactly the
   quiet state a bucket should sit in. A test pins the manifest version to `package.json`
   and the URL to the asset name the workflow publishes. Step 3 done as far as opening it goes (2026-12-24): the live winget PR is #516219
-  (0.6.3 multi-file manifests, herlink.exe portable alias); the 0.6.2 run passed every
-  stage including installation validation on a Microsoft agent, and the 0.6.3 run is
+  (0.6.4 multi-file manifests, herlink.exe portable alias); the 0.6.2 run passed every
+  stage including installation validation on a Microsoft agent, and the latest run is
   green except stage 08 (NEUTRAL). The maintainer signed the CLA on 2026-12-24, so
   only Microsoft's merge remains. Two schema facts were learned the
   hard way en route: the community repo no longer accepts singleton manifests, and
