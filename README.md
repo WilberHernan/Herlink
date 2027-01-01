@@ -552,24 +552,31 @@ herlink treats as "no public release" rather than an error: the notice stays sil
 notice works out of the box.
 
 `/update` in the palette opens a screen that checks GitHub again (bypassing the day-old
-cache), then shows the running version, the detected install method, the exact command, and a
-link to the release notes. `r` re-checks, `o` opens the notes when a release exists, and `esc`
-goes back. `herlink update` from the shell shows the same command for how this copy was
-installed:
+cache), then shows the running version, the detected install method, and the next step.
+`r` re-checks, `o` opens the notes when a release exists, and `esc` goes back. When this copy
+can update itself, the screen offers to apply the update in place (`s`/`y`): herlink exits,
+runs the update, and comes back on its own. It refuses while downloads are running.
+`herlink update` from the shell shows the same plan for how this copy was installed:
 
 | Install method | Command |
 | --- | --- |
 | git checkout | `git pull --ff-only && npm install && npm run build` |
 | global npm | `npm i -g herlink@<version>` |
+| portable (Windows zip) | downloads the release zip, verifies its SHA-256 digest, then swaps the install (Windows) |
+| Scoop | `scoop update herlink` |
+| winget | `winget upgrade --id WilberHernan.Herlink` |
 | unrecognised | no command is guessed: herlink says to update by hand from the repository |
 
 Herlink follows the running script's real path, so the documented `git clone` + `npm link`
-install is recognised even when you run it from your home directory. On Windows the git
-checkout steps are listed one per line, because PowerShell 5.1 does not accept `&&`. The
-command is printed for you to run; `herlink update --apply` runs the same steps in the
-foreground for a recognised install. On Linux, Termux and macOS it spawns the commands
-directly with no shell; on Windows npm is a `.cmd` shim, so the fixed, validated step tokens
-run through `cmd.exe`. It never runs an unrecognised install. Restart herlink afterwards.
+install is recognised even when you run it from your home directory. A portable install is
+recognised by its own manifest, built CLI and launcher; Scoop and winget installs keep the
+same layout but update through their own manager. On Windows the git checkout steps are
+listed one per line, because PowerShell 5.1 does not accept `&&`. `herlink update --apply`
+runs the same steps in the foreground for a recognised install. On Linux, Termux and macOS it
+spawns the commands directly with no shell; on Windows npm is a `.cmd` shim, so the fixed,
+validated step tokens run through `cmd.exe`. A portable apply only runs when the release
+published a verified zip asset. It never runs an unrecognised install. Restart herlink
+afterwards.
 
 ### Downloader
 
