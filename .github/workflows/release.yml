@@ -7,6 +7,11 @@ on:
 
 permissions:
   contents: write
+  # 9.8: the zip's provenance is signed by GitHub's Sigstore-backed
+  # attestation service. id-token mints the OIDC identity; attestations
+  # persists the signed claim. Nothing else in this workflow needs either.
+  id-token: write
+  attestations: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -89,3 +94,14 @@ jobs:
         run: |
           sha256sum "${ZIP}" > "${ZIP}.sha256"
           gh release upload "${{ github.ref_name }}" "${ZIP}" "${ZIP}.sha256"
+
+      # 9.8: sign where this zip came from — this repository, this workflow,
+      # this tag — so anyone can check it with
+      # `gh attestation verify <zip> --repo WilberHernan/Herlink`. The claim
+      # binds the exact bytes by digest; it proves origin, never that the
+      # code is safe. Runs after upload so a failed attestation cannot
+      # leave a published-but-unattested asset looking complete.
+      - name: Attest the portable zip
+        uses: actions/attest@v4
+        with:
+          subject-path: ${{ env.ZIP }}

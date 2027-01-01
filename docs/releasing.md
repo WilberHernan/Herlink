@@ -199,9 +199,16 @@ The sequence reads one version from end to end. Run it from a clean `main`.
 7. **Tag the merged commit** and push the tag:
    `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`.
 8. **Let the `Release` workflow publish.** It verifies the tag, runs the gates, extracts
+   the entry and creates the GitHub Release with that text, uploads the portable zip
+   and its `.sha256`, then signs the zip's provenance with a GitHub artifact
+   attestation. It fails instead of publishing a mismatched version.
    the entry and creates the GitHub Release with that text. It fails instead of
    publishing a mismatched version.
 9. **Check the result**: the Release page shows `vX.Y.Z`, the note renders with its
+   headings, the tag points at the merge commit, and the zip verifies with
+   `gh attestation verify herlink-X.Y.Z-windows-x64.zip --repo WilberHernan/Herlink`
+   (it proves the file came from this repository's release workflow at that tag —
+   origin, not safety).
    headings, and the tag points at the merge commit.
 10. **Close the loop**: an installed copy whose 24-hour cache has expired sees the new
     version through `herlink update` and shows the home-screen notice. A copy installed
