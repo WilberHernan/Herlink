@@ -49,7 +49,57 @@ export function isNewerVersion(candidate: string, current: string): boolean {
   return next.patch > old.patch
 }
 
-export type LatestRelease = {tag: string; version: string; url: string}
+/**
+ * The portable zip a release publishes for Windows, with the SHA-256 GitHub
+ * itself reports for the asset. I verify a download against this digest
+ * before anything from it touches disk — the hash is the release's own, so a
+ * swapped or truncated zip never reaches the install.
+ */
+export type PortableAsset = {url: string; sha256: string}
+
+export type LatestRelease = {tag: string; version: string; url: string; portable?: PortableAsset}
+
+export const portableAssetName = (version: string): string => `herlink-${version}-windows-x64.zip`
+
+const SHA256_HEX = /^[0-9a-f]{64}$/
+
+function parsePortableRecord(value: unknown): PortableAsset | undefined {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const raw = value as Record<string, unknown>
+  if (typeof raw.url !== 'string' || typeof raw.sha256 !== 'string') return undefined
+  if (!SHA256_HEX.test(raw.sha256)) return undefined
+  let url: URL
+  try {
+    url = new URL(raw.url)
+  } catch {
+    return undefined
+  }
+  if (url.protocol !== 'https:' || url.hostname !== 'github.com') return undefined
+  if (!url.pathname.includes('/releases/download/')) return undefined
+  return {url: raw.url, sha256: raw.sha256}
+}
+
+/**
+ * Finds the portable zip among a release's assets and reads the digest GitHub
+ * publishes for it (`sha256:<hex>`). Anything that does not match the exact
+ * name this project publishes, or a digest GitHub did not sign off on the
+ * asset itself, is treated as no asset — an update I cannot verify is an
+ * update I do not offer.
+ */
+export function parsePortableAsset(assets: unknown, version: string): PortableAsset | undefined {
+  if (!Array.isArray(assets)) return undefined
+  const name = portableAssetName(version)
+  for (const asset of assets) {
+    if (asset === null || typeof asset !== 'object') continue
+    const raw = asset as Record<string, unknown>
+    if (raw.name !== name) continue
+    if (typeof raw.browser_download_url !== 'string' || typeof raw.digest !== 'string') return undefined
+    const hex = /^sha256:([0-9a-fA-F]{64})$/.exec(raw.digest.trim())?.[1]?.toLowerCase()
+    if (!hex) return undefined
+    return parsePortableRecord({url: raw.browser_download_url, sha256: hex})
+  }
+  return undefined
+}
 
 export type UpdateCache =
   | {schemaVersion: 1; checkedAt: string; kind: 'release'; release: LatestRelease}
@@ -78,11 +128,17 @@ export function parseUpdateCache(value: unknown): UpdateCache | undefined {
       typeof release.url === 'string' &&
       parseVersion(release.version)
     ) {
+      const portable = parsePortableRecord(release.portable)
       return {
         schemaVersion: 1,
         checkedAt: raw.checkedAt,
         kind: 'release',
-        release: {tag: release.tag, version: release.version, url: release.url},
+        release: {
+          tag: release.tag,
+          version: release.version,
+          url: release.url,
+          ...(portable ? {portable} : {}),
+        },
       }
     }
   }
@@ -142,10 +198,13 @@ export async function fetchLatestRelease(fetchImpl: FetchLike = fetch): Promise<
   if (typeof raw.tag_name !== 'string') return undefined
   const version = parseVersion(raw.tag_name)
   if (!version) return undefined
+  const versionText = `${version.major}.${version.minor}.${version.patch}`
+  const portable = parsePortableAsset(raw.assets, versionText)
   return {
     tag: raw.tag_name,
-    version: `${version.major}.${version.minor}.${version.patch}`,
+    version: versionText,
     url: typeof raw.html_url === 'string' ? raw.html_url : `https://github.com/${APP_REPO}/releases`,
+    ...(portable ? {portable} : {}),
   }
 }
 
@@ -234,7 +293,14 @@ export async function checkAppUpdate(options: CheckOptions): Promise<CheckResult
   }
 }
 
-export type InstallMethod = 'git' | 'npm-global' | 'unknown'
+/**
+ * How this copy of herlink arrived. `portable` is a zip the user extracted
+ * and owns outright, so herlink may replace its files in place. `scoop` and
+ * `winget` installs wear the same file layout but belong to their package
+ * manager — herlink names the manager's own update command and never touches
+ * files the manager thinks it owns.
+ */
+export type InstallMethod = 'git' | 'npm-global' | 'portable' | 'scoop' | 'winget' | 'unknown'
 
 function isHerlinkCheckout(dir: string): boolean {
   try {
@@ -285,6 +351,49 @@ function installCandidates(cliPath: string): string[] {
   return candidates
 }
 
+/**
+ * A portable install is the release zip extracted by hand: herlink's own
+ * package, a built `dist/cli.js`, and one of the two launchers the zip
+ * carries. I require all three and refuse a git checkout — a checkout has no
+ * launcher in its root, and its `dist/` is build output, not an install.
+ */
+function isPortableRoot(dir: string): boolean {
+  try {
+    if (isHerlinkCheckout(dir)) return false
+    const pkg = JSON.parse(fsSync.readFileSync(path.join(dir, 'package.json'), 'utf8')) as {name?: unknown}
+    if (pkg.name !== 'herlink') return false
+    if (!fsSync.existsSync(path.join(dir, 'dist', 'cli.js'))) return false
+    return (
+      fsSync.existsSync(path.join(dir, 'herlink.exe')) || fsSync.existsSync(path.join(dir, 'herlink.cmd'))
+    )
+  } catch {
+    return false
+  }
+}
+
+function portableRoot(candidates: string[]): string | undefined {
+  for (const candidate of candidates) {
+    let dir = path.dirname(path.resolve(candidate))
+    for (;;) {
+      if (isPortableRoot(dir)) return dir
+      const parent = path.dirname(dir)
+      if (parent === dir) break
+      dir = parent
+    }
+  }
+  return undefined
+}
+
+/** Scoop and winget keep the portable layout; their paths give them away. */
+function managedPortableKind(root: string): 'portable' | 'scoop' | 'winget' {
+  const normalized = root.split(path.sep).join('/').toLowerCase()
+  if (normalized.includes('/scoop/apps/herlink')) return 'scoop'
+  if (normalized.includes('microsoft/winget/packages/') && normalized.includes('wilberhernan.herlink')) {
+    return 'winget'
+  }
+  return 'portable'
+}
+
 function checkoutRoot(candidates: string[]): string | undefined {
   for (const candidate of candidates) {
     let dir = path.dirname(path.resolve(candidate))
@@ -311,6 +420,8 @@ export function detectInstallMethod(
   ) {
     return 'npm-global'
   }
+  const portable = portableRoot(candidates)
+  if (portable) return managedPortableKind(portable)
   return isHerlinkCheckout(cwd) ? 'git' : 'unknown'
 }
 
@@ -329,6 +440,9 @@ export function installRootFor(
   const candidates = installCandidates(cliPath)
   const root = checkoutRoot(candidates)
   if (root) return root
+  if (method === 'portable' || method === 'scoop' || method === 'winget') {
+    return portableRoot(candidates)
+  }
   if (method === 'npm-global') {
     for (const candidate of candidates) {
       const parts = candidate.split(path.sep)
@@ -363,6 +477,14 @@ export function updateCommand(
   platform: NodeJS.Platform = process.platform,
 ): string | undefined {
   if (method === 'unknown' || (method === 'npm-global' && !HERLINK_ON_NPM)) return undefined
+  // A manager-owned install updates through its manager, never by hand-swapping
+  // files the manager believes it owns; a portable copy that cannot update
+  // itself still has the release zip to extract by hand.
+  if (method === 'scoop') return 'scoop update herlink'
+  if (method === 'winget') return 'winget upgrade --id WilberHernan.Herlink'
+  if (method === 'portable') {
+    return `https://github.com/${APP_REPO}/releases/download/v${version}/${portableAssetName(version)}`
+  }
   const lines = updateSteps(method, version).map(step => [step.command, ...step.args].join(' '))
   return platform === 'win32' ? lines.join('\n') : lines.join(' && ')
 }
@@ -381,6 +503,20 @@ export function updateSteps(
     : [{command: 'npm', args: ['i', '-g', `herlink@${version}`]}]
 }
 
-export function canAutoUpdate(method: InstallMethod): method is 'git' | 'npm-global' {
-  return method === 'git' || (method === 'npm-global' && HERLINK_ON_NPM)
+/**
+ * Whether herlink may apply an update itself. A portable copy qualifies only
+ * on Windows and only when the release actually published the zip with its
+ * digest: without a verifiable asset there is nothing safe to swap in.
+ */
+export function canAutoUpdate(
+  method: InstallMethod,
+  release?: LatestRelease,
+  platform: NodeJS.Platform = process.platform,
+): method is 'git' | 'npm-global' | 'portable' {
+  if (method === 'git') return true
+  if (method === 'npm-global') return HERLINK_ON_NPM
+  if (method === 'portable') {
+    return platform === 'win32' && Boolean(release?.portable?.url && release.portable.sha256)
+  }
+  return false
 }

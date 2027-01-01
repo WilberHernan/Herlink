@@ -11,6 +11,7 @@ import {
   installRootFor,
   isNewerVersion,
   loadUpdateCache,
+  parsePortableAsset,
   parseUpdateCache,
   parseVersion,
   saveUpdateCache,
@@ -348,7 +349,99 @@ test('the update plan is explicit and never uses a shell in --apply', () => {
   assert.deepEqual(updateSteps('npm-global', '0.5.0'), [
     {command: 'npm', args: ['i', '-g', 'herlink@0.5.0']},
   ])
+  assert.equal(updateCommand('scoop', '0.6.4', 'win32'), 'scoop update herlink')
+  assert.equal(updateCommand('winget', '0.6.4', 'win32'), 'winget upgrade --id WilberHernan.Herlink')
+  assert.equal(
+    updateCommand('portable', '0.6.4', 'win32'),
+    'https://github.com/WilberHernan/Herlink/releases/download/v0.6.4/herlink-0.6.4-windows-x64.zip',
+  )
   assert.equal(canAutoUpdate('git'), true)
   assert.equal(canAutoUpdate('npm-global'), false, 'not auto-applied until herlink is actually published to npm')
   assert.equal(canAutoUpdate('unknown'), false)
+  assert.equal(canAutoUpdate('scoop'), false)
+  assert.equal(canAutoUpdate('winget'), false)
+  const portableRelease = {
+    tag: 'v0.6.4',
+    version: '0.6.4',
+    url: 'https://github.com/WilberHernan/Herlink/releases/tag/v0.6.4',
+    portable: {
+      url: 'https://github.com/WilberHernan/Herlink/releases/download/v0.6.4/herlink-0.6.4-windows-x64.zip',
+      sha256: 'a'.repeat(64),
+    },
+  }
+  assert.equal(canAutoUpdate('portable', portableRelease, 'win32'), true)
+  assert.equal(canAutoUpdate('portable', portableRelease, 'linux'), false)
+  assert.equal(canAutoUpdate('portable', {tag: 'v0.6.4', version: '0.6.4', url: 'u'}, 'win32'), false)
+})
+
+test('parsePortableAsset reads the release zip digest and ignores unusable entries', () => {
+  const version = '0.6.4'
+  const url = 'https://github.com/WilberHernan/Herlink/releases/download/v0.6.4/herlink-0.6.4-windows-x64.zip'
+  const digest = 'sha256:' + 'b'.repeat(64)
+  assert.deepEqual(
+    parsePortableAsset([{name: 'herlink-0.6.4-windows-x64.zip', browser_download_url: url, digest}], version),
+    {url, sha256: 'b'.repeat(64)},
+  )
+  assert.equal(parsePortableAsset([{name: 'other.zip', browser_download_url: url, digest}], version), undefined)
+  assert.equal(parsePortableAsset([{name: 'herlink-0.6.4-windows-x64.zip', browser_download_url: url, digest: 'md5:abc'}], version), undefined)
+  assert.equal(parsePortableAsset([{name: 'herlink-0.6.4-windows-x64.zip', browser_download_url: 'http://evil/x.zip', digest}], version), undefined)
+  assert.equal(parsePortableAsset('nope', version), undefined)
+})
+
+test('update cache round-trips a portable asset and drops a malformed one', async () => {
+  await withTempDir(async dir => {
+    const file = path.join(dir, 'update-check.json')
+    const release = {
+      tag: 'v0.6.4',
+      version: '0.6.4',
+      url: 'https://github.com/WilberHernan/Herlink/releases/tag/v0.6.4',
+      portable: {
+        url: 'https://github.com/WilberHernan/Herlink/releases/download/v0.6.4/herlink-0.6.4-windows-x64.zip',
+        sha256: 'c'.repeat(64),
+      },
+    }
+    await saveUpdateCache({schemaVersion: 1, checkedAt: new Date(NOW).toISOString(), kind: 'release', release}, file)
+    assert.deepEqual((await loadUpdateCache(file))?.kind === 'release' && (await loadUpdateCache(file)), {
+      schemaVersion: 1,
+      checkedAt: new Date(NOW).toISOString(),
+      kind: 'release',
+      release,
+    })
+
+    const bad = parseUpdateCache({
+      schemaVersion: 1,
+      checkedAt: new Date(NOW).toISOString(),
+      kind: 'release',
+      release: {...release, portable: {url: 'https://github.com/x/y.zip', sha256: 'nope'}},
+    })
+    assert.deepEqual(bad?.kind === 'release' ? bad.release.portable : 'x', undefined)
+  })
+})
+
+test('detectInstallMethod recognises a portable install and the manager paths that own it', async () => {
+  await withTempDir(async dir => {
+    const root = path.join(dir, 'herlink')
+    await fs.mkdir(path.join(root, 'dist'), {recursive: true})
+    await fs.writeFile(path.join(root, 'package.json'), JSON.stringify({name: 'herlink', version: '0.6.4'}))
+    await fs.writeFile(path.join(root, 'dist', 'cli.js'), '// cli\n')
+    await fs.writeFile(path.join(root, 'herlink.cmd'), '@echo off\r\n')
+    await fs.writeFile(path.join(root, 'herlink.exe'), 'MZ')
+    const cli = path.join(root, 'dist', 'cli.js')
+    assert.equal(detectInstallMethod('/elsewhere', cli), 'portable')
+    assert.equal(installRootFor('portable', '/elsewhere', cli), root)
+
+    const scoop = path.join(dir, 'scoop', 'apps', 'herlink', 'current')
+    await fs.mkdir(path.join(scoop, 'dist'), {recursive: true})
+    await fs.writeFile(path.join(scoop, 'package.json'), JSON.stringify({name: 'herlink', version: '0.6.4'}))
+    await fs.writeFile(path.join(scoop, 'dist', 'cli.js'), '// cli\n')
+    await fs.writeFile(path.join(scoop, 'herlink.cmd'), '@echo off\r\n')
+    assert.equal(detectInstallMethod('/elsewhere', path.join(scoop, 'dist', 'cli.js')), 'scoop')
+
+    const winget = path.join(dir, 'Microsoft', 'WinGet', 'Packages', 'WilberHernan.Herlink_portable')
+    await fs.mkdir(path.join(winget, 'dist'), {recursive: true})
+    await fs.writeFile(path.join(winget, 'package.json'), JSON.stringify({name: 'herlink', version: '0.6.4'}))
+    await fs.writeFile(path.join(winget, 'dist', 'cli.js'), '// cli\n')
+    await fs.writeFile(path.join(winget, 'herlink.cmd'), '@echo off\r\n')
+    assert.equal(detectInstallMethod('/elsewhere', path.join(winget, 'dist', 'cli.js')), 'winget')
+  })
 })

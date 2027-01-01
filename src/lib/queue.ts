@@ -57,7 +57,12 @@ export type Outcome = {
   cancelled?: boolean
   networkHold?: boolean
   /** The user confirmed an in-app update (9.1); run.tsx applies it after the TUI exits. */
-  applyUpdate?: {method: 'git' | 'npm-global'; version: string; root?: string}
+  applyUpdate?: {
+    method: 'git' | 'npm-global' | 'portable'
+    version: string
+    root?: string
+    portable?: {url: string; sha256: string}
+  }
 }
 
 // DRM-style failures (permanent 403 on the video stream) fall back to

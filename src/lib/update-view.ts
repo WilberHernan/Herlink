@@ -42,6 +42,9 @@ export type UpdateLine = {text: string; role: UpdateRole; bold?: boolean}
 export function methodLabel(method: InstallMethod, locale: Locale = getActiveLocale()): string {
   if (method === 'git') return t('update.method.git', undefined, locale)
   if (method === 'npm-global') return t('update.method.npmGlobal', undefined, locale)
+  if (method === 'portable') return t('update.method.portable', undefined, locale)
+  if (method === 'scoop') return t('update.method.scoop', undefined, locale)
+  if (method === 'winget') return t('update.method.winget', undefined, locale)
   return t('update.method.unknown', undefined, locale)
 }
 
@@ -59,6 +62,7 @@ export function updateView(
   method: InstallMethod,
   locale: Locale = getActiveLocale(),
   busyDownloads = false,
+  platform: NodeJS.Platform = process.platform,
 ): UpdateView {
   const version = currentVersion || '—'
   const title = t('update.title', undefined, locale)
@@ -80,7 +84,7 @@ export function updateView(
   // 2026-12-25 because copying commands is the friction users feel. While
   // downloads run the offer becomes a refusal — an update restarts the
   // process, and a restart must never eat a download in flight.
-  if (canAutoUpdate(method)) {
+  if (canAutoUpdate(method, state.release, platform)) {
     return {
       title,
       current,
