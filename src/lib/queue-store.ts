@@ -45,6 +45,9 @@ export type QueueFile = {
   schemaVersion: typeof QUEUE_SCHEMA_VERSION
   held: boolean
   items: StoredQueueItem[]
+  /** 9.7: a background finish the user has not acknowledged yet. Counts only,
+   * never copy: the line is re-rendered in the current locale on return. */
+  pendingNotice?: {files: number; errors: number}
 }
 
 export type QueueNotice = JsonNotice
@@ -68,6 +71,18 @@ export function newQueueItemId(): string {
 
 export function emptyQueue(): QueueFile {
   return {schemaVersion: QUEUE_SCHEMA_VERSION, held: false, items: []}
+}
+
+function assertPendingNotice(value: unknown): {files: number; errors: number} | undefined {
+  if (!isRecord(value)) return undefined
+  const {files, errors} = value
+  if (
+    typeof files !== 'number' || !Number.isInteger(files) || files < 0 ||
+    typeof errors !== 'number' || !Number.isInteger(errors) || errors < 0
+  ) {
+    return undefined
+  }
+  return {files, errors}
 }
 
 /**
@@ -188,7 +203,13 @@ export function parseQueueFile(value: unknown): QueueFile {
     seen.add(item.id)
     return item
   })
-  return {schemaVersion: QUEUE_SCHEMA_VERSION, held: value.held, items}
+  const pendingNotice = assertPendingNotice(value.pendingNotice)
+  return {
+    schemaVersion: QUEUE_SCHEMA_VERSION,
+    held: value.held,
+    items,
+    ...(pendingNotice ? {pendingNotice} : {}),
+  }
 }
 
 /** Validate a format choice from any stored document. */
@@ -209,6 +230,7 @@ const store = createJsonStore<QueueFile>({
     schemaVersion: QUEUE_SCHEMA_VERSION,
     held: state.held,
     items: state.items.map(item => ({...item})),
+    ...(state.pendingNotice ? {pendingNotice: {...state.pendingNotice}} : {}),
   }),
   label: 'queue store',
 })
@@ -274,11 +296,23 @@ export async function replaceQueue(state: QueueFile): Promise<QueueFile> {
  * The seam the app writes through. Tests (and any path that must not touch the
  * disk) omit it; the CLI passes `fileQueuePersistence` once.
  */
+/** Save (or clear, with undefined) the unacknowledged background-finish
+ * counts. A junk value in the file reads as absent, never as a corrupt queue. */
+export async function setPendingNotice(
+  notice: {files: number; errors: number} | undefined,
+): Promise<QueueFile> {
+  return updateQueue(state => {
+    if (notice === undefined) delete state.pendingNotice
+    else state.pendingNotice = {...notice}
+  })
+}
+
 export type QueuePersistence = {
   add: (item: StoredQueueItem) => Promise<void>
   patch: (id: string, patch: QueueItemPatch) => Promise<void>
   remove: (id: string) => Promise<void>
   setHeld: (held: boolean) => Promise<void>
+  setPendingNotice: (notice: {files: number; errors: number} | undefined) => Promise<void>
   clear: () => Promise<void>
 }
 
@@ -294,6 +328,9 @@ export const fileQueuePersistence: QueuePersistence = {
   },
   setHeld: async held => {
     await setQueueHeld(held)
+  },
+  setPendingNotice: async notice => {
+    await setPendingNotice(notice)
   },
   clear: async () => {
     await clearQueue()
