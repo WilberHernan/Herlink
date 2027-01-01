@@ -49,11 +49,11 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 evidence). The one external remainder is 8.5 step 3: winget PR #516219 carries the
 0.6.4 manifests with the CLA signed on 2026-12-24 and the pipeline green except
 stage 08 (NEUTRAL on the 0.6.3 run; the 0.6.2 run passed installation validation),
-awaiting Microsoft's merge. Releases: v0.6.4 (2026-12-27) is the latest, carrying
-the compiled Windows launcher, `--concurrent-fragments`, the doctor impersonation
-fix, and the post-0.6.3 in-app update work merged on `main`. Phase 9 is active in
-research-ordered subphases (9.1–9.3 and 9.5–9.9 merged; 9.4 npm publish parked
-on the maintainer's credentials). **5.5 App update check + `/update`** is closed: the background check
+awaiting Microsoft's merge. Releases: v0.6.5 (2027-01-01) is the latest, carrying
+the portable Windows in-place update, `?` shortcuts, the background-finish notice,
+and release provenance; the 0.6.5 Scoop hash follow-up is on `main`. Phase 9 is
+active in research-ordered subphases (9.1–9.3 and 9.5–9.9 merged; 9.4 npm publish
+parked on the maintainer's credentials). **5.5 App update check + `/update`** is closed: the background check
 (PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the
 repository is public, so the check reads `releases/latest` without a token (see 5.5).
 
