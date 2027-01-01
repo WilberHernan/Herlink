@@ -1,9 +1,9 @@
 {
-    "version": "0.6.4",
+    "version": "0.6.5",
     "description": "Terminal downloader for YouTube, X, Instagram, TikTok and 1,600+ sites, built on yt-dlp",
     "homepage": "https://github.com/WilberHernan/Herlink",
     "license": "MIT",
-    "url": "https://github.com/WilberHernan/Herlink/releases/download/v0.6.4/herlink-0.6.4-windows-x64.zip",
+    "url": "https://github.com/WilberHernan/Herlink/releases/download/v0.6.5/herlink-0.6.5-windows-x64.zip",
     "hash": "7a590af9612db3a1a46aa04eefbfc66b2c9a7d471ec3eda90874100adf4e6c6e",
     "extract_dir": "herlink",
     "bin": "herlink.cmd",
