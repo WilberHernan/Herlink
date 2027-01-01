@@ -629,6 +629,26 @@ export function finishScreen(
   return state.background || state.stayOnInput ? 'keep' : 'done'
 }
 
+/** The background-finish heads-up (9.5): a run that ended while the user
+ * was elsewhere earns a beep and a footer line, never a screen. Nothing to
+ * report (clean abort before the first byte) stays silent by design. */
+export function runFinishedNotice(done: {
+  cancelled: boolean
+  filepaths: readonly string[]
+  errors?: readonly string[]
+}): string | undefined {
+  if (done.filepaths.length === 0 && (done.errors?.length ?? 0) === 0) return undefined
+  if (done.errors?.length) {
+    return t('run.partialNotice', {files: done.filepaths.length, errors: done.errors.length})
+  }
+  return t('run.doneNotice', {count: done.filepaths.length})
+}
+
+/** Terminal bell: one BEL byte. On the raw stream Ink never counts it as a
+ * cell, so the frame stays clean; terminals turn it into the audible ping
+ * the user asked for (9.5). */
+export const RUN_FINISH_BELL = '\x07'
+
 export function screenAfterPickerClose(
   remainingPickers: number,
   current: Screen,
@@ -1208,6 +1228,10 @@ function AppContent({
   // invisible work, and killing them on the first keypress is not a decision
   // the user can take back
   const [exitArmed, setExitArmed] = useState(false)
+  // 9.5: a run that finished in the background leaves this line in the footer
+  // (with the bell) instead of ever taking the screen. Typing dismisses it.
+  const [runNotice, setRunNotice] = useState<string>()
+  const screenAtFinishRef = useRef<Screen | undefined>(undefined)
   // A held queue survives the restart as held: the rows are there, nothing
   // starts until the user releases it.
   const [held, setHeld] = useState(initialQueue?.held ?? false)
@@ -1697,6 +1721,17 @@ function AppContent({
               background: backgroundRef.current,
               stayOnInput: stayOnInputRef.current,
             })
+            // 9.5: finishing away from the progress screen earns one bell
+            // and a footer heads-up. Ending on the done screen itself stays
+            // silent — the summary there already says everything.
+            if (target !== 'done' && target !== 'input') {
+              const notice = runFinishedNotice(done)
+              if (notice) {
+                process.stdout.write(RUN_FINISH_BELL)
+                setRunNotice(notice)
+                screenAtFinishRef.current = screenRef.current
+              }
+            }
             stayOnInputRef.current = false
             setScreen(prev => (target === 'keep' ? prev : target))
           },
@@ -2323,6 +2358,9 @@ function AppContent({
       }
       if (exitArmed) setExitArmed(false)
       if (openNotice) setOpenNotice(undefined)
+      // 9.5: the run-finished line lives until the next keypress — typing is
+      // the acknowledgement, exactly like the notices above
+      if (runNotice) setRunNotice(undefined)
       // 9.2: the entry picker owns its keys wholesale while it is up. Input
       // folds through the pure reducer one char at a time, so a pasted burst
       // ("2-3" arriving as a single event) behaves exactly like slow typing.
@@ -2989,6 +3027,7 @@ function AppContent({
       {exitArmed ? (
         <Text color={theme.warning}>{t('ui.exitBusy', {count: busyCount})}</Text>
       ) : null}
+      {runNotice && !exitArmed ? <Text color={theme.success}>{runNotice}</Text> : null}
       <Shortcuts
         items={fitShortcuts(hintRows, columns)}
         leading={
