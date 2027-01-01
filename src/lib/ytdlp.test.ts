@@ -3739,8 +3739,8 @@ test('searchVideos() uses ytsearchN: with --flat-playlist and parses entries (3.
     const argv = fs.readFileSync(fake.args, 'utf8').trim().split('\n')
     assert.ok(argv.includes('--flat-playlist'))
     assert.ok(!argv.includes('--no-playlist'))
-    assert.equal(argv[argv.indexOf('--playlist-end') + 1], '10')
-    assert.equal(argv[argv.length - 1], 'ytsearch10:gatos en piano')
+    assert.equal(argv[argv.indexOf('--playlist-end') + 1], '20')
+    assert.equal(argv[argv.length - 1], 'ytsearch20:gatos en piano')
   } finally {
     fake.cleanup()
   }
@@ -3796,7 +3796,7 @@ test('searchArgs() builds ytsearchN with flat extraction and no --no-playlist (3
     'ytsearch5:gatos en piano',
   ])
   assert.ok(!argv.includes('--no-playlist'))
-  assert.equal(searchArgs('piano').argv.at(-1), 'ytsearch10:piano')
+  assert.equal(searchArgs('piano').argv.at(-1), 'ytsearch20:piano')
   assert.throws(() => searchArgs('   '), /búsqueda necesita un texto/)
 })
 
