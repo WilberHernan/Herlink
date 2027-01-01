@@ -42,19 +42,17 @@ Status values: `planned`, `active`, `blocked`, `ready-to-close`, `closed`.
 | **6** | **Confidence** | Verify the suite on Windows, document Termux, finish metadata editing | **closed** (2026-12-17) |
 | **7** | **Frontier** | Modern toolchain, scrollable lists, headless retry, aria2c progress answer | **closed** (2026-12-24) |
 | **8** | **Reach** | Shell completions, JS runtime awareness, rate limit, subscriptions, packaging | **closed** (2026-12-25) |
-| **9** | **Maturity** | In-app update, entry selection and the remaining researched candidates, in usage order | **ready-to-close** (9.1–9.3, 9.5–9.9 merged; 9.4 parked by maintainer) |
+| **9** | **Maturity** | In-app update, entry selection and the remaining researched candidates, in usage order | **closed** (2027-01-01, maintainer decision; 9.4 npm parked) |
 
-**Current status (2027-01-01):** Phases 1–8 are closed with merged evidence on `main`
-(Phase 8 closed by maintainer decision on 2026-12-25; 8.1–8.11 all done with merged
-evidence). The one external remainder is 8.5 step 3: winget PR #516219 carries the
+**Current status (2027-01-01):** Phases 1–9 are closed with merged evidence on `main`
+(Phase 8 closed by maintainer decision on 2026-12-25; Phase 9 closed by maintainer
+decision on 2027-01-01; 9.4 npm publish remains parked by maintainer decision).
+The one external remainder is 8.5 step 3: winget PR #516219 carries the
 0.6.4 manifests with the CLA signed on 2026-12-24 and the pipeline green except
 stage 08 (NEUTRAL on the 0.6.3 run; the 0.6.2 run passed installation validation),
 awaiting Microsoft's merge. Releases: v0.6.5 (2027-01-01) is the latest, carrying
 the portable Windows in-place update, `?` shortcuts, the background-finish notice,
-and release provenance; the 0.6.5 Scoop hash follow-up is on `main`. Phase 9 is
-ready to close: 9.1–9.3 and 9.5–9.9 are merged with evidence; 9.4 (npm publish)
-remains parked by maintainer decision (no auth this month/next). Closure stays with
-the maintainer. **5.5 App update check + `/update`** is closed: the background check
+and release provenance; the 0.6.5 Scoop hash follow-up is on `main`. **5.5 App update check + `/update`** is closed: the background check
 (PR #39, #41) and the update screen with its release indicator (PR #45) are merged; the
 repository is public, so the check reads `releases/latest` without a token (see 5.5).
 
@@ -1397,9 +1395,9 @@ the maintainer closes the phase.
 
 ---
 
-## Phase 9 — Maturity (proposed)
+## Phase 9 — Maturity
 
-**Status:** ready-to-close (2027-01-01). 9.1–9.3 and 9.5–9.9 shipped with merged evidence and real-usage verification; 9.4 (npm publish) is parked by maintainer decision, not by code. The maintainer closed Phase 8 and asked to keep
+**Status:** closed (2027-01-01, maintainer decision). 9.1–9.3 and 9.5–9.9 shipped with merged evidence and real-usage verification; 9.4 (npm publish) is parked by maintainer decision, not by code. The maintainer closed Phase 8 and asked to keep
 maturing the product; the order below follows the anti-bloat rule — only what real
 users will certainly use, each unit verified with a real-usage run as well as tests.
 The maintainer's own feedback on 2026-12-25 puts the update flow first: a user
