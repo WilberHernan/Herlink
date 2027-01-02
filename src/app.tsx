@@ -3150,7 +3150,7 @@ function AppContent({
       ) : null}
       {runNotice && !exitArmed ? <Text color={theme.success}>{runNotice}</Text> : null}
       <Shortcuts
-        items={fitShortcuts(hintRows, columns)}
+        items={fitShortcuts(hintRows, columns, 0, searchMode ? ['↑↓'] : [])}
         leading={
           armedFile ? (
             <Text color={deleteNotice ? theme.error : theme.warning}>
@@ -3650,29 +3650,28 @@ function AppContent({
                   ) : searchError ? (
                     <Text color={theme.warning}>{searchError}</Text>
                   ) : searchResults.length > 0 ? (
-                    <>
-                      {(() => {
-                        const {start, rows} = searchWindow(searchResults, searchCursor)
-                        return rows.map((result, offset) => {
-                          const index = start + offset
-                          const active = index === searchIndex
-                          return (
-                            // Full-width row, not a centred bare Text: result
-                            // titles have different lengths, and centring each
-                            // one moved the marker column with the title. The
-                            // marker stays on the box's left edge, aligned with
-                            // the input prompt, at every title length.
-                            <Box key={result.id} width={boxWidth} height={1} overflow="hidden">
-                              <Text color={active ? theme.accent : theme.muted}>{active ? '▸ ' : '  '}</Text>
-                              <Text color={active ? theme.accent : theme.muted} dimColor={!active}>
-                                {formatSearchRow(result, boxWidth - 3)}
-                              </Text>
-                            </Box>
-                          )
-                        })
-                      })()}
-                      <Text color={theme.muted}>{t('search.hint')}</Text>
-                    </>
+                    // The key hints live once, in the footer (the same rows the
+                    // ? help documents); a second hint line here repeated them.
+                    (() => {
+                      const {start, rows} = searchWindow(searchResults, searchCursor)
+                      return rows.map((result, offset) => {
+                        const index = start + offset
+                        const active = index === searchIndex
+                        return (
+                          // Full-width row, not a centred bare Text: result
+                          // titles have different lengths, and centring each
+                          // one moved the marker column with the title. The
+                          // marker stays on the box's left edge, aligned with
+                          // the input prompt, at every title length.
+                          <Box key={result.id} width={boxWidth} height={1} overflow="hidden">
+                            <Text color={active ? theme.accent : theme.muted}>{active ? '▸ ' : '  '}</Text>
+                            <Text color={active ? theme.accent : theme.muted} dimColor={!active}>
+                              {formatSearchRow(result, boxWidth - 3)}
+                            </Text>
+                          </Box>
+                        )
+                      })
+                    })()
                   ) : (
                     <Text color={theme.muted}>
                       {searchQueryReady(urlInput)

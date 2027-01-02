@@ -6,6 +6,24 @@ const keys = (rows: Array<[string, string]>) => rows.map(([key]) => key)
 const labels = (rows: Array<[string, string]>) => rows.map(([, label]) => label)
 const labelOf = (rows: Array<[string, string]>, key: string) => rows.find(([k]) => k === key)?.[1]
 
+test('search owns one hint line: pick, navigate, back, then the global keys', () => {
+  // The search results used to carry their own duplicate hint under the rows;
+  // the footer is the single source, with the maintainer's chosen wording.
+  assert.deepEqual(footerHints({screen: 'search', locale: 'es'}), [
+    ['↵', 'elige'],
+    ['↑↓', 'navega'],
+    ['esc', 'volver'],
+    ['^c', 'salir'],
+    ['?', 'atajos'],
+  ])
+  assert.deepEqual(
+    footerHints({screen: 'search', locale: 'en'}).map(([key]) => key),
+    ['↵', '↑↓', 'esc', '^c', '?'],
+  )
+  assert.equal(labelOf(footerHints({screen: 'search', locale: 'en'}), '↵'), 'select')
+  assert.equal(labelOf(footerHints({screen: 'search', locale: 'en'}), '↑↓'), 'navigate')
+})
+
 test('done announces opening only when the run produced files (8.7)', () => {
   const withFiles = footerHints({screen: 'done', locale: 'es', fileCount: 3})
   assert.equal(labelOf(withFiles, 'o'), 'abrir')
