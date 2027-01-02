@@ -15,6 +15,9 @@ import {hints, t, type HintScreen, type Locale} from './i18n.js'
 const GROUP_KEYS: Array<[Parameters<typeof t>[0] | undefined, HintScreen[]]> = [
   [undefined, ['input']],
   ['help.home', ['input']],
+  // Search is a mode of the home input, but its ↵/↑↓ meanings are its own; a
+  // separate group keeps those facts from being deduped against the home keys.
+  ['help.search', ['search']],
   ['help.downloads', ['downloads', 'picker']],
   ['help.entries', ['entries']],
   ['help.done', ['done']],

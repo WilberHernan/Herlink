@@ -1233,8 +1233,11 @@ test('the input footer advertises search, and the search footer advertises the a
     `the ^g label must say buscar, got ${JSON.stringify(input)}`,
   )
   const search = (HINTS as unknown as Record<string, Array<[string, string]>>).search
-  assert.deepEqual(
-    search.map(([key]) => key),
-    ['↑↓', '↵', 'esc', '^c', '?'],
-  )
+  assert.deepEqual(search, [
+    ['↵', 'elige'],
+    ['↑↓', 'navega'],
+    ['esc', 'volver'],
+    ['^c', 'salir'],
+    ['?', 'atajos'],
+  ])
 })

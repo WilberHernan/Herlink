@@ -64,6 +64,29 @@ test('at phone width the convenience row goes before ^c keeps its hint', () => {
   assert.ok(shortcutsWidth(fitted) <= 40)
 })
 
+test('a protected navigation row survives the convenience cut (search ↑↓)', () => {
+  // Search orders ↵ first to match the contextual wording, but browsing the
+  // matches with ↑↓ is core, not convenience: without protection the narrow
+  // footer dropped it before ^c. Protection makes ^c give way instead.
+  const items: Array<[string, string]> = [
+    ['↵', 'elige'],
+    ['↑↓', 'navega'],
+    ['esc', 'volver'],
+    ['^c', 'salir'],
+    ['?', 'atajos'],
+  ]
+  assert.deepEqual(fitShortcuts(items, 42), [
+    ['↵', 'elige'],
+    ['esc', 'volver'],
+    ['^c', 'salir'],
+  ])
+  assert.deepEqual(fitShortcuts(items, 42, 0, ['↑↓']), [
+    ['↵', 'elige'],
+    ['↑↓', 'navega'],
+    ['esc', 'volver'],
+  ])
+})
+
 test('two rows are the floor: no width makes the primary action disappear', () => {
   const items: Array<[string, string]> = [
     ['↵', 'descargar'],

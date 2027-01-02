@@ -35,6 +35,12 @@ export function fitShortcuts(
   items: Array<[string, string]>,
   maxWidth: number | undefined,
   leading = 0,
+  /**
+   * Keys whose row is part of this screen's core contract even when it is not
+   * the first row. Search's ↑↓ is the case: browsing the matches is the action,
+   * so at phone width it must not be sacrificed as a mere convenience.
+   */
+  protectKeys: readonly string[] = [],
 ): Array<[string, string]> {
   if (!maxWidth) return items
   let rows = [...items]
@@ -48,7 +54,12 @@ export function fitShortcuts(
       continue
     }
     const convenience = rows.findIndex(
-      (row, index) => index > 0 && row[0] !== '↵' && row[0] !== 'esc' && row[0] !== '^c',
+      (row, index) =>
+        index > 0 &&
+        row[0] !== '↵' &&
+        row[0] !== 'esc' &&
+        row[0] !== '^c' &&
+        !protectKeys.includes(row[0]),
     )
     if (convenience !== -1) {
       dropAt(convenience)
